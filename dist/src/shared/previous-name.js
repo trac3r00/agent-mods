@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, renameSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { extensionDataDir, PACKAGE_NAME, PREVIOUS_NAME, resolveAgentDir } from "./paths.js";
 /**
  * Moves the data folders of the previous name. A link stays at the old path because sessions started
@@ -16,7 +16,7 @@ export function moveOldData(agentDir = resolveAgentDir(), home = homedir()) {
         if (!lstatSync(old, { throwIfNoEntry: false })?.isDirectory() || existsSync(next))
             continue;
         renameSync(old, next);
-        symlinkSync(next, old, process.platform === "win32" ? "junction" : "dir");
+        symlinkSync(resolve(next), old, process.platform === "win32" ? "junction" : "dir");
         moved.push(next);
     }
     return moved;

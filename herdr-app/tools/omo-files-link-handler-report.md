@@ -7,7 +7,7 @@ all three commands against the installed Herdr.app:
 
 1. `herdr-app do layout.select '{"stack":"panel-body","child":"files"}'`
 2. `herdr-app do layout.show '{"id":"panel"}'`
-3. `herdr-app do 'omo-files.open:/Users/cminseo/Developer/agent-mods/README.md'`
+3. `herdr-app do 'omo-files.open:/Users/cminseo/Developer/omo-mods/README.md'`
 
 `herdr-app status` reported no errors. The shown-copy requirement is real:
 `herdr-app-private/src/mods.rs:625` routes only to shown copies;
@@ -23,20 +23,20 @@ Reveal Files first; no change to the parallel worker's shared-state contract
 ## Installation
 
 The source bundle stays at `herdr-app/tools/OmoFileOpen.app`.
-`agent-mods herdr link-handler install` copies it to
+`omo-mods herdr link-handler install` copies it to
 `~/Applications/OmoFileOpen.app` and runs Launch Services `lsregister -f`.
-The identifier is `local.agent-mods.file-open`, scheme `omo-open`.
+The identifier is `local.omo-mods.file-open`, scheme `omo-open`.
 Status checks the actual selected URL application through NSWorkspace.
-Undo with `agent-mods herdr link-handler uninstall`, which unregisters that
+Undo with `omo-mods herdr link-handler uninstall`, which unregisters that
 exact stable bundle (`lsregister -u`) before removing it.
 
 The CLI implementation is `src/modules/herdr/link-handler.ts`; the dispatch
-and help entry are in `bin/agent-mods.ts`. Source checkout invocation:
-`bun bin/agent-mods.ts herdr link-handler install|uninstall|status`.
+and help entry are in `bin/omo-mods.ts`. Source checkout invocation:
+`bun bin/omo-mods.ts herdr link-handler install|uninstall|status`.
 Installation was run through that CLI, not a separate copy/register script.
 NSWorkspace selected `/Users/cminseo/Applications/OmoFileOpen.app`.
-`open -W 'omo-open:///Users/cminseo/Developer/agent-mods/README.md'` exited 0.
-header names README.md and the rendered content starts with agent-mods.
+`open -W 'omo-open:///Users/cminseo/Developer/omo-mods/README.md'` exited 0.
+header names README.md and the rendered content starts with omo-mods.
 
 ## Rendering seam
 
@@ -93,8 +93,8 @@ screen text. The raw stream was therefore observed with
 The corrected live assistant output contained ST-terminated OSC 8 targets:
 
 ```text
-omo-open:///Users/cminseo/Developer/agent-mods/README.md
-omo-open:///Users/cminseo/Developer/agent-mods/src/index.ts%3A42%3A3
+omo-open:///Users/cminseo/Developer/omo-mods/README.md
+omo-open:///Users/cminseo/Developer/omo-mods/src/index.ts%3A42%3A3
 ```
 
 The home-relative README display targeted the same absolute README URL.
@@ -102,7 +102,7 @@ The next `PROBE FINAL DONE` line had no active link.
 `/dashboard links off` was observed; a real read tool ran with links off.
 After `/dashboard links on`, a new real read of package.json lines 28-37
 emitted OSC 8 around `./src/index.ts`, `./src/herdr-omo-reporter.ts`, and
-`./dist/bin/agent-mods.js`. The setting was left on.
+`./dist/bin/omo-mods.js`. The setting was left on.
 
 The final local gate passed: 40 tests, 0 failures, then `bun run typecheck`
 exit 0. It covered `herdr-file-links`, `herdr-link-handler`,
@@ -118,7 +118,7 @@ The source change list is:
 - `src/modules/herdr/link-handler.ts`
 - `src/modules/herdr/app-mods.ts` (retires stale `omo-files/mentions.js`)
 - `src/modules/dashboard/config.ts`, `src/modules/dashboard/index.ts`
-- `bin/agent-mods.ts` (small command dispatch/help glue)
+- `bin/omo-mods.ts` (small command dispatch/help glue)
 - `test/herdr-file-links.test.ts`, `test/herdr-link-handler.test.ts`
 - `test/herdr-app-mods.test.ts`, `test/ui-dashboard.test.ts`
 

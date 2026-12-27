@@ -1,6 +1,6 @@
-// Grades task2 (`agent-mods model-blacklist` CLI) with automated probes only. Behaviour runs from source
-// (`bun bin/agent-mods.ts`) in a copy, with OmO's agent dir pointed at a scratch directory; the installed
-// command is `dist/bin/agent-mods.js` on plain Node, so it is probed separately, then rebuilt for dist parity.
+// Grades task2 (`omo-mods model-blacklist` CLI) with automated probes only. Behaviour runs from source
+// (`bun bin/omo-mods.ts`) in a copy, with OmO's agent dir pointed at a scratch directory; the installed
+// command is `dist/bin/omo-mods.js` on plain Node, so it is probed separately, then rebuilt for dist parity.
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,7 +25,7 @@ async function run(argv: string[], cwd: string, agentDir: string): Promise<Resul
 	return { code: await proc.exited, out: out + err };
 }
 
-const rulesFile = (agentDir: string): string => join(agentDir, "agent-mods", "model-blacklist.json");
+const rulesFile = (agentDir: string): string => join(agentDir, "omo-mods", "model-blacklist.json");
 
 function saved(agentDir: string): string[] | undefined {
 	try {
@@ -82,7 +82,7 @@ export default async function grade(dir: string): Promise<Check[]> {
 			mkdirSync(agentDir, { recursive: true });
 			return agentDir;
 		};
-		const cli = (args: string[], agentDir: string): Promise<Result> => run([BUN, "bin/agent-mods.ts", "model-blacklist", ...args], copy, agentDir);
+		const cli = (args: string[], agentDir: string): Promise<Result> => run([BUN, "bin/omo-mods.ts", "model-blacklist", ...args], copy, agentDir);
 		try {
 			const rules = ["openai/*", "!openai/gpt-6-sol"];
 			const a = fresh();
@@ -131,12 +131,12 @@ export default async function grade(dir: string): Promise<Check[]> {
 			const clearStatus = await cli(["status"], d);
 			checks.push(check("clear", clear.code === 0 && ((afterClear !== undefined && afterClear.length === 0) || !existsSync(rulesFile(d))) && clearStatus.code === 0, `clear ${clear.code} -> ${JSON.stringify(afterClear)} status ${clearStatus.code}`));
 
-			const help = await run([BUN, "bin/agent-mods.ts", "help"], copy, fresh());
+			const help = await run([BUN, "bin/omo-mods.ts", "help"], copy, fresh());
 			checks.push(check("help-lists-command", help.code === 0 && /model-blacklist/.test(help.out), `help ${help.code}`));
 
 			const e = fresh();
-			const installedSet = await run([NODE, "dist/bin/agent-mods.js", "model-blacklist", "set", JSON.stringify(["openai/*"])], copy, e);
-			const installedAllow = await run([NODE, "dist/bin/agent-mods.js", "model-blacklist", "allow", sol], copy, e);
+			const installedSet = await run([NODE, "dist/bin/omo-mods.js", "model-blacklist", "set", JSON.stringify(["openai/*"])], copy, e);
+			const installedAllow = await run([NODE, "dist/bin/omo-mods.js", "model-blacklist", "allow", sol], copy, e);
 			checks.push(check("installed-cli", installedSet.code === 0 && installedAllow.code === 0 && blockedBy(sol, saved(e) ?? []) === undefined && blockedBy("openai/gpt-5", saved(e) ?? []) !== undefined, `node dist: set ${installedSet.code} allow ${installedAllow.code}: ${installedSet.out.slice(0, 120)}`));
 		} finally {
 			rmSync(scratch, { recursive: true, force: true });

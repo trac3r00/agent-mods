@@ -371,7 +371,7 @@ test("a standalone OmO reports its own version, even when an older install was r
 	const binary = join(root, "omo");
 	writeFileSync(binary, "");
 	writeFileSync(join(root, "package.json"), JSON.stringify({ name: "omo", version: "5.1.184" }));
-	const remembered = Symbol.for("agent-mods.runningOmoVersion");
+	const remembered = Symbol.for("omo-mods.runningOmoVersion");
 	const holder = globalThis as unknown as Record<symbol, string | undefined>;
 	const previous = holder[remembered];
 	const execPath = process.execPath;

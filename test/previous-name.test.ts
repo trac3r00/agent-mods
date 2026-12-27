@@ -2,7 +2,12 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { openBundle } from "../src/modules/console/bundle-archive.ts";
+import { isSessionPaneView } from "../src/modules/dashboard/teardown.ts";
+import { scriptHandler } from "../src/modules/herdr/link-handler.ts";
+import { isBundledSource } from "../src/modules/manager/skill-import.ts";
 import { Keychain } from "../src/modules/messaging/keychain.ts";
+import redactionModule from "../src/modules/redaction/index.ts";
 import { registeredEntries } from "../src/modules/setup.ts";
 import { enabledModules } from "../src/shared/modules-config.ts";
 import { moveOldData } from "../src/shared/previous-name.ts";
@@ -77,4 +82,40 @@ test("both environment names switch modules off", () => {
 			else process.env[key] = value;
 		}
 	}
+});
+
+test("records, bundles and open views from before the rename are still recognised", async () => {
+	expect(["agent-mods (bundled)", "omo-mods (bundled)", "omo-extension (bundled)", "~/mine", undefined].map(isBundledSource)).toEqual([true, true, true, false, false]);
+	const dir = scratch();
+	mkdirSync(join(dir, "omo-mods-setup"));
+	writeFileSync(join(dir, "omo-mods-setup", "manifest.json"), "{}");
+	expect((await openBundle(dir)).root).toBe(join(dir, "omo-mods-setup"));
+	expect(isSessionPaneView(["bun", "/x/bin/omo-mods.ts", "dashboard", "agent", "--owner", "p1"], "p1")).toBe(true);
+});
+
+test("a Linux link handler registered under the old name stays selected, and installing replaces it", async () => {
+	const data = scratch();
+	const old = join(data, "applications", "omo-mods-open.desktop");
+	mkdirSync(join(data, "applications"));
+	writeFileSync(old, "old");
+	let current = "omo-mods-open.desktop";
+	const handler = scriptHandler("linux", "/s/omo-open.mjs", async (_file, args) => {
+		if (args[0] === "default") current = args[1]!;
+		return current;
+	}, () => "/usr/bin/bun", data);
+	expect(await handler.selected()).toBe(true);
+	await handler.register();
+	expect([current, existsSync(old), await handler.selected()]).toEqual(["agent-mods-open.desktop", false, true]);
+});
+
+test("a resumed session cannot write back a marker that was hidden before the rename", async () => {
+	const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
+	redactionModule({ on: (name: string, run: never) => handlers.set(name, run) } as never);
+	const cwd = scratch();
+	const ctx = { cwd, sessionManager: { getBranch: async () => [] } };
+	const note = "\n\n[omo-mods hid secret values above. The real ones are unchanged where they are stored: use them by variable name or read them inside a command without printing them. Never write a [REDACTED:...] marker back.]";
+	const marker = "[REDACTED:api-key]";
+	await handlers.get("context")!({ messages: [{ role: "toolResult", content: [{ type: "text", text: `KEY=${marker}` }, { type: "text", text: note }] }] }, ctx);
+	const answer = await handlers.get("tool_call")!({ toolName: "write", input: { path: join(cwd, ".env"), content: `KEY=${marker}` } }, ctx);
+	expect(answer).toMatchObject({ block: true });
 });

@@ -116,7 +116,14 @@ param([string]$Ref = $env:AGENT_MODS_REF, [string]$Dir = $env:AGENT_MODS_DIR, [s
 		Say "the version before this one is kept in $previous"
 	}
 
+	function Remove-OldCommands {
+		foreach ($command in "$binDir\omo-mods.cmd", "$binDir\omo-mods") {
+			if ((Test-Path -LiteralPath $command) -and [IO.File]::ReadAllText($command) -match 'omo-mods\.js') { [IO.File]::Delete($command) }
+		}
+	}
+
 	function Write-Commands {
+		Remove-OldCommands
 		$cli = "$Dir\agent-mods.mjs"
 		$home_ = $env:USERPROFILE.TrimEnd('\') + '\'
 		# cmd.exe reads batch files in the console code page, which cannot spell every user name.
@@ -138,6 +145,7 @@ param([string]$Ref = $env:AGENT_MODS_REF, [string]$Dir = $env:AGENT_MODS_DIR, [s
 		if ($Uninstall) {
 			if (Test-Path -LiteralPath $Dir) { & $omo remove $Dir }
 			foreach ($command in "$binDir\agent-mods.cmd", "$binDir\agent-mods") { if (Test-Path -LiteralPath $command) { [IO.File]::Delete($command) } }
+			Remove-OldCommands
 			Say "unregistered $Dir from OmO and removed $binDir\agent-mods.cmd."
 			Say 'The folder and your data (~\.omo\agent\agent-mods) are kept; delete them by hand if you want them gone.'
 			return

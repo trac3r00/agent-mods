@@ -22,11 +22,13 @@ export async function closeSessionPanes(herdr, dataDir) {
         return { agents: 0, errors: [error] };
     }
 }
+/** Views opened before the rename still run `omo-mods`. */
+const CLI_ENTRY = /(^|[\\/])(?:agent|omo)-mods\.(ts|js)$/;
 /** A pane view (`agent-mods.ts|js <view> ... --owner PANE`) that belongs to the OmO session in `ownerPane`. */
 export function isSessionPaneView(argv, ownerPane) {
     const owner = argv.indexOf("--owner");
     const dashboard = argv.indexOf("dashboard");
-    return dashboard >= 0 && argv[dashboard + 1] === "agent" && owner >= 0 && argv[owner + 1] === ownerPane && argv.some((part) => /(^|[\\/])agent-mods\.(ts|js)$/.test(part));
+    return dashboard >= 0 && argv[dashboard + 1] === "agent" && owner >= 0 && argv[owner + 1] === ownerPane && argv.some((part) => CLI_ENTRY.test(part));
 }
 /** `ps -o etime` reads `[[dd-]hh:]mm:ss`; the start is now minus that, to the second. */
 export function startFromElapsed(elapsed, now) {
@@ -57,7 +59,7 @@ function newestMtime(dir) {
 }
 /** The view's code is `bin/agent-mods.ts` beside `src/` (a checkout) or `dist/bin/agent-mods.js` beside `dist/src/`. */
 function viewCodeChangedAt(argv) {
-    const entry = argv.find((part) => /(^|[\\/])agent-mods\.(ts|js)$/.test(part));
+    const entry = argv.find((part) => CLI_ENTRY.test(part));
     if (!entry)
         return undefined;
     const root = dirname(dirname(entry));

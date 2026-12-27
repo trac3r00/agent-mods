@@ -39,11 +39,11 @@ test("a chat token reads back here, is not readable in its file, and is gone aft
 	assert.deepEqual(existsSync(folder) ? readdirSync(folder) : [], []);
 });
 
-test("a token left by agent-mods is offered as a command and never read or stored", async (t) => {
+for (const name of ["agent-mods", "omo-mods"]) test(`a token left by ${name} is offered as a command and never read or stored`, async (t) => {
 	const calls = [];
 	const keychain = new Keychain(async (req) => {
 		calls.push(req);
-		return { code: req.args.includes("agent-mods.messaging.slack") ? 0 : 44, stdout: "" };
+		return { code: req.args.includes(`${name}.messaging.slack`) ? 0 : 44, stdout: "" };
 	});
 	const output = [];
 	const notices = [];
@@ -54,9 +54,9 @@ test("a token left by agent-mods is offered as a command and never read or store
 	assert.equal(await messagingCommand("slack", ["status", "--json"], io), 0);
 	assert.deepEqual(JSON.parse(output[0]), { path: "accessibility", installed: false, note: "fixture" });
 	assert.equal(notices.length, 1);
-	assert.ok(notices[0].endsWith(`security find-generic-password -s agent-mods.messaging.slack -a agent-mods -w | ${CLI} slack login`));
+	assert.ok(notices[0].endsWith(`security find-generic-password -s ${name}.messaging.slack -a ${name} -w | ${CLI} slack login`));
 	assert.ok(calls.every((call) => call.args[0] === "find-generic-password"));
-	const old = calls.find((call) => call.args.includes("agent-mods.messaging.slack"));
+	const old = calls.find((call) => call.args.includes(`${name}.messaging.slack`));
 	assert.ok(!old.args.includes("-w"));
 	assert.equal(await messagingCommand("discord", ["status", "--json"], io), 0);
 	assert.equal(notices.length, 1);

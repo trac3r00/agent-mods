@@ -17,7 +17,8 @@ export function parseToken(service, input) {
 	}
 }
 const SERVICE = "claude-mods.messaging";
-const OMO_SERVICE = "agent-mods.messaging";
+/** The OmO mods' name now and before the rename; a token moves to the new one when the OmO side first reads it. */
+const OMO_NAMES = ["agent-mods", "omo-mods"];
 const copyCommand = (read, service) => `${read} | ${CLI} ${service} login`;
 
 /** Windows and Linux: the vaultwarden skill's secret store. */
@@ -48,12 +49,15 @@ export class FileTokens {
 	/** The user's command to copy a token agent-mods left in the desktop keyring; its files under ~/.omo are never opened. */
 	async omoCopyCommand(service) {
 		if (this.platform !== "linux") return undefined;
-		const args = ["lookup", "service", OMO_SERVICE, "account", service];
-		const found = await this.run({ command: "secret-tool", args }).catch(error => {
-			if (error instanceof MessagingError || error?.code === "ENOENT" || error?.constructor === Error) return undefined;
-			throw error;
-		});
-		return found?.code === 0 && found.stdout ? copyCommand(`secret-tool ${args.join(" ")} | base64 -d`, service) : undefined;
+		for (const name of OMO_NAMES) {
+			const args = ["lookup", "service", `${name}.messaging`, "account", service];
+			const found = await this.run({ command: "secret-tool", args }).catch(error => {
+				if (error instanceof MessagingError || error?.code === "ENOENT" || error?.constructor === Error) return undefined;
+				throw error;
+			});
+			if (found?.code === 0 && found.stdout) return copyCommand(`secret-tool ${args.join(" ")} | base64 -d`, service);
+		}
+		return undefined;
 	}
 }
 
@@ -88,8 +92,11 @@ export class Keychain {
 	}
 	/** The user's command to copy a token agent-mods stored; this only checks that the item exists (no -w). */
 	async omoCopyCommand(service) {
-		const args = ["find-generic-password", "-s", `${OMO_SERVICE}.${service}`, "-a", "agent-mods"];
-		const found = await this.run({ command: "/usr/bin/security", args });
-		return found.code === 0 ? copyCommand(`security ${args.join(" ")} -w`, service) : undefined;
+		for (const name of OMO_NAMES) {
+			const args = ["find-generic-password", "-s", `${name}.messaging.${service}`, "-a", name];
+			const found = await this.run({ command: "/usr/bin/security", args });
+			if (found.code === 0) return copyCommand(`security ${args.join(" ")} -w`, service);
+		}
+		return undefined;
 	}
 }

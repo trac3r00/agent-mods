@@ -3,7 +3,7 @@ set -eu
 self=$0
 if [ -L "$self" ]; then self=$(readlink "$self"); fi
 root=$(cd "$(dirname "$self")" && pwd -P)
-bin=$HOME/.local/bin
+bin=${AGENT_MODS_BIN_DIR:-$HOME/.local/bin}
 fail() { echo "agent-mods: $*" >&2; exit 1; }
 usage='Usage: agent-mods install [omo|claude|both] | update | status | doctor [--json] | claude <args...> | <OmO mods command...>
 Run agent-mods omo --help for the OmO mods commands.'
@@ -22,7 +22,7 @@ case "${1:-}" in
 			read -r mode || fail "$usage"
 		fi ;;
 	update)
-		[ $# = 1 ] || exec "$runtime" "$root/agent-mods.mjs" "$@"
+		[ $# = 1 ] || exec "$runtime" "$root/dist/bin/agent-mods.js" "$@"
 		mode=$(selected)
 		[ "$mode" != none ] || { echo "No installed components."; exit 0; }
 		if [ -e "$root/.git" ] && git -C "$root" rev-parse --verify '@{u}' >/dev/null 2>&1; then
@@ -31,6 +31,7 @@ case "${1:-}" in
 		fi
 		echo "No tracking branch; refreshing from $root." ;;
 	"") fail "$usage" ;;
+	-v|--version|version) exec "$runtime" "$root/dist/bin/agent-mods.js" "$@" ;;
 	*) exec "$runtime" "$root/agent-mods.mjs" "$@" ;;
 esac
 case "$mode" in

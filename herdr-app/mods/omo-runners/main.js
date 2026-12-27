@@ -101,7 +101,7 @@ async function probe(on, p) {
     } catch (error) {
       // The probe rewrites the cache. Never replay a command that may have started.
       if (!/cannot start sh\b|spawn sh ENOENT/i.test(String(error))) throw error;
-      r = await exec("bun.exe", [".omo/agent/agent-mods-package/dist/bin/agent-mods.js", "runner", "status", "--json"], options);
+      r = await exec("bun.exe", [".omo/mods/agent-mods/dist/bin/agent-mods.js", "runner", "status", "--json"], options);
     }
   } else {
     r = await exec(p.bunPath, [p.cliPath, "runner", "status", "--json"], { timeout: PROBE_MS });

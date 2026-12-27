@@ -9,7 +9,7 @@ type RuntimePolicy = {
 	active: readonly string[];
 	blocked: readonly BlockedModel[];
 };
-const policyKey = Symbol.for("agent-mods.model-blacklist.runtime-policies");
+const policyKey = Symbol.for("omo-mods.model-blacklist.runtime-policies");
 const existingPolicies = Reflect.get(globalThis, policyKey);
 const runtimePolicies: WeakMap<ModelRegistry["modelRuntime"], RuntimePolicy> =
 	existingPolicies instanceof WeakMap ? existingPolicies : new WeakMap();

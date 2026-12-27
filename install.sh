@@ -137,7 +137,7 @@ fi
 mkdir -p "$BIN_DIR"
 if [ -L "$BIN_DIR/agent-mods" ]; then
 	case "$(readlink "$BIN_DIR/agent-mods")" in
-		*/agent-mods) rm "$BIN_DIR/agent-mods" ;;
+		"$(cd "$DIR" && pwd -P)/agent-mods"|*/omo-mods/agent-mods) rm "$BIN_DIR/agent-mods" ;;
 		*) die "refusing to overwrite a linked launcher" ;;
 	esac
 fi

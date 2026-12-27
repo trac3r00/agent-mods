@@ -67,6 +67,7 @@ includes long-idle work.
 (`senpi/dist/bundle/cli.js`, `omo`, `omo-ai`) and excludes hosts and helpers
 that are not sessions: `--mode rpc`, `host-supervisor`, dashboard panes,
 `lsp-daemon`, `proxy start`, `worktree launch`, `agent-mods runner`,
+the `agent-mods` scripts (`agent-mods.mjs`, `.js`, `.ts`),
 `omo-runner list`, `session_finder`, `watcher_scan`, `grep`, `rg`.
 
 Working directory resolution:

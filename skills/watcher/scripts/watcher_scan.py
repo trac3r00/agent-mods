@@ -98,7 +98,7 @@ OMO_PROCESS = re.compile(
 )
 NOT_A_SESSION = re.compile(
     r"(?:--print\b|--mode\s+rpc\b|host-supervisor|dashboard\b|lsp-daemon|"
-    r"proxy\s+start|agent-mods\s+runner|omo-runner\s+list|worktree\s+launch|agent-mods\.js|"
+    r"proxy\s+start|agent-mods\s+runner|omo-runner\s+list|worktree\s+launch|(?:agent|omo)-mods\.(?:mjs|js|ts)|"
     r"session_finder|watcher_scan|\bgrep\b|\brg\b)"
 )
 DESTRUCTIVE = re.compile(

@@ -229,7 +229,7 @@ export async function checkPlatforms(root: string, options: { force?: boolean; o
 	mkdirSync(shared, { recursive: true });
 	const store = join(shared, "passes.json");
 	const passed = (): Partial<Record<Platform, Passed>> => existsSync(store) ? JSON.parse(readFileSync(store, "utf8")) as Partial<Record<Platform, Passed>> : {};
-	const destination = (platform: Platform): string => git("config", "--get", `agent-mods.${platform}`).stdout.trim();
+	const destination = (platform: Platform): string => git("config", "--get", `agent-mods.${platform}`).stdout.trim() || git("config", "--get", `omo-mods.${platform}`).stdout.trim();
 	const save = (platform: Platform, pass: Passed | undefined): void => {
 		const { [platform]: _replaced, ...others } = passed();
 		writeFileSync(`${store}.${process.pid}`, JSON.stringify(pass ? { ...others, [platform]: pass } : others));

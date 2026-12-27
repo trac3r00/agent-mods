@@ -266,7 +266,7 @@ body.chat-focus #toast{bottom:calc(var(--chat-compose-h, 0px) + var(--s-4))}
 <script>
 const params = new URLSearchParams(location.hash.slice(1));
 const REMOTE = location.hostname !== "127.0.0.1" && location.hostname !== "localhost";
-const token = params.get("t") || sessionStorage.getItem("agent-mods-token") || "";
+const token = params.get("t") || sessionStorage.getItem("agent-mods-token") || sessionStorage.getItem("omo-mods-token") || "";
 let tab = params.get("tab") || location.hash.replace(/^#/, "").split("&")[0] || (REMOTE ? "chat" : "usage");
 if (!/^[a-z-]+$/.test(tab)) tab = REMOTE ? "chat" : "usage";
 const openOnLoad = params.get("open") || "";

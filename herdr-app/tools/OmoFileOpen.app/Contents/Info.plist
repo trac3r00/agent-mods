@@ -17,7 +17,7 @@
 	<key>CFBundleName</key>
 	<string>OmoFileOpen</string>
 	<key>CFBundleIdentifier</key>
-	<string>local.agent-mods.file-open</string>
+	<string>local.omo-mods.file-open</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

@@ -117,7 +117,7 @@
   "registered": "2026-12-09T00:54:00.106Z (before any ablation run)",
   "score": "per run: automated probes passed (0-11, task/grade.ts) + blinded judge score (0-5, separate model, diff only, condition hidden); max 16",
   "prune": [
-   "Text only in A is dropped unless median(A) >= median(B) + 2. For DESIGN.md and docs/* except docs/skills.md, drop means delete from the repo. The bundled agent-mods skills are the product, never deleted: for them, drop means they are not loaded as instructions for work on this repository (recorded as a finding).",
+   "Text only in A is dropped unless median(A) >= median(B) + 2. For DESIGN.md and docs/* except docs/skills.md, drop means delete from the repo. The bundled omo-mods skills are the product, never deleted: for them, drop means they are not loaded as instructions for work on this repository (recorded as a finding).",
    "CONTRIBUTING.md is dropped unless median(B) >= median(C) + 2.",
    "Independently: a text-under-test file opened by zero runs in every condition that had it is listed as never-opened; it is deleted only if the rule above also drops its set.",
    "History records (dated plan/QA/review docs) that fail are moved out of the agent-facing tree only if deleting them loses no fact a test or code relies on; otherwise deleted."
@@ -162,7 +162,7 @@
    "CONTRIBUTING.md",
    "docs/plans/bob-mini-stale-launcher.md"
   ],
-  "skillsUnderTest": "the bundled agent-mods skills in the docs/skills.md catalog (loaded in A only)",
+  "skillsUnderTest": "the bundled omo-mods skills in the docs/skills.md catalog (loaded in A only)",
   "presentInAll": [
    "CHANGELOG.md",
    "README.md",
@@ -214,7 +214,7 @@
    "registered": "2026-12-09T01:52:18.828Z (before any study2 run)",
    "score": "per run: automated probes passed (0-15, task2/grade.ts) + blinded judge score (0-5, separate model, diff only, condition hidden); max 20",
    "prune": [
-    "Text only in A is dropped unless median(A) >= median(B) + 2. For docs/plans/*, drop means delete from the repo. The bundled agent-mods skills are the product, never deleted: for them, drop means they are not loaded as instructions for work on this repository (recorded as a finding).",
+    "Text only in A is dropped unless median(A) >= median(B) + 2. For docs/plans/*, drop means delete from the repo. The bundled omo-mods skills are the product, never deleted: for them, drop means they are not loaded as instructions for work on this repository (recorded as a finding).",
     "CONTRIBUTING.md is dropped unless median(B) >= median(C) + 2.",
     "Independently: a text-under-test file opened by zero runs in every condition that had it is listed as never-opened; it is deleted only if the rule above also drops its set.",
     "presentInAll and include files are never deletion candidates, whatever the result.",

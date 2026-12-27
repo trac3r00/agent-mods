@@ -165,7 +165,8 @@ function installedOmoVersion(): string {
 
 // Held on globalThis: a /reload re-imports this module, and an OmO update installed since the process
 // started must not change the answer, because the running engine is still the version it launched with.
-const RUNNING_VERSION = Symbol.for("agent-mods.runningOmoVersion");
+/** Shared with a copy loaded before the rename, so a reload keeps the version it remembered. */
+const RUNNING_VERSION = Symbol.for("omo-mods.runningOmoVersion");
 
 /** One compiled OmO binary: its files live beside it, and there is no engine package to import or patch. */
 export interface StandaloneOmo {

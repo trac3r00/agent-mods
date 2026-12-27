@@ -17,9 +17,9 @@ credentials and configuration files are preserved, not migrated or deleted.
 
 ## Delivery boundary
 
-This PR changes agent-mods only. Login menu, duplicate-key and account-naming
+This PR changes omo-mods only. Login menu, duplicate-key and account-naming
 enhancements are pending in a companion upstream senpi PR; they are not code
-shipped by agent-mods and are not claimed to be installed. The coordinator will
+shipped by omo-mods and are not claimed to be installed. The coordinator will
 add that PR link separately and owns publication and the final gate review.
 
 Unrelated Go/proxy routing, guard header hooks and project-sessions skill edits

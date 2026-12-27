@@ -72,7 +72,7 @@ performed, so end-to-end Cmd-click activation remains untested.
 
 `omo-open.applescript` and the ad-hoc-signed `OmoFileOpen.app` are retained
 here as a spike, not enabled integration. The bundle identifier is
-`local.agent-mods.file-open`; CFBundleURLTypes declares `omo-open`, and
+`local.omo-mods.file-open`; CFBundleURLTypes declares `omo-open`, and
 LSUIElement keeps it out of the Dock. It accepts local absolute paths,
 decodes percent escapes using NSURLComponents, rejects hosts/query/
 fragments, and quotes the whole CLI argument rather than interpolating

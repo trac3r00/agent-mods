@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, renameSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { extensionDataDir, PACKAGE_NAME, PREVIOUS_NAME, resolveAgentDir } from "./paths.ts";
 
 /**
@@ -16,7 +16,7 @@ export function moveOldData(agentDir: string = resolveAgentDir(), home: string =
 	] as const) {
 		if (!lstatSync(old, { throwIfNoEntry: false })?.isDirectory() || existsSync(next)) continue;
 		renameSync(old, next);
-		symlinkSync(next, old, process.platform === "win32" ? "junction" : "dir");
+		symlinkSync(resolve(next), old, process.platform === "win32" ? "junction" : "dir");
 		moved.push(next);
 	}
 	return moved;
