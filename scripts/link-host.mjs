@@ -7,10 +7,13 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { linkHostDeps } from "./host-deps.mjs";
 import { commandOnPath, globalOmoAiCandidates } from "../src/shared/paths.ts";
-import { cachedStandaloneRoot, standaloneRelease } from "./standalone-engine.ts";
+import { cachedStandaloneRoot, offlineStandaloneRoot, standaloneRelease } from "./standalone-engine.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const hostDir = join(root, ".host");
+const args = process.argv.slice(2);
+const offline = args[0] === "--offline";
+if (args.length > (offline ? 1 : 0)) throw new Error("usage: npm run link-host [-- --offline]");
 
 function isOmoAi(dir) {
 	try {
@@ -20,12 +23,15 @@ function isOmoAi(dir) {
 	}
 }
 
-function findOmoRoot() {
+async function findOmoRoot() {
 	if (process.env.OMO_AI_ROOT) return process.env.OMO_AI_ROOT;
 	const release = standaloneRelease();
 	if (release) {
 		console.log(`standalone OmO ${release.version}: engine senpi ${release.engine}, kept in .host/standalone`);
-		return cachedStandaloneRoot(release, hostDir);
+		if (!offline) return cachedStandaloneRoot(release, hostDir);
+		const { root: kept, omitted } = await offlineStandaloneRoot(release, hostDir);
+		if (omitted.length) console.log(`from the npm cache, without: ${omitted.join(", ")}`);
+		return kept;
 	}
 	const candidates = [];
 	const bin = commandOnPath("omo");
@@ -36,7 +42,7 @@ function findOmoRoot() {
 	return found;
 }
 
-const omoRoot = findOmoRoot();
+const omoRoot = await findOmoRoot();
 const senpi = [join(omoRoot, "node_modules", "@code-yeongyu", "senpi"), join(dirname(omoRoot), "@code-yeongyu", "senpi")].find((dir) =>
 	existsSync(join(dir, "dist", "index.d.ts")),
 );
