@@ -2,6 +2,7 @@ import { mkdirSync, watch, writeFileSync } from "node:fs";
 import { availableParallelism, loadavg } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { safeInterval } from "../../shared/timers.js";
 import { bestEffort } from "./formal-process.js";
 import { tools } from "./formal-tools.js";
 /** Shared by every checkout and session on this host. Holds a lock file and bounded verdicts, never sources. */
@@ -101,7 +102,7 @@ export class HostSlot {
             });
             const timer = setTimeout(() => retry(true), waitMs);
             const touch = () => bestEffort(() => writeFileSync(join(this.dir, "waiting"), ""));
-            const starting = setInterval(touch, 50);
+            const starting = safeInterval("formal-slot", touch, 50);
             watcher.on("error", (error) => settle(() => fail(error)));
             signal?.addEventListener("abort", stop, { once: true });
             retry(Boolean(signal?.aborted));
