@@ -1,0 +1,7 @@
+{
+  "sources": [
+    "apps/extension/src/browser-driver/screencast-coordinator.ts"
+  ],
+  "model": "formal/products/opencua-browser/contract.tla.ts",
+  "property": "LiveScreencastKeepsFlowing"
+}

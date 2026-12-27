@@ -223,6 +223,11 @@ both arms satisfy the behavioral checks; calibration isn't a model score.
 
 ## unified-TLA: bounded verification
 
+[Limits, cached verdicts, native replays and product checks](unified-tla.md) are
+described separately. Checks run one at a time per host. A check that does not
+fit is `deferred`, which means not checked and makes the CLI exit nonzero. An
+unchanged, completed search is shown as `(cached)`.
+
 For TS/JS where operation order matters, identify the transition and its
 invariant before modeling. A queue accepting cancelled work is a candidate.
 A button label or a type rename is not. This is neither lint nor a language
@@ -431,6 +436,7 @@ unrelated-path skip. No model choice depends on `async` keywords.
   no reported skipped exports. This says nothing about unstated properties.
 * `violation`: inspect the trace, replay it against the actual implementation,
   then fix the responsible model or implementation and rerun both checks.
+* `deferred`: not checked, because the host was busy or the time was used up.
 * `inconclusive`: missing checker, invalid input, skipped exports, a clean
   search of a TLA-ts model that uses `await`, incomplete output, cancellation or a limit (30 seconds and 256 KiB per stream per
   model). The CLI and CI reject both violations and inconclusive checks.
