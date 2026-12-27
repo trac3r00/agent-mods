@@ -7,11 +7,11 @@ below, before sync, launch, resume, pull or setup. Status-only requests end at s
 `omo-mods runner policy` or `/runner policy` shows the chain. Each coordinator
 ships the same `runner` policy with CLI, dashboard and Herdr jobs. Local task
 categories, profiles and model overrides do not select the remote worker.
-Use Luna Fast Medium, then Sonnet Medium, then DeepSeek Flash High through CPA.
+Use Sonnet 5.6 Medium, then Luna Fast Medium, then Grok 4.7 Build Fast High through CPA.
 An account-wide hold can stop the whole chain. If the job blocks, report it to
 the coordinator instead of launching a frontier model or silently moving hosts.
 The worker uses `edit` and `write` rather than the freeform `apply_patch` tool,
-which the DeepSeek Chat Completions adapter rejects. `--models` only scopes
+which the Chat Completions adapter rejects. `--models` only scopes
 cycling, so the launcher also disables non-CPA providers in the private job home.
 
 Use `omo-mods runner help` for commands and the effective config path
