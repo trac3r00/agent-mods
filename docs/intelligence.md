@@ -1,6 +1,6 @@
-# omo-mods Intelligence
+# agent-mods Intelligence
 
-Intelligence replaces the native behavioral core with shared omo-mods rules
+Intelligence replaces the native behavioral core with shared agent-mods rules
 on every model. Fourteen profiles add model-specific instructions:
 Claude Opus and Sonnet 5.5 and 5.6, Fable 5.1 and 5.2 (the latter also used for Mythos 5.2),
 Haiku 5.5, Codex, GPT-6.2 Sol, GPT-6.3 Astra, Gemini 4 Neon,
@@ -17,8 +17,8 @@ after a change. Selecting `full` or `lite` resets individual overrides.
 ## Write your own system prompt
 
 The versioned defaults live in `src/modules/intelligence/profiles.ts`.
-Create any of these UTF-8 files under `<agentDir>/omo-mods/intelligence/`
-(normally `~/.omo/agent/omo-mods/intelligence/`) and run `/mods reload`:
+Create any of these UTF-8 files under `<agentDir>/agent-mods/intelligence/`
+(normally `~/.omo/agent/agent-mods/intelligence/`) and run `/mods reload`:
 
 | File | Replaces |
 | --- | --- |
@@ -298,7 +298,7 @@ From that project, with Java on PATH, run:
 ```sh
 OMO_TLA_PY_BIN=/absolute/path/to/tla-py \
 TLA2TOOLS_JAR=/absolute/path/to/tla2tools-v1.8.0.jar \
-bun /absolute/path/to/omo-mods/scripts/formal.ts --changed counter.tla.py
+bun /absolute/path/to/agent-mods/scripts/formal.ts --changed counter.tla.py
 ```
 
 The binary is mandatory and never looked up on PATH or managed by npm.
@@ -502,7 +502,7 @@ disputed facts. Each model adds its own paragraph and has an independent overrid
 [Meta's model page](https://dev.meta.ai/models/muse-ember) and [1.1 release](https://research.meta.ai/blog/muse-ember-1-1)
 inform the batch, multimodal and coding guidance. The [Flash 1214 card](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214)
 and [API announcement](https://api-docs.deepseek.com/news/news261214/) describe parallel tool calls.
-Fast is an omo-mods latency preference, not a separate model specification in those sources.
+Fast is an agent-mods latency preference, not a separate model specification in those sources.
 Both Flash IDs accept no suffix, `-1214` or ` (1214)`. Fast also accepts the
 catalog spelling `deepseek-v4.1-flash-1214-fast`. Profile selection does not
 pin the provider's model revision.
@@ -596,7 +596,7 @@ The extension uses the current model and its upstream ID on every turn,
 including previews and turns after compaction. A model switch, fallback or
 revert selects a fresh profile. Explicit custom system prompts (including
 custom child roles) and forced prompts take priority. Models without an exact
-profile (including GPT-6 Astra and GPT-6.2 Astra) use `omo-mods:common`,
+profile (including GPT-6 Astra and GPT-6.2 Astra) use `agent-mods:common`,
 not the GPT-6.3 Astra instructions. When both modules are enabled, `gemini`
 continues to handle Carbon and Hydrogen, while Intelligence handles Neon.
 Both use the [same identity check](#version-16-upstream-identity-and-permitted-tools).
@@ -947,7 +947,7 @@ guidelines section, and rejects duplicate Neon notes.
 
 The native controls matched across runs. The totals include the surrounding
 OmO context; paths and installed versions can change them. The last column
-compares the two omo-mods versions, not v2 against the native control.
+compares the two agent-mods versions, not v2 against the native control.
 
 | Model | Bytes: native / v1 / v2 | Estimated tokens: native / v1 / v2 | Tokens saved vs v1 |
 | --- | ---: | ---: | ---: |

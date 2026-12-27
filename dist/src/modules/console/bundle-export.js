@@ -6,9 +6,9 @@ import { BUNDLE_ROOT, createBundleArchive, walkBundle } from "./bundle-archive.j
 import { copySkill, skillNames } from "./bundle-skills.js";
 import { accountNames, isRecord, MODELS_KEYS, MCP_KEYS, omoConfigPath, readJson, remoteOnly, registry, SETTINGS_KEYS, stamp } from "./bundle-format.js";
 import { deepRedact, redactText } from "./bundle-redaction.js";
-const README = `# omo-mods setup bundle
+const README = `# agent-mods setup bundle
 
-A snapshot of one machine's OmO setup, made by \`omo-mods export-setup\`.
+A snapshot of one machine's OmO setup, made by \`agent-mods export-setup\`.
 
 ## Inside
 
@@ -22,19 +22,19 @@ A snapshot of one machine's OmO setup, made by \`omo-mods export-setup\`.
 ## Apply
 
 On a machine with OmO installed, run \`./apply.sh\` (add \`--dry-run\` first to preview).
-On Windows run \`omo-mods import-setup .\` in this folder instead; it takes the same options.
+On Windows run \`agent-mods import-setup .\` in this folder instead; it takes the same options.
 Existing files are backed up to ~/.omo/backups/ before they change, existing skills and
 provider entries are never overwritten, and redacted values must be filled in afterwards.
 `;
 const APPLY = `#!/bin/sh
 # Applies this OmO setup bundle on this machine (extra arguments pass through: --dry-run, --with-credentials).
-if command -v omo-mods >/dev/null 2>&1; then
-\texec omo-mods import-setup "$(cd "$(dirname "$0")" && pwd)" "$@"
+if command -v agent-mods >/dev/null 2>&1; then
+\texec agent-mods import-setup "$(cd "$(dirname "$0")" && pwd)" "$@"
 fi
 cat >&2 <<'EOF'
-omo-mods is not installed yet. Install it first (OmO must already be installed):
+agent-mods is not installed yet. Install it first (OmO must already be installed):
 
-  curl -fsSL https://raw.githubusercontent.com/trac3r00/omo-mods/main/install.sh | sh
+  curl -fsSL https://raw.githubusercontent.com/trac3r00/agent-mods/main/install.sh | sh
 
 Then run this script again.
 EOF
@@ -44,8 +44,8 @@ exit 1
 export async function exportSetup(o) {
     const now = o.now ?? new Date();
     const host = hostname().replace(/[^A-Za-z0-9._-]/g, "-") || "host";
-    const filename = `omo-mods-setup-${host}-${stamp(now, false)}.tar.gz`;
-    const tmp = mkdtempSync(join(tmpdir(), "omo-mods-export-"));
+    const filename = `agent-mods-setup-${host}-${stamp(now, false)}.tar.gz`;
+    const tmp = mkdtempSync(join(tmpdir(), "agent-mods-export-"));
     try {
         const root = join(tmp, BUNDLE_ROOT);
         const put = (rel, content, mode = 0o644) => {
@@ -89,11 +89,11 @@ export async function exportSetup(o) {
         put("README.md", README);
         put("apply.sh", APPLY, 0o755);
         const files = walkBundle(root);
-        let omoMods = "unknown";
+        let agentMods = "unknown";
         const pkg = readJson(join(extensionPackageRoot(), "package.json"));
         if (isRecord(pkg) && typeof pkg.version === "string")
-            omoMods = pkg.version;
-        const manifest = { format: 1, createdAt: now.toISOString(), host: hostname(), omoMods, withCredentials: o.withCredentials === true, providers, files };
+            agentMods = pkg.version;
+        const manifest = { format: 1, createdAt: now.toISOString(), host: hostname(), agentMods, withCredentials: o.withCredentials === true, providers, files };
         put("manifest.json", `${JSON.stringify(manifest, null, 2)}\n`);
         const data = await createBundleArchive(tmp, filename);
         return { filename, data, files: [...files, "manifest.json"].sort() };

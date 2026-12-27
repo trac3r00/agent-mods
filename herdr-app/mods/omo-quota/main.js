@@ -1,7 +1,7 @@
-// Quota: every provider account omo-mods tracks, in two tabs. Subscriptions: each limit window as a bar with a
+// Quota: every provider account agent-mods tracks, in two tabs. Subscriptions: each limit window as a bar with a
 // pace marker, the account's tier, forecast and cooldown, its paid headroom (Codex credits, Claude extra usage) and
 // reset credits, and the provider's service status. APIs: local spend,
-// Console budgets and balances. Reads omo-mods' usage folder (snapshot.json, state.json, routing.json, status.json).
+// Console budgets and balances. Reads agent-mods' usage folder (snapshot.json, state.json, routing.json, status.json).
 
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -18,7 +18,7 @@ const LOAD_MS = 10_000;
 // paths.json names the data folder and the CLI; a read Herdr never answers gives up after LOAD_MS (usual folder, no CLI).
 async function paths(cx) {
   const raw = await Promise.race([readTextFile(`${appHome()}/mods/omo-quota/paths.json`).catch(() => null), cx.sleep(LOAD_MS).then(() => null)]);
-  return { dataDir: `${home()}/.omo/agent/omo-mods`, ...parseJsonSafe(raw) };
+  return { dataDir: `${home()}/.omo/agent/agent-mods`, ...parseJsonSafe(raw) };
 }
 
 const PROVIDERS = {
@@ -111,7 +111,7 @@ export default class OmoQuota extends View {
       await this.load(cx);
       this.checkUsage = keepWatching(cx, this.dir, (changed, cx) => (!changed || changed.some((p) => /\/(snapshot|state|routing|status)\.json$/.test(p)) ? this.load(cx) : null));
       // The OmO folder holds every session's files, so a busy one can send a root batch often: pins are read again
-      // for one at most every QUIET_MS (each read runs the omo-mods CLI).
+      // for one at most every QUIET_MS (each read runs the agent-mods CLI).
       this.checkAuth = keepWatching(cx, `${this.root}/..`, (changed, cx) => {
         if (changed ? !changed.some((p) => /\/auth\.json$/.test(p)) : Date.now() - this.pinsAt < QUIET_MS) return null;
         return this.loadPins(cx);
@@ -149,7 +149,7 @@ export default class OmoQuota extends View {
       if (live?.report.ssh) return null;
       const hud = this.sessionRead(`hud|${address}`, async () => {
         const rel = `dashboard/hud/${id.replace(/[^\w.-]/g, "_")}.json`;
-        return on ? parseJsonSafe(await remoteText(`.omo/agent/omo-mods/${rel}`, on)) : readJson(`${this.root}/${rel}`);
+        return on ? parseJsonSafe(await remoteText(`.omo/agent/agent-mods/${rel}`, on)) : readJson(`${this.root}/${rel}`);
       }, cx);
       if (!hud || typeof hud.updatedAt !== "number" || Date.now() - hud.updatedAt >= 24 * 3600_000) {
         if (live) return null;
@@ -159,12 +159,12 @@ export default class OmoQuota extends View {
       // Existing sessions cannot be reloaded: consult their already-published session identity.
       const owner = !hud.sessionId ? this.sessionRead(`owner|${address}`, async () => {
         const rel = `dashboard/owners/${id.replace(/[^\w.-]/g, "_")}.json`;
-        return on ? parseJsonSafe(await remoteText(`.omo/agent/omo-mods/${rel}`, on)) : readJson(`${this.root}/${rel}`);
+        return on ? parseJsonSafe(await remoteText(`.omo/agent/agent-mods/${rel}`, on)) : readJson(`${this.root}/${rel}`);
       }, cx) : null;
       const sessionId = hud.sessionId || owner?.sessionId;
       if (!sessionId || !hud.provider) return null;
       const identity = this.sessionRead(`identity|${address}|${sessionId}`, async () => {
-        const root = on ? ".omo/agent/omo-mods" : this.root;
+        const root = on ? ".omo/agent/agent-mods" : this.root;
         const readIdentity = async (path) => on ? parseJsonSafe(await remoteText(path, on)) : readJson(path);
         if (this.identityPath?.id === sessionId && this.identityPath.on === on) return readIdentity(this.identityPath.path);
         if (on || typeof window !== "function" || window()?.platform !== "windows") {
@@ -214,7 +214,7 @@ export default class OmoQuota extends View {
     this.state = state;
     this.routing = routing;
     this.status = status;
-    this.error = snapshot ? null : "No usage snapshot yet. It appears once an OmO session with omo-mods has run.";
+    this.error = snapshot ? null : "No usage snapshot yet. It appears once an OmO session with agent-mods has run.";
     await this.loadPins(cx);
     cx.notify();
   }

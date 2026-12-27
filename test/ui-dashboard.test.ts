@@ -216,15 +216,15 @@ test("in Herdr.app a subagent gets a native agent tab (no process), closed when 
 });
 
 test.each(["agent", "todo", "stats", "quota", "clock", "session", "roster", "actions", "activity"])("reload selects only dashboard agent processes, not %s", view => {
-	expect(isSessionPaneView(["bun", "/repo/bin/omo-mods.ts", "dashboard", view, "--owner", "owner"], "owner")).toBe(view === "agent");
-	expect(isSessionPaneView(["bun", "/repo/bin/omo-mods.ts", "dashboard", view, "--owner", "other"], "owner")).toBe(false);
+	expect(isSessionPaneView(["bun", "/repo/bin/agent-mods.ts", "dashboard", view, "--owner", "owner"], "owner")).toBe(view === "agent");
+	expect(isSessionPaneView(["bun", "/repo/bin/agent-mods.ts", "dashboard", view, "--owner", "other"], "owner")).toBe(false);
 });
 
 type Handler = (event: unknown, context: unknown) => Promise<unknown>;
 
 test("work reported while the previous session still closes starts no timer and is listed once this one starts", async () => {
 	const root = box();
-	const dataDir = join(root, "omo-mods");
+	const dataDir = join(root, "agent-mods");
 	writeDashboardConfig(dataDir, { subagentPane: false, links: false });
 	const keys = ["HOME", "HERDR_ENV", "HERDR_PANE_ID", "HC_TERMINAL_ID", "HERDR_APP_HOME"];
 	const saved = keys.map((key) => [key, process.env[key]] as const);
@@ -258,7 +258,7 @@ test("work reported while the previous session still closes starts no timer and 
 
 test.each(["legacy", "core"])("%s publishes HUD todos without panes, footer replacement or widgets", async host => {
 	const root = box();
-	const dataDir = join(root, "omo-mods");
+	const dataDir = join(root, "agent-mods");
 	const sessionFile = join(root, "session.jsonl");
 	const todos = [{ name: "Build", tasks: [{ content: "Publish todo snapshot", status: "pending" }] }];
 	writeFileSync(sessionFile, line({ type: "custom", customType: "senpi.todo-state", data: { phases: todos } }));
@@ -287,7 +287,7 @@ test.each(["legacy", "core"])("%s publishes HUD todos without panes, footer repl
 		process.env.SENPI_BRAND = JSON.stringify({ displayVersion: "fixture-dashboard" });
 		if (host === "legacy") { process.env.HERDR_ENV = "1"; process.env.HERDR_PANE_ID = "fixture"; delete process.env.HC_TERMINAL_ID; }
 		else { delete process.env.HERDR_ENV; delete process.env.HERDR_PANE_ID; process.env.HC_TERMINAL_ID = "fixture"; }
-		const cacheDir = join(root, ".local", "state", "omo-mods");
+		const cacheDir = join(root, ".local", "state", "agent-mods");
 		mkdirSync(cacheDir, { recursive: true });
 		writeFileSync(join(cacheDir, "version-fixture-dashboard.json"), JSON.stringify({ current: "fixture-dashboard", checkedAt: NOW }));
 		dashboardModule({ on: (name: string, handler: Handler) => handlers.set(name, handler), registerCommand: () => {}, registerTool: () => {}, registerMarkdownTransformer: () => {},

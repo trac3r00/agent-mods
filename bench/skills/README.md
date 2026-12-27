@@ -142,7 +142,7 @@ tool calls. `run.ts blind <dir>` writes each run's diff under a shuffled id for 
 
 ## Record: 2026-12-17, the slop gate without a skill
 
-Same unit, host and model. `base+gate` is the plain request with no bundled skill and the omo-mods
+Same unit, host and model. `base+gate` is the plain request with no bundled skill and the agent-mods
 `slop` module loaded from this checkout (`--arms base --label gate`).
 
 | Arm | checks per run | sum | no added comments | median tokens | median time |
@@ -393,7 +393,7 @@ diff only. Rules were registered in `ablation/study.json` before each study ran.
 | Study | Task | A full | B domain-only | C minimal | Files under test opened |
 | --- | --- | --- | --- | --- | --- |
 | 1 | add a bundled skill (11 probes) | 16, 15, 16 | 16, 16, 16 | 16, 16, 15 | CONTRIBUTING.md (2 runs), docs/skills-validation.md (1) |
-| 2 | `omo-mods model-blacklist` command (15 probes) | 20, 20, 20 | 20, 20, 20 | 20, 19, 20 | CONTRIBUTING.md (all 6 A and B runs) |
+| 2 | `agent-mods model-blacklist` command (15 probes) | 20, 20, 20 | 20, 20, 20 | 20, 19, 20 | CONTRIBUTING.md (all 6 A and B runs) |
 
 - Both studies: every median is equal, so both rules dropped their text. Deleted: 17 docs nothing linked to
   (study 1) and `docs/plans/bob-mini-stale-launcher.md` (study 2). CONTRIBUTING.md was kept by the owner's

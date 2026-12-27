@@ -1,5 +1,5 @@
 {
-  "name": "omo-mods",
+  "name": "agent-mods",
   "version": "1.5.0",
   "private": true,
   "description": "Make complex OmO ideas and features easy to use and automate routine work through native workflows, with quota-aware routing, warm caches, live agent control, interactive feedback, and reliable upgrades for the best OmO performance.",
@@ -8,10 +8,10 @@
   "author": "trac3r00 (https://github.com/trac3r00)",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/trac3r00/omo-mods.git"
+    "url": "git+https://github.com/trac3r00/agent-mods.git"
   },
-  "homepage": "https://github.com/trac3r00/omo-mods#readme",
-  "bugs": "https://github.com/trac3r00/omo-mods/issues",
+  "homepage": "https://github.com/trac3r00/agent-mods#readme",
+  "bugs": "https://github.com/trac3r00/agent-mods/issues",
   "keywords": [
     "omo",
     "omo-ai",
@@ -30,7 +30,7 @@
     ]
   },
   "bin": {
-    "omo-mods": "./dist/bin/omo-mods.js"
+    "agent-mods": "./dist/bin/agent-mods.js"
   },
   "engines": {
     "node": ">=24.0.0"
@@ -49,7 +49,7 @@
     "compat": "bun scripts/compat.ts",
     "preflight": "bun --no-install scripts/preflight.ts"
   },
-  "omoMods": {
+  "agentMods": {
     "testedWith": [
       "2026.10.10-6",
       "2026.10.10-10",

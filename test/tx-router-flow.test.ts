@@ -76,7 +76,7 @@ function fixture(tx: typeof source, row: Case) {
 	}
 	return {
 		calls: () => calls,
-		record: () => JSON.parse(readFileSync(join(agentDir, "omo-mods/tx/last.json"), "utf8")),
+		record: () => JSON.parse(readFileSync(join(agentDir, "agent-mods/tx/last.json"), "utf8")),
 		async input(text: string) {
 			const result = await emit("input", { source: "interactive", attribution: "user", text });
 			if (!result || typeof result !== "object" || !("text" in result) || typeof result.text !== "string")

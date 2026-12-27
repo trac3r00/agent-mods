@@ -109,7 +109,7 @@ export const CANDIDATE_MAP: CandidateMap = {
 		{ id: "NATIVE.CONTRACTS", kind: "command", source: "docs/anthropic-api-native.md: Acceptance checks; docs/anthropic-native-provider-plan.md: Included behavior", meaning: "Native accounts/pin/fallback/catalog/cache, generic bundle and Setup behavior survive.", argv: ["bun", "--no-install", "test", "--max-concurrency", "1", "test/anthropic-api-accounts.test.ts", "test/anthropic-api-cache.test.ts", "test/anthropic-native-support.test.ts", "test/console-bundle.test.ts", "test/console-section.test.ts", "test/views.test.ts"], timeoutMs: 90_000 },
 		{ id: "SOURCE.TESTS", kind: "command", source: "docs/anthropic-native-provider-plan.md: full Bun suite; package.json: check:linked; test/pool.integration.test.ts:137", meaning: "Applicable repository regressions pass; the existing unrepaired-engine Codex manual-pin case is not applicable while that repair feature is off.", argv: ["bun", "--no-install", "test", "--max-concurrency", "1"], timeoutMs: 300_000 },
 		{ id: "SOURCE.SKILLS", kind: "ci", source: "package.json: check:linked; .github/workflows/ci.yml: Typecheck/build/tests/skills", meaning: "The full skill suite passes in its declared CI environment: macOS, Node 24 and OmO 5.1.45. Exact clean head/base and frozen workflow/command fingerprints bind this evidence; missing or skipped CI is blocked." },
-		{ id: "ARTIFACT.CLI", kind: "command", source: "docs/anthropic-native-provider-plan.md: shipped CLI; package.json: bin", meaning: "Actual supplied Node CLI entry point handles --help without startup mutation.", argv: ["node", "dist/bin/omo-mods.js", "--help"], timeoutMs: 10_000 },
+		{ id: "ARTIFACT.CLI", kind: "command", source: "docs/anthropic-native-provider-plan.md: shipped CLI; package.json: bin", meaning: "Actual supplied Node CLI entry point handles --help without startup mutation.", argv: ["node", "dist/bin/agent-mods.js", "--help"], timeoutMs: 10_000 },
 		{ id: "CANDIDATE.CI", kind: "ci", source: ".github/workflows/ci.yml; owner merge request", meaning: "CI check succeeds for this exact clean commit, not a prior PR head." },
 	],
 };
@@ -150,7 +150,7 @@ export function ciCandidateStatus(value: unknown, head: string, base: string, di
 		name: string; workflowName: string; detailsUrl: string; status?: unknown; conclusion?: unknown;
 	} => typeof item === "object" && item !== null && "name" in item && item.name === "check"
 		&& "workflowName" in item && item.workflowName === "CI" && "detailsUrl" in item
-		&& typeof item.detailsUrl === "string" && item.detailsUrl.startsWith("https://github.com/trac3r00/omo-mods/actions/runs/"));
+		&& typeof item.detailsUrl === "string" && item.detailsUrl.startsWith("https://github.com/trac3r00/agent-mods/actions/runs/"));
 	if (value.state !== "OPEN" || checks.some((item) => item.conclusion === "FAILURE")) return "FAIL";
 	return checks.length && checks.every((item) => item.status === "COMPLETED" && item.conclusion === "SUCCESS") ? "PASS" : "BLOCKED";
 }
@@ -296,7 +296,7 @@ export async function inspectCandidate(
 					case "ci": {
 						const head = git(root, ["rev-parse", "HEAD"]);
 						const dirty = git(root, ["status", "--porcelain"]);
-						const result = await candidateCommand(root, ["gh", "pr", "view", "27", "-R", "trac3r00/omo-mods", "--json", "headRefOid,baseRefOid,state,statusCheckRollup"], 30_000, options.signal,
+						const result = await candidateCommand(root, ["gh", "pr", "view", "27", "-R", "trac3r00/agent-mods", "--json", "headRefOid,baseRefOid,state,statusCheckRollup"], 30_000, options.signal,
 							{ HOME: homedir(), GH_CONFIG_DIR: process.env.GH_CONFIG_DIR ?? join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "gh") });
 						if (result.status !== "PASS") { add(check.id, "BLOCKED", result.output); break; }
 						const remote: unknown = JSON.parse(result.output.slice(result.output.indexOf("\n") + 1));

@@ -25,6 +25,6 @@ export function registerOpenEnds(pi) {
         if (!messages.slice(from).some((message) => message.role === "toolResult") || !leavesUnchecked(visibleText(report.content)))
             return;
         asked.set(session, request.timestamp);
-        return { continue: true, entries: [{ type: "custom_message", customType: "omo-mods.open-ends", display: false, content: CLOSE_THEM }] };
+        return { continue: true, entries: [{ type: "custom_message", customType: "agent-mods.open-ends", display: false, content: CLOSE_THEM }] };
     });
 }

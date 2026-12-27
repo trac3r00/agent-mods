@@ -7,7 +7,10 @@ import { KnownSecrets, Redactor } from "./redact.ts";
 
 const WRITERS = new Set(["edit", "write", "apply_patch", "bash", "powershell", "eval", "bash_input"]);
 
-const NOTE = "\n\n[omo-mods hid secret values above. The real ones are unchanged where they are stored: use them by variable name or read them inside a command without printing them. Never write a [REDACTED:...] marker back.]";
+const NOTE = "\n\n[agent-mods hid secret values above. The real ones are unchanged where they are stored: use them by variable name or read them inside a command without printing them. Never write a [REDACTED:...] marker back.]";
+
+/** Results in sessions saved before the rename end with this. */
+const OLD_NOTE = NOTE.replace("agent-mods", "omo-mods");
 
 const MARKER = /\[REDACTED:[\w-]+\]/g;
 const MAX_CHECKED_BYTES = 8 * 1024 * 1024;
@@ -60,7 +63,7 @@ export default function redactionModule(pi: ExtensionAPI, _hub?: unknown, known 
 		for (const message of event.messages) {
 			if (message.role !== "user" && message.role !== "toolResult") continue;
 			const text = plainText(message.content);
-			if (message.role === "user" || text.endsWith(NOTE)) for (const [marker] of text.matchAll(MARKER)) shown.add(marker);
+			if (message.role === "user" || text.endsWith(NOTE) || text.endsWith(OLD_NOTE)) for (const [marker] of text.matchAll(MARKER)) shown.add(marker);
 		}
 		const redact = redactor(ctx.cwd);
 		const cleaned = event.messages.map((message) => message.role === "custom" || message.role === "user" ? redact.deep(message) : message);
@@ -82,6 +85,6 @@ export default function redactionModule(pi: ExtensionAPI, _hub?: unknown, known 
 		const files = targets(event.toolName, input, ctx.cwd).map(currentText);
 		const added = used.filter((marker) => !files.some((body) => body.includes(marker)));
 		if (!added.length) return undefined;
-		return { block: true, reason: `omo-mods: ${added.join(", ")} stands for a secret that was hidden from you, so this call would replace or lose the real value. Change only the other lines, or copy the value inside a command by its variable name.` };
+		return { block: true, reason: `agent-mods: ${added.join(", ")} stands for a secret that was hidden from you, so this call would replace or lose the real value. Change only the other lines, or copy the value inside a command by its variable name.` };
 	});
 }

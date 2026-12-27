@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Plans and cuts omo-mods releases (policy: docs/releasing.md, "Versioning").
+// Plans and cuts agent-mods releases (policy: docs/releasing.md, "Versioning").
 //
 //   node scripts/release.mjs plan [--json] [--urgent] [--batch-days N]
 //   node scripts/release.mjs cut  [--dry-run] [--urgent] [--batch-days N] [--push]
@@ -232,7 +232,7 @@ function repoState(cwd = root) {
 function describe(plan) {
 	const list = (title, commits) => (commits.length ? [`${title}:`, ...commits.map((c) => `  ${c.sha.slice(0, 7)} ${c.subject}`)] : []);
 	return [
-		`omo-mods ${plan.version} (last release ${plan.lastTag})`,
+		`agent-mods ${plan.version} (last release ${plan.lastTag})`,
 		`decision: ${plan.decision}${plan.next ? ` -> ${plan.next} (${plan.level}, ${plan.lane} lane${plan.branch ? ` on ${plan.branch}` : ""})` : ""}`,
 		`why: ${plan.reason}`,
 		...list("OmO compatibility", plan.compat),
@@ -263,7 +263,7 @@ function finishRelease(cwd, plan, { dryRun }) {
 	run("npm", ["run", "check"], cwd, dryRun);
 	run("git", ["add", "-A", "package.json", "CHANGELOG.md", "dist"], cwd, dryRun);
 	run("git", ["commit", "-m", `chore(release): ${plan.next}`], cwd, dryRun);
-	run("git", ["tag", "-a", `v${plan.next}`, "-m", `omo-mods ${plan.next}`], cwd, dryRun);
+	run("git", ["tag", "-a", `v${plan.next}`, "-m", `agent-mods ${plan.next}`], cwd, dryRun);
 }
 
 function cutMaintenance(plan, flags) {
@@ -277,7 +277,7 @@ function cutMaintenance(plan, flags) {
 			return false;
 		}
 	})();
-	const worktree = dryRun ? join(tmpdir(), "omo-mods-release-XXXXXX") : mkdtempSync(join(tmpdir(), "omo-mods-release-"));
+	const worktree = dryRun ? join(tmpdir(), "agent-mods-release-XXXXXX") : mkdtempSync(join(tmpdir(), "agent-mods-release-"));
 	if (exists) run("git", ["worktree", "add", worktree, branch], root, dryRun);
 	else run("git", ["worktree", "add", "-b", branch, worktree, plan.lastTag], root, dryRun);
 	// Real directories rather than links into the checkout: an older tag's .gitignore only ignores directories.

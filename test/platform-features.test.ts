@@ -161,7 +161,7 @@ posixTest("Linux registers a desktop entry through xdg-mime and removes it when 
 	expect(await handler.selected()).toBe(false);
 	await handler.register();
 	expect(await handler.selected()).toBe(true);
-	const entry = join(data, "applications", "omo-mods-open.desktop");
+	const entry = join(data, "applications", "agent-mods-open.desktop");
 	expect(readFileSync(entry, "utf8")).toContain(`Exec="/usr/bin/node" "${script.replace("$", "\\\\$")}" %u`);
 	await handler.unregister();
 	expect(existsSync(entry)).toBe(false);

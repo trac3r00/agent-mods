@@ -94,7 +94,7 @@ export const HOTFIXES = [
     },
     {
         id: "host-session-reclaim",
-        summary: "omo, omo -r and omo --session open a session the multi-session host holds as a normal OmO in this terminal (extensions, Herdr status and omo-mods panels) instead of a thin attach: once the session is idle the host unloads it and this terminal takes it; if the host refuses (another terminal is attached) it attaches as before. OMO_MODS_HOST_ATTACH=1 keeps the attach",
+        summary: "omo, omo -r and omo --session open a session the multi-session host holds as a normal OmO in this terminal (extensions, Herdr status and agent-mods panels) instead of a thin attach: once the session is idle the host unloads it and this terminal takes it; if the host refuses (another terminal is attached) it attaches as before. OMO_MODS_HOST_ATTACH=1 keeps the attach",
         dir: join("dist", "bundle", "chunks"),
         edits: [
             {
@@ -107,7 +107,7 @@ export const HOTFIXES = [
 const count = (text, needle) => text.split(needle).length - 1;
 const digest = (text) => createHash("sha256").update(text).digest("hex");
 export function defaultHotfixStateRoot() {
-    return join(homedir(), ".local", "state", "omo-mods", "hotfix");
+    return join(homedir(), ".local", "state", "agent-mods", "hotfix");
 }
 /**
  * Where one hotfix stands in one file. `null`: the file has nothing to do with it. Every edit must be either
@@ -322,7 +322,7 @@ export async function forTargets(targets, hotfix, action) {
         }
     }
     if (refused && !entries.length)
-        throw new Error(`This user cannot change ${refused}; reinstall OmO without sudo, or run omo-mods hotfix as the user who installed it`);
+        throw new Error(`This user cannot change ${refused}; reinstall OmO without sudo, or run agent-mods hotfix as the user who installed it`);
     return combine(hotfix.id, entries, install);
 }
 /**
@@ -356,7 +356,7 @@ export async function ensureHotfixes(engineRoot, dataDir, agentDir, options = {}
     return statuses;
 }
 export async function hotfixCommand(argv, locate, agentDir, standalone) {
-    const usage = "omo-mods hotfix status [--json] [--engine-root PATH] | hotfix apply|revert [--engine-root PATH]";
+    const usage = "agent-mods hotfix status [--json] [--engine-root PATH] | hotfix apply|revert [--engine-root PATH]";
     const [action, ...args] = argv;
     const json = action === "status" && (args[0] === "--json" || args.at(-1) === "--json");
     if (json)

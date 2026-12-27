@@ -20,7 +20,7 @@ import { sessionIdentityPath, type SessionIdentity } from "./store.ts";
 import type { SteeringReport } from "./types.ts";
 import { buildDashboard, statusLine, type DashboardState } from "./view.ts";
 
-const STATUS_KEY = "omo-mods.usage";
+const STATUS_KEY = "agent-mods.usage";
 
 export function shortProvider(provider: string): string {
 	return provider === CODEX_PROVIDER ? "codex" : provider === ANTHROPIC_PROVIDER ? "claude" : provider;

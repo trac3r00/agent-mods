@@ -54,7 +54,7 @@ function ownerOf(entry: SkillEntry): SkillOwner {
 /** What the person owning the file can do; native skills are read-only and are never edited in place. */
 function fixFor(owner: SkillOwner, path: string, edit: string): string {
 	if (owner === "native") return "OmO's own skill is read-only here: report it upstream, or fork it to Custom in /skills and fix the fork.";
-	if (owner === "bundled") return "An unedited bundled copy: restart OmO or run `omo-mods update` to replace it with the shipped version.";
+	if (owner === "bundled") return "An unedited bundled copy: restart OmO or run `agent-mods update` to replace it with the shipped version.";
 	if (owner === "edited-bundled") return `You edited this bundled copy, so it is kept as yours. In ${join(path, "SKILL.md")}, ${edit}; or take the shipped version from /skills (the old copy goes to the trash).`;
 	return `Yours. In ${join(path, "SKILL.md")}, ${edit}.`;
 }
@@ -118,7 +118,7 @@ export function renderSkillHealth(health: SkillHealth): string[] {
 	return lines;
 }
 
-const USAGE = "omo-mods skills health [--json]";
+const USAGE = "agent-mods skills health [--json]";
 
 /** Read-only: lists active and shadowed skill copies and routing references that name no installed skill. */
 export function skillsCommand(argv: readonly string[], manager: SkillManager = new SkillManager(resolveAgentDir(), process.cwd())): number {

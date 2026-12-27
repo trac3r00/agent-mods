@@ -5,7 +5,9 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 const run = promisify(execFile);
 const MAX_BUFFER = 64 * 1024 * 1024;
-export const BUNDLE_ROOT = "omo-mods-setup";
+export const BUNDLE_ROOT = "agent-mods-setup";
+/** The bundle's own folder inside `dir`; bundles made before the rename use the old name. */
+const bundleRoot = (dir) => [dir, join(dir, BUNDLE_ROOT), join(dir, "omo-mods-setup")].find((root) => existsSync(join(root, "manifest.json"))) ?? join(dir, BUNDLE_ROOT);
 export function walkBundle(dir, base = dir) {
     return readdirSync(dir, { withFileTypes: true })
         .flatMap((entry) => (entry.isDirectory() ? walkBundle(join(dir, entry.name), base) : [relative(base, join(dir, entry.name)).split("\\").join("/")]))
@@ -17,9 +19,9 @@ export async function createBundleArchive(tmp, filename) {
 }
 export async function openBundle(data) {
     if (typeof data === "string" && statSync(data).isDirectory()) {
-        return { root: existsSync(join(data, "manifest.json")) ? data : join(data, BUNDLE_ROOT), cleanup: () => undefined };
+        return { root: bundleRoot(data), cleanup: () => undefined };
     }
-    const tmp = mkdtempSync(join(tmpdir(), "omo-mods-import-"));
+    const tmp = mkdtempSync(join(tmpdir(), "agent-mods-import-"));
     const cleanup = () => rmSync(tmp, { recursive: true, force: true });
     try {
         let file;
@@ -43,7 +45,7 @@ export async function openBundle(data) {
         const dest = join(tmp, "extracted");
         mkdirSync(dest);
         await run("tar", ["xzf", archive, "-C", dest], options);
-        return { root: existsSync(join(dest, "manifest.json")) ? dest : join(dest, BUNDLE_ROOT), cleanup };
+        return { root: bundleRoot(dest), cleanup };
     }
     catch (error) {
         cleanup();

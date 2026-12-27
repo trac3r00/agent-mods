@@ -20,7 +20,7 @@ export interface SlopCore {
 
 const EDIT_TOOLS = new Set(["edit", "write"]);
 const MAX_BYTES = 1_000_000;
-const CUSTOM_TYPE = "omo-mods.slop";
+const CUSTOM_TYPE = "agent-mods.slop";
 
 export async function loadCore(): Promise<SlopCore> {
 	return (await import(pathToFileURL(join(extensionPackageRoot(), "skills/max-build/scripts/slop-core.mjs")).href)) as SlopCore;
@@ -88,13 +88,13 @@ export class SlopGate {
 
 	afterEdit(file: string, cwd: string): string | undefined {
 		const { findings, advisories = [], problem } = this.check(file, cwd);
-		if (problem) return `omo-mods slop gate: ${problem}`;
+		if (problem) return `agent-mods slop gate: ${problem}`;
 		const notes = [];
 		if (findings.length) {
-			notes.push(`omo-mods slop gate: ${findings.length} line${findings.length === 1 ? "" : "s"} this session added to ${findings[0]?.path} need a change. Fix the cause, not the wording. A line the user asked for stays, with \`slop-ok: user asked\` on it:`);
+			notes.push(`agent-mods slop gate: ${findings.length} line${findings.length === 1 ? "" : "s"} this session added to ${findings[0]?.path} need a change. Fix the cause, not the wording. A line the user asked for stays, with \`slop-ok: user asked\` on it:`);
 			for (const f of findings) notes.push(`- ${this.core.describe(f)}`);
 		}
-		for (const f of advisories) notes.push(`omo-mods slop advisory (nonblocking) ${this.core.describe(f)}`);
+		for (const f of advisories) notes.push(`agent-mods slop advisory (nonblocking) ${this.core.describe(f)}`);
 		return notes.length ? notes.join("\n") : undefined;
 	}
 
@@ -106,7 +106,7 @@ export class SlopGate {
 			return undefined;
 		}
 		this.lastNudge = signature;
-		return [`omo-mods slop gate: before this is done, ${open.length} added line${open.length === 1 ? "" : "s"} still need a change:`, ...open.map((f) => `- ${this.core.describe(f)}`), "Fix each one. A line the user asked for, a license, public API doc, issue link or external constraint stays, with `slop-ok: <reason>` on that line."].join("\n");
+		return [`agent-mods slop gate: before this is done, ${open.length} added line${open.length === 1 ? "" : "s"} still need a change:`, ...open.map((f) => `- ${this.core.describe(f)}`), "Fix each one. A line the user asked for, a license, public API doc, issue link or external constraint stays, with `slop-ok: <reason>` on that line."].join("\n");
 	}
 }
 

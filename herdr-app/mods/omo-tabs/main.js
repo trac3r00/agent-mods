@@ -24,7 +24,7 @@ class RenderPanes {
     this.owned = parseJson(localStorage.getItem("renderPanes")) ?? {};
     cx.spawn(async (cx) => {
       const raw = await Promise.race([readTextFile(`${appHome()}/mods/omo-tabs/paths.json`).catch(() => null), cx.sleep(10_000).then(() => null)]);
-      this.root = parseJson(raw)?.dataDir || `${home()}/.omo/agent/omo-mods`;
+      this.root = parseJson(raw)?.dataDir || `${home()}/.omo/agent/agent-mods`;
       this.dir = `${this.root}/render`;
       cx.notify();
       // A watch on a missing folder fails and retries slowly, which would delay the first pane.
@@ -154,7 +154,7 @@ export default class Tabs extends View {
     const probe = { key, ready: false };
     this.runnerProbe = probe;
     const current = () => this.runnerProbe === probe && focused()?.terminal === address && focused()?.space === space.id;
-    const path = `${on ? ".omo/agent/omo-mods" : this.renderPanes.root}/runner/spaces.json`;
+    const path = `${on ? ".omo/agent/agent-mods" : this.renderPanes.root}/runner/spaces.json`;
     /** @param {import("gpui-kit").AsyncContext} cx */
     const check = async (cx, retry = true) => {
       const records = parseJson(await readTextFile(path, { on }).catch(() => ""));

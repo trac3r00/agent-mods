@@ -54,7 +54,7 @@ export function spawnScriptDetached(argv: readonly string[]): number {
  * The extension ships its own CLI, which is what must run the proxy.
  */
 export function proxyCliEntry(): string {
-	return join(extensionPackageRoot(), "dist", "bin", "omo-mods.js");
+	return join(extensionPackageRoot(), "dist", "bin", "agent-mods.js");
 }
 
 export function proxyArgv(port?: number, agentDir?: string): string[] {

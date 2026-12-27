@@ -3,9 +3,9 @@
 ## Reporting a vulnerability
 
 Please report security issues privately through GitHub's
-[private vulnerability reporting](https://github.com/trac3r00/omo-mods/security/advisories/new)
-for this repository, not in a public issue. Include the version (`omo-mods --version`), your
-OmO version (`omo-mods status`), and steps to reproduce. Never include tokens, `auth.json`
+[private vulnerability reporting](https://github.com/trac3r00/agent-mods/security/advisories/new)
+for this repository, not in a public issue. Include the version (`agent-mods --version`), your
+OmO version (`agent-mods status`), and steps to reproduce. Never include tokens, `auth.json`
 contents, or session logs with credentials.
 
 ## Supported versions
@@ -18,7 +18,7 @@ Fixes go into the latest release only.
   task records under `~/.omo`.
 - Account routing uses OmO's own credential handling; the extension does not copy tokens or refresh
   OAuth credentials itself.
-- `omo-mods repair apply` rewrites files in the installed OmO engine, offline, from reviewed
+- `agent-mods repair apply` rewrites files in the installed OmO engine, offline, from reviewed
   recipes with verified before/after hashes; `repair revert` restores the original bytes.
 - The browser dashboard listens on `127.0.0.1` only, behind a per-launch token.
 - Messaging commands only send drafts you approve.

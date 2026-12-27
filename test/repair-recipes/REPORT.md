@@ -171,7 +171,7 @@ pristine npm tarball provenance.
 | Coverage separation | Scoped `patched` and `fixed` never certify account routing. Missing scope is rejected. The full-routing frontier remains OmO 5.1.28; installed maintenance admits scoped 5.1.45 without admitting it for full upgrades. |
 | Generator | Read-only stdout generation reproduces the current recipe; legacy metadata migration preserves hashes, edits and upgrade preimages. Wrong-owner generation fails. |
 | Distribution | All 14 task-related runtime outputs/assets match an isolated compiler emit. Already matching shared distribution files were left untouched. |
-| Live reference | Built `node dist/bin/omo-mods.js repair status --engine-root "$ENGINE"` exits 0, reports `pristine`, coverage `account-management`, and `Changed files: 0`. |
+| Live reference | Built `node dist/bin/agent-mods.js repair status --engine-root "$ENGINE"` exits 0, reports `pristine`, coverage `account-management`, and `Changed files: 0`. |
 
 Validation:
 

@@ -80,7 +80,7 @@ function isActivateKey(e) {
 
 // paths.json names the data folder; a read Herdr never answers gives up after LOAD_MS and keeps the usual folder.
 async function dataDir(cx) {
-  const fallback = `${home()}/.omo/agent/omo-mods`;
+  const fallback = `${home()}/.omo/agent/agent-mods`;
   const raw = await Promise.race([readTextFile(`${appHome()}/mods/omo-sidebar-agents/paths.json`).catch(() => null), cx.sleep(LOAD_MS).then(() => null)]);
   try {
     return JSON.parse(raw ?? "{}").dataDir || fallback;
@@ -400,7 +400,7 @@ export default class Agents extends View {
     this.lastPublishedKey = null;
     this.handle = typeof cx?.focus_handle === "function" ? cx.focus_handle() : null;
     // The usual folder until paths.json is read, so the list never waits on that read.
-    this.dir = `${home()}/.omo/agent/omo-mods`;
+    this.dir = `${home()}/.omo/agent/agent-mods`;
     this.rosterCache = new Map();
     this.rosterStale = new Set();
     this.rosterLoading = new Map();
@@ -513,7 +513,7 @@ export default class Agents extends View {
   // A file under the data folder: here, or on that machine (relative to its home) through herdr-core; null when absent.
   readData(rel, on) {
     return on
-      ? remoteText(`.omo/agent/omo-mods/${rel}`, on).catch(() => null)
+      ? remoteText(`.omo/agent/agent-mods/${rel}`, on).catch(() => null)
       : readTextFile(`${this.dir}/${rel}`).catch(() => null);
   }
 

@@ -89,7 +89,7 @@ function fixture(module: typeof sourceTx, { reply, categories, scanner }: Case) 
 			return result;
 		},
 		observed() {
-			const { at: _at, ms: _ms, ...record } = JSON.parse(readFileSync(join(agentDir, "omo-mods/tx/last.json"), "utf8"));
+			const { at: _at, ms: _ms, ...record } = JSON.parse(readFileSync(join(agentDir, "agent-mods/tx/last.json"), "utf8"));
 			return { record, notices: [...notices], thinking: [...thinking], classifierCalls };
 		},
 	};

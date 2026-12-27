@@ -34,7 +34,7 @@ export interface RunnerConfig {
 	/** Script that pushes this machine's subscription tokens to every runner; the module never copies tokens itself. */
 	tokenBroker?: string;
 	runners: RunnerEntry[];
-	/** Marks the kinds of work that belong on a runner; shown by `omo-mods runner status` and the skill. */
+	/** Marks the kinds of work that belong on a runner; shown by `agent-mods runner status` and the skill. */
 	heavy: { minMinutes: number; maxParallelLocal: number; workflows: string[] };
 }
 

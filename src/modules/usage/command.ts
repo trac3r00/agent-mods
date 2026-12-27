@@ -165,7 +165,7 @@ async function runSubcommand(sub: string, rest: string[], ctx: ExtensionCommandC
 
 export function registerUsageCommand(pi: ExtensionAPI, rt: UsageRuntime, run: UsageAction, hub: Hub): void {
 	pi.registerCommand("usage", {
-		description: "Quota, usage and account routing dashboard (omo-mods)",
+		description: "Quota, usage and account routing dashboard (agent-mods)",
 		argumentHint: "[refresh|web|paid <last-resort|never>|steering <on|off>|routing <priority|native>|account [provider]|pin <account>|auto|priority <a,b,c>|status|cap <daily|monthly> <usd>|cap off|snapshot]",
 		getArgumentCompletions: (prefix) => SUBCOMMANDS.filter((command) => command.startsWith(prefix.trim())).map((command) => ({ value: command, label: command })),
 		handler: async (args, ctx) => {

@@ -1,6 +1,6 @@
 // OmO: the session in the focused tab: what it is doing, where (folder, branch, session id, last run, clock), its
 // model and effort (click to pick another: a scrolling list of providers that fold open to their models, each
-// opening its effort levels), context and spend, its todo list, goal and stuck-turn watchdog. Reads what omo-mods publishes for each OmO terminal under
+// opening its effort levels), context and spend, its todo list, goal and stuck-turn watchdog. Reads what agent-mods publishes for each OmO terminal under
 // <data>/dashboard (hud/, owners/, plugins/) and <data>/control/watchdog/<session>.json; the session answers each
 // request in dashboard/requests/<terminal>.result.json (latest answer plus recent receipts).
 
@@ -24,11 +24,11 @@ const SPINNER = "mods/workspace-chrome/spinner.svg";
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 // Shown in their own sections or not worth a line: everything else OmO's footer says lands under Status.
-const HIDDEN_STATUS = new Set(["omo-native", "omo-mods.model-blacklist", "session-lifecycle", "omo-mods.usage", "memory", "goal", "omo-mods.control"]);
+const HIDDEN_STATUS = new Set(["omo-native", "agent-mods.model-blacklist", "session-lifecycle", "agent-mods.usage", "memory", "goal", "agent-mods.control"]);
 
 // paths.json names the data folder; a read Herdr never answers gives up after LOAD_MS and keeps the usual folder.
 async function dataDir(cx) {
-  const fallback = `${home()}/.omo/agent/omo-mods`;
+  const fallback = `${home()}/.omo/agent/agent-mods`;
   const raw = await Promise.race([readTextFile(`${appHome()}/mods/omo-session/paths.json`).catch(() => null), cx.sleep(LOAD_MS).then(() => null)]);
   try { return JSON.parse(raw ?? "{}").dataDir || fallback; } catch { return fallback; }
 }
@@ -96,7 +96,7 @@ const esc = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").
 const hash = (text) => { let h = 0; for (const c of String(text)) h = (h * 31 + c.codePointAt(0)) | 0; return (h >>> 0).toString(36); };
 const selectable = (id, text) => TextView.html(`${id}-${hash(text)}`, `<span>${esc(text)}</span>`).selectable(true);
 
-const relData = (path) => path.replaceAll("\\", "/").replace(/^.*?\/\.omo\/agent\/omo-mods(?=\/|$)/, ".omo/agent/omo-mods");
+const relData = (path) => path.replaceAll("\\", "/").replace(/^.*?\/\.omo\/agent\/agent-mods(?=\/|$)/, ".omo/agent/agent-mods");
 
 // A command on machine `on` (null: this one), or, for an omo-runner session, on the runner reached from there over
 // ssh as `via` (relative paths start in the runner user's home).
@@ -149,7 +149,7 @@ function parseJson(raw) {
 async function readResult(dir, on, id, via) {
   const rel = `dashboard/requests/${safe(id)}.result.json`;
   const raw = on || via
-    ? await readRemote(`.omo/agent/omo-mods/${rel}`, on, via).catch(() => null)
+    ? await readRemote(`.omo/agent/agent-mods/${rel}`, on, via).catch(() => null)
     : await readTextFile(`${dir}/${rel}`).catch(() => null);
   return parseJson(raw);
 }
@@ -178,7 +178,7 @@ async function readGoalStore(sessionDir, sessionId, on, via) {
   };
 }
 
-const explain = (error) => (/unknown panel action/i.test(error ?? "") ? "this session's omo-mods build has no such action yet; restart OmO on the current build" : error || "failed");
+const explain = (error) => (/unknown panel action/i.test(error ?? "") ? "this session's agent-mods build has no such action yet; restart OmO on the current build" : error || "failed");
 
 // A subagent's monitor tab holds no session of its own: the local terminals in other tabs whose agent slots
 // (dashboard/agents/<terminal>.json, read by `slotsOf`) name this tab, so the panel shows the session that opened it.
@@ -227,7 +227,7 @@ export default class OmoSession extends View {
     this.stale = new Set();
     this.loading = new Map();
     // The usual folder until paths.json is read, so the panel never waits on that read to show a session.
-    this.dir = `${home()}/.omo/agent/omo-mods`;
+    this.dir = `${home()}/.omo/agent/agent-mods`;
     // Phase cards the person folded open or shut, per session (the default: phases with work left or a task in progress open).
     this.phaseChoice = parseJson(localStorage.getItem("todos.phases")) ?? {};
     // Sessions whose whole goal text the person opened (the default: its summary).
@@ -365,7 +365,7 @@ export default class OmoSession extends View {
           const res = await readResult(this.dir, p.on, p.id, p.via);
           const answer = res?.id === rid ? res : res?.recent?.findLast?.(r => r?.id === rid);
           if (answer) { this.pending.delete(rid); p.resolve(answer); }
-          else if (now - p.at > ANSWER_MS) { this.pending.delete(rid); p.resolve({ ok: false, error: "no answer from the session in 20 s (is it running on the current omo-mods?)" }); }
+          else if (now - p.at > ANSWER_MS) { this.pending.delete(rid); p.resolve({ ok: false, error: "no answer from the session in 20 s (is it running on the current agent-mods?)" }); }
         }
       } finally { this.settling = false; }
       cx.notify();
@@ -437,7 +437,7 @@ export default class OmoSession extends View {
   readFile(rel, on, cx, via) {
     return this.cached("file", rel, via ? `${on ?? ""}>${via}` : on, async () => {
       if (!on && !via) return parseJson(await readTextFile(`${this.dir}/${rel}`));
-      return parseJson(await readRemote(`.omo/agent/omo-mods/${rel}`, on, via));
+      return parseJson(await readRemote(`.omo/agent/agent-mods/${rel}`, on, via));
     }, cx);
   }
 
@@ -468,7 +468,7 @@ export default class OmoSession extends View {
     return { ...base, via, hud, plugins, watchdog, socket };
   }
 
-  // A terminal that `omo-mods runner` opened runs OmO on a runner over ssh: the launching machine's runner/spaces.json
+  // A terminal that `agent-mods runner` opened runs OmO on a runner over ssh: the launching machine's runner/spaces.json
   // names its handoff and runner, and that session publishes its files there as handoff-<id>.
   runnerOf(on, id, workspace, cx) {
     const spaces = this.readFile("runner/spaces.json", on, cx);
@@ -690,10 +690,10 @@ export default class OmoSession extends View {
       : null;
     const watchdog = found.source || found.claude ? found.watchdog : sessionId ? this.readFile(`control/watchdog/${safe(sessionId)}.json`, on, cx, via) : null;
     const statuses = Object.fromEntries(Object.entries(hud.statuses ?? {}).map(([k, v]) => [k.trim(), String(v ?? "").replace(/\s+/g, " ").trim()]).filter(([k, v]) => k && v));
-    const extra = Object.entries(statuses).filter(([k]) => !HIDDEN_STATUS.has(k) && !(k === "omo-mods.guard" && !/⚠|error|fail/i.test(statuses[k])));
+    const extra = Object.entries(statuses).filter(([k]) => !HIDDEN_STATUS.has(k) && !(k === "agent-mods.guard" && !/⚠|error|fail/i.test(statuses[k])));
 
     const nowText = hud.now || "idle";
-    const control = statuses["omo-mods.control"];
+    const control = statuses["agent-mods.control"];
     const state = found.source && !found.socket ? "offline" : receipt ? receipt.state === "running" ? "working" : receipt.state
       : /waiting for your answer|question/i.test(nowText) ? "blocked" : /paused/i.test(nowText + (control ?? "")) ? "paused" : /^idle\b/.test(nowText) ? "idle" : "working";
     const stateColor = state === "blocked" ? t.blocked : state === "working" ? t.working : state === "paused" ? t.ansi3 : state === "offline" || state === "failed" ? t.ansi1 : (t.idle ?? t.dim);
@@ -801,7 +801,7 @@ export default class OmoSession extends View {
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(this.pickerSearch).h_full().w_full().text_size(13.5).text_color(t.foreground)))
       .child(v_flex().id("picker-list").h(listHeight).min_h(0).flex_none().overflow_y_scrollbar().mode("always").px(6).pb(8)
         .on_scroll_wheel((_e, cx) => cx.stop_propagation())
-        .when(models.length === 0, (el) => el.child(div().p(10).text_size(12.5).text_color(t.dim).child(found.claude ? "Claude Code has not saved its model list yet. Open /model in Claude once." : "This session has not published its models yet (restart it on the current omo-mods).")))
+        .when(models.length === 0, (el) => el.child(div().p(10).text_size(12.5).text_color(t.dim).child(found.claude ? "Claude Code has not saved its model list yet. Open /model in Claude once." : "This session has not published its models yet (restart it on the current agent-mods).")))
         .when(models.length > 0 && matches.length === 0, (el) => el.child(div().p(10).text_size(12.5).text_color(t.dim).child(`No model matches “${this.pickerQuery.trim()}”`)))
         .children(groups)
         .when(hidden > 0, (el) => el.child(div().px(8).pt(8).pb(2).text_size(12).text_color(t.dim).child(`${hidden} more match · narrow the search to see them`))));
@@ -856,7 +856,7 @@ export default class OmoSession extends View {
         .when(phases.length > 1, (el) => el
           .child(foldLink("todos-expand", "Expand all", phases.some((x) => !x.open), foldAll(true)))
           .child(foldLink("todos-collapse", "Collapse all", phases.some((x) => x.open), foldAll(false)))))
-      .when(tasks.length === 0, (el) => el.child(div().text_size(13.5).text_color(t.dim).child(found.claude ? "No task list. Newer Claude models work without one." : Array.isArray(hud.todos) ? "No todo list yet" : "This session runs an omo-mods build that does not publish todos yet; it shows them after a restart.")))
+      .when(tasks.length === 0, (el) => el.child(div().text_size(13.5).text_color(t.dim).child(found.claude ? "No task list. Newer Claude models work without one." : Array.isArray(hud.todos) ? "No todo list yet" : "This session runs an agent-mods build that does not publish todos yet; it shows them after a restart.")))
       .when(tasks.length > 0, (el) => el.child(h_flex().gap(3).pb(12).children(tasks.map((x) => div().flex_1().h(8).rounded(2).bg(taskColor(x.status))))))
       .children(phases.map(({ p, i, pd, active, complete, open }) => v_flex().id(`phase-${i}`).mb(10).rounded(10).overflow_hidden().border_1().border_color(active ? t.working + "66" : t.border).bg(t.surface)
         .child(h_flex().id(`phase-head-${i}`).px(12).py(10).gap(10).items_center().cursor_pointer().hover((st) => st.bg(t.hover))
@@ -925,7 +925,7 @@ export default class OmoSession extends View {
     const statusView = v_flex().when(extra.length > 0, (el) => el
       .child(section("mods/workspace-chrome/settings.svg", "STATUS"))
       .children(extra.map(([k, v]) => h_flex().py(4).gap(10).items_start()
-        .child(div().flex_none().px(7).h(22).flex().items_center().rounded(5).bg(t.raised).text_size(12).text_color(t.muted).child(k.replace(/^omo-mods\./, "")))
+        .child(div().flex_none().px(7).h(22).flex().items_center().rounded(5).bg(t.raised).text_size(12).text_color(t.muted).child(k.replace(/^agent-mods\./, "")))
         .child(div().flex_1().min_w(0).pt(2).text_size(13).text_color(t.muted).child(selectable(`status-${k}`, v))))));
 
     return card

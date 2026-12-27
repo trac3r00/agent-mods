@@ -1,6 +1,6 @@
 // Runners: every omo-runner host configured on this machine or on a connected one (a Herdr machine), whether it
 // answers, its load, memory and OmO version, and the sessions running there (click a host for them). Reads each
-// machine's <data>/config-omo-runner.json and the status cache <data>/runner/status.json that `omo-mods runner status`
+// machine's <data>/config-omo-runner.json and the status cache <data>/runner/status.json that `agent-mods runner status`
 // and the runner handoff watch write; while the panel is shown it re-reads them and probes again (that command) once
 // the cache is older than AUTO_MS, and Refresh probes at once.
 
@@ -10,7 +10,7 @@ import { appHome, exec, hc, home, layout, machines, readTextFile, run, settings,
 import { remoteText } from "./remote.js";
 import { claudeFocus } from "./claude.js";
 
-const DATA_REL = ".omo/agent/omo-mods";
+const DATA_REL = ".omo/agent/agent-mods";
 // A host read Herdr dropped (a mod reload can strand one) never settles; after this long it is started again.
 const LOAD_MS = 10_000;
 const READ_EVERY_MS = 10_000;
@@ -34,7 +34,7 @@ function find(node, id) {
 
 async function paths() {
   const raw = await readTextFile(`${appHome()}/mods/omo-runners/paths.json`).catch(() => null);
-  return { dataDir: `${home()}/.omo/agent/omo-mods`, ...parseJson(raw) };
+  return { dataDir: `${home()}/.omo/agent/agent-mods`, ...parseJson(raw) };
 }
 
 // How the CLI reaches a runner (src/modules/runner/config.ts sshTarget). A runner is that name at that target: two
@@ -97,17 +97,17 @@ async function probe(on, p) {
   if (on) {
     const options = { on, timeout: PROBE_MS };
     try {
-      r = await exec("sh", ["-c", 'PATH="$HOME/.local/bin:$HOME/.bun/bin:$PATH"; exec omo-mods runner status --json'], options);
+      r = await exec("sh", ["-c", 'PATH="$HOME/.local/bin:$HOME/.bun/bin:$PATH"; exec agent-mods runner status --json'], options);
     } catch (error) {
       // The probe rewrites the cache. Never replay a command that may have started.
       if (!/cannot start sh\b|spawn sh ENOENT/i.test(String(error))) throw error;
-      r = await exec("bun.exe", [".omo/agent/omo-mods-package/dist/bin/omo-mods.js", "runner", "status", "--json"], options);
+      r = await exec("bun.exe", [".omo/mods/agent-mods/dist/bin/agent-mods.js", "runner", "status", "--json"], options);
     }
   } else {
     r = await exec(p.bunPath, [p.cliPath, "runner", "status", "--json"], { timeout: PROBE_MS });
   }
   const statuses = parseJson(r.stdout);
-  if (!Array.isArray(statuses)) throw new Error(r.stderr.trim().split("\n").pop() || `omo-mods runner status exited ${r.code}`);
+  if (!Array.isArray(statuses)) throw new Error(r.stderr.trim().split("\n").pop() || `agent-mods runner status exited ${r.code}`);
   return statuses;
 }
 
@@ -298,7 +298,7 @@ export default class Runners extends View {
         .child(svg("mods/omo-tabs/server.svg").size(32).text_color(t.dim))
         .child(div().text_size(14.5).font_medium().text_color(t.muted).child(loading ? "Looking for runners…" : "No omo-runner hosts"))
         .when(!loading, (el) => el.child(div().text_size(12.5).text_color(t.dim).text_center()
-          .child("Hosts configured with omo-mods runner setup on this machine or a connected one show here."))));
+          .child("Hosts configured with agent-mods runner setup on this machine or a connected one show here."))));
     }
 
     const q = (this.query ?? "").trim().toLowerCase();
@@ -433,7 +433,7 @@ export default class Runners extends View {
             .when(readyRoutes.length > 0, (el) => el.child(miniBtn(s?.up ? `recheck-${key}` : `check-${key}`, hostProbing ? "Checking…" : s?.up ? "Check" : s ? "Retry check" : "Check now", checkHost, s && !s.up ? "primary" : undefined))))
           .when(!s?.up, (el) => el.child(div().pl(8).py(3).text_size(12).text_color(t.dim).child("Sessions appear once this host responds.")))
           .when(Boolean(s?.up), (el) => el
-            .when(sessions.length === 0, (el) => el.child(div().pl(8).py(3).text_size(12).text_color(t.dim).child(unknown ? "Refresh to look for Claude Code here. A connected machine needs the current omo-mods for that." : `No ${claude ? "open Claude Code" : "OmO"} sessions on this host`)))
+            .when(sessions.length === 0, (el) => el.child(div().pl(8).py(3).text_size(12).text_color(t.dim).child(unknown ? "Refresh to look for Claude Code here. A connected machine needs the current agent-mods for that." : `No ${claude ? "open Claude Code" : "OmO"} sessions on this host`)))
             .children(shownSessions.map((s) => sessionRow(s, launch)))
             .when(claude && Boolean(ver) && Boolean(launch), (el) => el.child(h_flex().pl(8).pt(4).child(miniBtn(`claude-new-${key}`, "New Claude here", (_e, cx) => openClaude(launch, null, cx)))))
             .when(sessions.length > SESSIONS_SHOWN, (el) => el.child(h_flex().pl(8).pt(3)

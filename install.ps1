@@ -1,21 +1,21 @@
-# omo-mods installer for Windows PowerShell 5.1 and PowerShell 7. It needs neither Git nor Git Bash.
+# agent-mods installer for Windows PowerShell 5.1 and PowerShell 7. It needs neither Git nor Git Bash.
 # Run again any time to update. Usage:
-#   irm https://raw.githubusercontent.com/trac3r00/omo-mods/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/trac3r00/agent-mods/main/install.ps1 | iex
 #   .\install.ps1 [-Ref BRANCH|TAG] [-Dir PATH] [-Repo OWNER/NAME|URL|PATH] [-Uninstall]
-# Environment: OMO_MODS_REPO, OMO_MODS_REF, OMO_MODS_DIR, OMO_MODS_BIN_DIR (same meaning as the flags).
+# Environment: AGENT_MODS_REPO, AGENT_MODS_REF, AGENT_MODS_DIR, AGENT_MODS_BIN_DIR (same meaning as the flags).
 # ASCII only: Windows PowerShell reads a script without a byte order mark in the local code page.
-param([string]$Ref = $env:OMO_MODS_REF, [string]$Dir = $env:OMO_MODS_DIR, [string]$Repo = $env:OMO_MODS_REPO, [switch]$Uninstall)
+param([string]$Ref = $env:AGENT_MODS_REF, [string]$Dir = $env:AGENT_MODS_DIR, [string]$Repo = $env:AGENT_MODS_REPO, [switch]$Uninstall)
 
 & {
 	$ErrorActionPreference = 'Stop'
 	$ProgressPreference = 'SilentlyContinue'
 	if (-not $Ref) { $Ref = 'main' }
-	if (-not $Dir) { $Dir = Join-Path $env:USERPROFILE '.omo\mods\omo-mods' }
-	if (-not $Repo) { $Repo = 'trac3r00/omo-mods' }
-	$binDir = if ($env:OMO_MODS_BIN_DIR) { $env:OMO_MODS_BIN_DIR } else { Join-Path $env:USERPROFILE '.local\bin' }
+	if (-not $Dir) { $Dir = Join-Path $env:USERPROFILE '.omo\mods\agent-mods' }
+	if (-not $Repo) { $Repo = 'trac3r00/agent-mods' }
+	$binDir = if ($env:AGENT_MODS_BIN_DIR) { $env:AGENT_MODS_BIN_DIR } else { Join-Path $env:USERPROFILE '.local\bin' }
 	$api = if ($env:GITHUB_API_URL) { $env:GITHUB_API_URL } else { 'https://api.github.com' }
 
-	function Say([string]$text) { Write-Host "omo-mods: $text" }
+	function Say([string]$text) { Write-Host "agent-mods: $text" }
 	function Find-Program([string]$name) { Get-Command $name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source }
 	function Resolve-Full([string]$path) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($path).TrimEnd('\') }
 	function Invoke-Native([string]$failure, [scriptblock]$call) {
@@ -63,7 +63,7 @@ param([string]$Ref = $env:OMO_MODS_REF, [string]$Dir = $env:OMO_MODS_DIR, [strin
 		$name = $Matches[1]
 		$token = Get-Token
 		$request = @{ UseBasicParsing = $true; Uri = "$api/repos/$name/zipball/$Ref"; TimeoutSec = 300 }
-		$zip = Join-Path ([IO.Path]::GetTempPath()) "omo-mods-$([guid]::NewGuid()).zip"
+		$zip = Join-Path ([IO.Path]::GetTempPath()) "agent-mods-$([guid]::NewGuid()).zip"
 		try {
 			[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 			$signedIn = $false
@@ -92,17 +92,17 @@ param([string]$Ref = $env:OMO_MODS_REF, [string]$Dir = $env:OMO_MODS_DIR, [strin
 			if ($bun) {
 				[void](& $bun install --production --frozen-lockfile --registry $registry)
 				if ($LASTEXITCODE -ne 0 -and -not (Test-Path -LiteralPath "$root\.git")) { [IO.File]::Delete("$root\bun.lock") }
-				if ($LASTEXITCODE -ne 0) { Invoke-Native 'bun install failed; omo-mods needs Bun 1.4 or newer (bun upgrade)' { [void](& $bun install --production --registry $registry) } }
+				if ($LASTEXITCODE -ne 0) { Invoke-Native 'bun install failed; agent-mods needs Bun 1.4 or newer (bun upgrade)' { [void](& $bun install --production --registry $registry) } }
 			} else {
 				$npm = Find-Program npm.cmd
-				if (-not $npm) { throw "bun or npm is required to install omo-mods' runtime dependency" }
+				if (-not $npm) { throw "bun or npm is required to install agent-mods' runtime dependency" }
 				Invoke-Native 'npm install failed' { [void](& $npm install --omit=dev --no-audit --no-fund --registry $registry) }
 			}
 		} finally { Pop-Location }
 	}
 
 	function Assert-Built([string]$root) {
-		if (-not (Test-Path -LiteralPath "$root\dist\bin\omo-mods.js")) { throw "$Repo ($Ref) has no built CLI (dist/bin/omo-mods.js); is it an omo-mods release branch?" }
+		if (-not (Test-Path -LiteralPath "$root\dist\bin\agent-mods.js")) { throw "$Repo ($Ref) has no built CLI (dist/bin/agent-mods.js); is it an agent-mods release branch?" }
 	}
 
 	function Switch-Copy([string]$new) {
@@ -116,15 +116,22 @@ param([string]$Ref = $env:OMO_MODS_REF, [string]$Dir = $env:OMO_MODS_DIR, [strin
 		Say "the version before this one is kept in $previous"
 	}
 
+	function Remove-OldCommands {
+		foreach ($command in "$binDir\omo-mods.cmd", "$binDir\omo-mods") {
+			if ((Test-Path -LiteralPath $command) -and [IO.File]::ReadAllText($command) -match 'omo-mods\.js') { [IO.File]::Delete($command) }
+		}
+	}
+
 	function Write-Commands {
-		$cli = "$Dir\dist\bin\omo-mods.js"
+		Remove-OldCommands
+		$cli = "$Dir\agent-mods.mjs"
 		$home_ = $env:USERPROFILE.TrimEnd('\') + '\'
 		# cmd.exe reads batch files in the console code page, which cannot spell every user name.
 		$portable = { param($path) if ($path.StartsWith($home_, 'OrdinalIgnoreCase')) { '%USERPROFILE%\' + $path.Substring($home_.Length) } else { $path } }
 		$quoted = { param($path) "'" + $path.Replace('\', '/').Replace("'", "'\''") + "'" }
 		[void][IO.Directory]::CreateDirectory($binDir)
-		[IO.File]::WriteAllText("$binDir\omo-mods.cmd", "@`"$(& $portable $runtime)`" `"$(& $portable $cli)`" %*`r`n")
-		[IO.File]::WriteAllText("$binDir\omo-mods", "#!/bin/sh`nexec $(& $quoted $runtime) $(& $quoted $cli) `"`$@`"`n")
+		[IO.File]::WriteAllText("$binDir\agent-mods.cmd", "@`"$(& $portable $runtime)`" `"$(& $portable $cli)`" %*`r`n")
+		[IO.File]::WriteAllText("$binDir\agent-mods", "#!/bin/sh`nexec $(& $quoted $runtime) $(& $quoted $cli) `"`$@`"`n")
 	}
 
 	try {
@@ -137,9 +144,10 @@ param([string]$Ref = $env:OMO_MODS_REF, [string]$Dir = $env:OMO_MODS_DIR, [strin
 
 		if ($Uninstall) {
 			if (Test-Path -LiteralPath $Dir) { & $omo remove $Dir }
-			foreach ($command in "$binDir\omo-mods.cmd", "$binDir\omo-mods") { if (Test-Path -LiteralPath $command) { [IO.File]::Delete($command) } }
-			Say "unregistered $Dir from OmO and removed $binDir\omo-mods.cmd."
-			Say 'The folder and your data (~\.omo\agent\omo-mods) are kept; delete them by hand if you want them gone.'
+			foreach ($command in "$binDir\agent-mods.cmd", "$binDir\agent-mods") { if (Test-Path -LiteralPath $command) { [IO.File]::Delete($command) } }
+			Remove-OldCommands
+			Say "unregistered $Dir from OmO and removed $binDir\agent-mods.cmd."
+			Say 'The folder and your data (~\.omo\agent\agent-mods) are kept; delete them by hand if you want them gone.'
 			return
 		}
 
@@ -148,7 +156,7 @@ param([string]$Ref = $env:OMO_MODS_REF, [string]$Dir = $env:OMO_MODS_DIR, [strin
 			$node = Find-Program node
 			if ($node -and [int](& $node -p 'process.versions.node.split(String.fromCharCode(46))[0]') -ge 24) { $runtime = $node }
 		}
-		if (-not $runtime) { throw 'Node.js 24+ or Bun is required to run the omo-mods CLI' }
+		if (-not $runtime) { throw 'Node.js 24+ or Bun is required to run the agent-mods CLI' }
 
 		if (Test-Path -LiteralPath "$Dir\.git") {
 			Say "updating $Dir"
@@ -158,7 +166,7 @@ param([string]$Ref = $env:OMO_MODS_REF, [string]$Dir = $env:OMO_MODS_DIR, [strin
 		} else {
 			if (Test-Path -LiteralPath $Dir) {
 				$manifest = "$Dir\package.json"
-				if (-not (Test-Path -LiteralPath $manifest) -or ([IO.File]::ReadAllText($manifest) | ConvertFrom-Json).name -ne 'omo-mods') { throw "$Dir exists and is not omo-mods; move it aside or pass -Dir" }
+				if (-not (Test-Path -LiteralPath $manifest) -or ([IO.File]::ReadAllText($manifest) | ConvertFrom-Json).name -notin 'agent-mods', 'omo-mods') { throw "$Dir exists and is not agent-mods; move it aside or pass -Dir" }
 				Say "updating $Dir"
 			} else { Say "installing into $Dir" }
 			$new = "$Dir.new-$PID"
@@ -172,13 +180,13 @@ param([string]$Ref = $env:OMO_MODS_REF, [string]$Dir = $env:OMO_MODS_DIR, [strin
 		}
 
 		Write-Commands
-		Invoke-Native 'omo-mods setup did not finish' { & $runtime "$Dir\dist\bin\omo-mods.js" setup --replace }
+		Invoke-Native 'agent-mods setup did not finish' { & $runtime "$Dir\dist\bin\agent-mods.js" setup --replace }
 		if (($env:Path -split ';').TrimEnd('\') -notcontains $binDir) {
-			Say "add $binDir to your user Path to use the omo-mods command (Settings > System > About > Advanced system settings > Environment Variables)"
+			Say "add $binDir to your user Path to use the agent-mods command (Settings > System > About > Advanced system settings > Environment Variables)"
 		}
 		Say "done: $(([IO.File]::ReadAllText("$Dir\package.json") | ConvertFrom-Json).version) at $Dir. Restart OmO (or /reload) to load it; /mods opens the console."
 	} catch {
-		[Console]::Error.WriteLine("omo-mods: $($_.Exception.Message)")
+		[Console]::Error.WriteLine("agent-mods: $($_.Exception.Message)")
 		if ($PSCommandPath) { exit 1 }
 		$global:LASTEXITCODE = 1
 	}

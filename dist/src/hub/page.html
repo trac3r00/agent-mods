@@ -251,7 +251,7 @@ body.chat-focus #toast{bottom:calc(var(--chat-compose-h, 0px) + var(--s-4))}
 <body>
 <div class="shell" id="app">
   <header class="topbar">
-    <a class="brand" href="#chat" data-tab="chat" aria-label="OmO home"><svg class="ic" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.6" class="fill" style="fill:currentColor;stroke:none"/></svg><span id="brand-name">OmO Mods</span></a>
+    <a class="brand" href="#chat" data-tab="chat" aria-label="OmO home"><svg class="ic" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.6" class="fill" style="fill:currentColor;stroke:none"/></svg><span id="brand-name">Agent Mods</span></a>
     <nav class="tabs-top seg" id="tabs" aria-label="Sections"></nav>
     <div class="spacer"></div>
     <span id="age" aria-live="off"></span>
@@ -266,12 +266,12 @@ body.chat-focus #toast{bottom:calc(var(--chat-compose-h, 0px) + var(--s-4))}
 <script>
 const params = new URLSearchParams(location.hash.slice(1));
 const REMOTE = location.hostname !== "127.0.0.1" && location.hostname !== "localhost";
-const token = params.get("t") || sessionStorage.getItem("omo-mods-token") || "";
+const token = params.get("t") || sessionStorage.getItem("agent-mods-token") || sessionStorage.getItem("omo-mods-token") || "";
 let tab = params.get("tab") || location.hash.replace(/^#/, "").split("&")[0] || (REMOTE ? "chat" : "usage");
 if (!/^[a-z-]+$/.test(tab)) tab = REMOTE ? "chat" : "usage";
 const openOnLoad = params.get("open") || "";
 if (openOnLoad) tab = "chat";
-if (token && !REMOTE) sessionStorage.setItem("omo-mods-token", token);
+if (token && !REMOTE) sessionStorage.setItem("agent-mods-token", token);
 history.replaceState(null, "", location.pathname + "#" + tab);
 
 const TABS = [["chat","Chat","chat"],["usage","Usage","gauge"],["skills","Skills","sparkle"],["activity","Activity","pulse"],["setup","Setup","tool"]];
@@ -397,7 +397,7 @@ RENDER.showcase = () => {
   const chips = '<div class="toolbar">' + chip("neutral") + chip("ok", "ok") + chip("warn", "warn") + chip("bad", "bad") + chip("live", "live") + chip("code", "code") + "</div>";
   const fields = '<div style="display:grid;gap:12px"><input class="field" placeholder="Field"><div class="field-icon">' + icon("search", 18) + '<input class="field" placeholder="Search"></div><select class="field"><option>Select</option></select><textarea class="field" rows="2" placeholder="Textarea"></textarea><label class="check"><input type="checkbox" checked> Checkbox</label></div>';
   const seg = '<div class="seg"><button aria-pressed="true">All</button><button aria-pressed="false">Default</button><button aria-pressed="false">Custom</button><button aria-pressed="false">Imported</button><button aria-pressed="false">Project</button><button aria-pressed="false">Disabled</button></div>';
-  const rows = '<div class="rows"><button class="row-item" aria-current="true"><span class="lead"><span class="dot live"></span></span><span><div class="t">Selected row with a very long title that has to truncate cleanly</div><div class="m">12m · omo-mods</div></span>' + icon("check", 18) + '</button><button class="row-item"><span class="lead"><span class="dot ok"></span></span><span><div class="t">Terminal session</div><div class="m">4m · Developer</div></span><span class="chip ok">terminal</span></button><button class="row-item"><span class="lead"><span class="dot hollow"></span></span><span><div class="t">Saved session</div><div class="m">3d · ~</div></span><span></span></button></div>';
+  const rows = '<div class="rows"><button class="row-item" aria-current="true"><span class="lead"><span class="dot live"></span></span><span><div class="t">Selected row with a very long title that has to truncate cleanly</div><div class="m">12m · agent-mods</div></span>' + icon("check", 18) + '</button><button class="row-item"><span class="lead"><span class="dot ok"></span></span><span><div class="t">Terminal session</div><div class="m">4m · Developer</div></span><span class="chip ok">terminal</span></button><button class="row-item"><span class="lead"><span class="dot hollow"></span></span><span><div class="t">Saved session</div><div class="m">3d · ~</div></span><span></span></button></div>';
   const meters = meter("Weekly", 50, "resets in 2d 4h") + meter("5-hour", 88, "resets in 1h 12m") + meter("Weekly", 100, "resets in 4d") + meter("gpt-reserve", 12, "", true);
   const stats = '<div class="stats">' + stat("today", "1.2M", "cache 94% · $0.00") + stat("7 days", "48.3M", "cache 91%") + stat("30 days", "210M") + "</div>";
   const misc = '<div style="display:grid;gap:12px"><div class="banner warn">' + icon("alert", 18) + "<span>Reconnecting to your Mac…</span></div>" + disc("Thought for 12s", '<p class="muted" style="margin:0">Thinking text</p>') + '<div class="toolbar"><span class="dot live"></span><span class="spinner"></span><span class="dot ok"></span><span class="dot hollow"></span></div>' + '<div class="skeleton"></div></div>';

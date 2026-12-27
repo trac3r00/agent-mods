@@ -6,14 +6,14 @@ import { probeAll } from "./remote.js";
 import { statusLines } from "./cli.js";
 import { describeRunnerPolicy } from "./policy.js";
 export function switcherPaneSpec(ownerPane = ownPaneId(), agentDir = resolveAgentDir()) {
-    return { title: "OmO Runners", command: scriptCommand(join(extensionPackageRoot(), "bin", "omo-mods.ts"), "runner", "switch", ...(ownerPane ? ["--owner", ownerPane] : []), "--agent-dir", agentDir), size: "side" };
+    return { title: "OmO Runners", command: scriptCommand(join(extensionPackageRoot(), "bin", "agent-mods.ts"), "runner", "switch", ...(ownerPane ? ["--owner", ownerPane] : []), "--agent-dir", agentDir), size: "side" };
 }
 export function switcherPaneStatePath(dataDir) {
     return join(dataDir, "runner", "pane.json");
 }
 export default function runnerModule(pi, _hub) {
     pi.registerCommand("runner", {
-        description: "Remote omo-runner pool: status, or the switcher pane for every runner session (omo-mods)",
+        description: "Remote omo-runner pool: status, or the switcher pane for every runner session (agent-mods)",
         argumentHint: "[status|policy|switch|close]",
         getArgumentCompletions: (prefix) => ["status", "policy", "switch", "close"].filter((c) => c.startsWith(prefix.trim())).map((c) => ({ value: c, label: c })),
         handler: async (args, ctx) => {
@@ -34,7 +34,7 @@ export default function runnerModule(pi, _hub) {
                     return;
                 }
                 if (!inHerdr()) {
-                    ctx.ui.notify("The runner switcher is a Herdr pane; run `omo-mods runner status` outside Herdr", "warning");
+                    ctx.ui.notify("The runner switcher is a Herdr pane; run `agent-mods runner status` outside Herdr", "warning");
                     return;
                 }
                 const pane = new ManagedPane(new Herdr(), switcherPaneStatePath(dataDir));

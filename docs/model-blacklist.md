@@ -30,8 +30,8 @@ reuse their runtime, so restarting remains the reliable boundary. `/reload`
 preserves the active policy and restores the picker without losing blocked rows;
 it does not apply pending changes.
 
-The setting lives at `<agentDir>/omo-mods/model-blacklist.json`, normally
-`~/.omo/agent/omo-mods/model-blacklist.json`:
+The setting lives at `<agentDir>/agent-mods/model-blacklist.json`, normally
+`~/.omo/agent/agent-mods/model-blacklist.json`:
 
 ```json
 {

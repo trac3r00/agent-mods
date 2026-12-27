@@ -25,7 +25,7 @@ async function send(text: string, answer: string | Error, { harness, tier = "sta
 			return answer;
 		});
 	const result = await handlers.get("input")!({ source: "interactive", attribution: "user", text }, { agentDir, cwd, ui: { notify: (line: string) => notices.push(line) } });
-	return { text: result.text, prompts, notices, last: JSON.parse(readFileSync(join(agentDir, "omo-mods/tx/last.json"), "utf8")) };
+	return { text: result.text, prompts, notices, last: JSON.parse(readFileSync(join(agentDir, "agent-mods/tx/last.json"), "utf8")) };
 }
 
 test("the message keeps the user's words first and adds both languages, terms and the usual answer", async () => {

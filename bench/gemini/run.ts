@@ -212,7 +212,7 @@ function cleanEnv(arm: Arm): Record<string, string> {
 	for (const key of ["HOME", "USER", "PATH", "LANG", "TERM", "TMPDIR"]) {
 		if (process.env[key]) env[key] = process.env[key]!;
 	}
-	env.OMO_MODS_AUTO_REPAIR = "0";
+	env.AGENT_MODS_AUTO_REPAIR = "0";
 	env.OMO_MODS_DISABLE = disableList(arm);
 	return env;
 }

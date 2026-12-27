@@ -38,7 +38,7 @@ export default function handoffModule(pi: ExtensionAPI, _hub: Hub): void {
 			const id = ctx.sessionManager.getSessionId();
 			if (last?.id === id && last.content === content) return;
 			last = { id, content };
-			return { message: { customType: "omo-mods.peer-history", content, display: false, placement: "before-prompt" } };
+			return { message: { customType: "agent-mods.peer-history", content, display: false, placement: "before-prompt" } };
 		}, { previewSafe: true });
 	}
 	pi.registerCommand("workcheck", {

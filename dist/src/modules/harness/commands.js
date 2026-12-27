@@ -34,7 +34,7 @@ export function registerCommands(pi, run) {
             tell(ctx, `The ${skill} skill is not installed or its group is off (/skills groups).`, "warning");
     };
     pi.registerCommand("harness", {
-        description: "One pass over this change: direction, tests, stale parts, first-day questions, commit or PR (omo-mods)",
+        description: "One pass over this change: direction, tests, stale parts, first-day questions, commit or PR (agent-mods)",
         argumentHint: "[status|init]",
         getArgumentCompletions: (prefix) => ["status", "init"].filter((c) => c.startsWith(prefix.trim())).map((c) => ({ value: c, label: c })),
         handler: async (args, ctx) => {
@@ -50,7 +50,7 @@ export function registerCommands(pi, run) {
         },
     });
     pi.registerCommand("swarm", {
-        description: "This model plans and judges; small models do the parts in parallel (omo-mods)",
+        description: "This model plans and judges; small models do the parts in parallel (agent-mods)",
         argumentHint: "<task>",
         handler: async (args, ctx) => {
             if (!args.trim())

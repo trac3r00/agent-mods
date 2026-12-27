@@ -27,7 +27,7 @@ async function run(scenario: { gh?: "authed" | "signed-out" | "fails"; curl?: "o
 	bin("curl", scenario.curl === "ok" ? `cat <<'EOF'\n${INSTALLER}\nEOF` : 'echo "curl: (56) The requested URL returned error: 404" >&2; exit 56');
 	const env: Record<string, string> = { PATH: posixPath(root), HOME: root };
 	if (scenario.token) env.GITHUB_TOKEN = scenario.token;
-	const proc = Bun.spawn([testShell, "-c", INSTALL_SCRIPT, "omo-mods update", "--ref", "main"], { env, stdout: "pipe", stderr: "pipe" });
+	const proc = Bun.spawn([testShell, "-c", INSTALL_SCRIPT, "agent-mods update", "--ref", "main"], { env, stdout: "pipe", stderr: "pipe" });
 	const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
 	let calls: string[];
 	try { calls = readFileSync(log, "utf8").trim().split("\n"); } catch { calls = []; }
@@ -38,7 +38,7 @@ test("a signed-in gh fetches the private installer and the installer gets the up
 	const r = await run({ gh: "authed", curl: "404" });
 	expect(r.code).toBe(0);
 	expect(r.stdout).toBe("installer ran with: --ref main\n");
-	expect(r.calls).toEqual(["gh auth status", "gh api -H Accept: application/vnd.github.raw repos/trac3r00/omo-mods/contents/install.sh?ref=main"]);
+	expect(r.calls).toEqual(["gh auth status", "gh api -H Accept: application/vnd.github.raw repos/trac3r00/agent-mods/contents/install.sh?ref=main"]);
 });
 
 test("without gh, GITHUB_TOKEN authorizes the download", async () => {

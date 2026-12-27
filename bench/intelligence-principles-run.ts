@@ -113,7 +113,7 @@ async function trial(dir: string, cell: Cell) {
 		cell.scenario.request], {
 		cwd: dir, stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: 180_000,
 		env: { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: dir, FORCE_COLOR: "0",
-			PRINCIPLES_ARM: cell.arm, PRINCIPLES_CASE: cell.scenario.id, OMO_MODS_AUTO_REPAIR: "0" },
+			PRINCIPLES_ARM: cell.arm, PRINCIPLES_CASE: cell.scenario.id, AGENT_MODS_AUTO_REPAIR: "0" },
 	});
 	const [exit, out, err] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
 	if (exit) throw new RangeError(`${cell.scenario.id} ${cell.arm}: exit ${exit}`);

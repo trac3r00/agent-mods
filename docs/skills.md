@@ -94,7 +94,7 @@ All groups are installed by default, so nothing changes until a user opts out.
 
 `/skills groups` shows the choice; `/skills groups off <group>`, `on <group>`,
 `only <group,...>` and `all` change it and sync at once (`/reload` applies the
-change to the running session). The choice lives in the omo-mods data
+change to the running session). The choice lives in the agent-mods data
 directory (`manager/skill-groups.json`). Its effect on discovery and routing is
 real: an unedited bundled copy in a group that is off moves to the `/skills`
 disabled folder, so OmO, `$` completion and the TX router no longer see it,
@@ -142,7 +142,7 @@ column matches `skills/groups.json`.
 
 `init-deep` is OmO's native hierarchy builder: it writes root and
 subdirectory `AGENTS.md` files so an agent can navigate a repository without
-reading it whole. It is not bundled by omo-mods and it does not describe
+reading it whole. It is not bundled by agent-mods and it does not describe
 skills.
 
 The two layers are complementary and must not duplicate each other:
@@ -165,7 +165,7 @@ link here rather than re-listing the skills.
 - `software-developer`, `project-management`: removed as generic advisory skills
   with no tool, artifact, or native dependency. Engineering mechanics stay with
   native `programming`, `debugging`, `review-work`, and `ulw-plan`.
-- `browser`: the omo-mods override was removed; OmO's native `browser` skill is
+- `browser`: the agent-mods override was removed; OmO's native `browser` skill is
   authoritative again. The override was the only name collision with a native
   skill, and its reviewed pin already lagged the installed host.
 - `handoff`: merged into `watcher`. Watcher now owns the delegated-objective
@@ -259,8 +259,8 @@ an unedited installed copy moves to the restorable `/skills` trash, while an
 edited copy is kept as user-owned and reported once. A copy in the OmO user root
 (`~/.omo/agent/skills`) is user-owned and never updated by the installer.
 
-`omo-mods skills health` reports what the installer will not fix for you, without changing a file: copies
+`agent-mods skills health` reports what the installer will not fix for you, without changing a file: copies
 hidden by an earlier root (with both versions; a hidden copy newer than the active one is a problem) and
 descriptions whose `Not for (...)` boundary or `$skill` token names a skill that is not installed, such as a
 retired `session-finder`. Native skills are reported but never edited; the suggested fix depends on whether the
-copy is native, an unedited bundled copy (`omo-mods update`), an edited bundled copy, or yours.
+copy is native, an unedited bundled copy (`agent-mods update`), an edited bundled copy, or yours.

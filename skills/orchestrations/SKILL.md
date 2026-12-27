@@ -100,8 +100,8 @@ node <skill-dir>/scripts/orch.mjs place [--exclude <runners already given a job 
 ```
 
 It measures this computer (load per core, free memory, OmO sessions working) and
-every runner in the omo-mods runner config
-(`agent/omo-mods/config-omo-runner.json` under the same OmO home).
+every runner in the agent-mods runner config
+(`agent/agent-mods/config-omo-runner.json` under the same OmO home).
 `--runners <file>` takes priority over `OMO_RUNNER_CONFIG`, then the default.
 For runners it reads the CPU actually used from the cgroup,
 since a Proxmox container's load average is the whole host's, plus free memory
@@ -171,7 +171,7 @@ The launcher snapshots the working tree as it is now: tracked and untracked
 files, minus ignored files, `.omo`, `.senpi`, `.agents` and `.mcp.json`. It
 unpacks that on the runner in `~/orch/<run folder name>/<job>/`, where the child
 runs with its own `HOME`, private `OMO_HOME`, temp files and sessions, and no skills, extensions, MCPs,
-memory or subagents (the same sandbox omo-mods runner jobs use). Uncommitted
+memory or subagents (the same sandbox agent-mods runner jobs use). Uncommitted
 secrets that aren't ignored travel too, so check `git status` first. Your
 branches, index and stash aren't touched.
 

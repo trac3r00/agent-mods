@@ -17,7 +17,7 @@ function changed(root, before) {
     return [...before].filter(([file, was]) => stamp(root, file) !== was).map(([file]) => file);
 }
 function report(pi, content) {
-    pi.sendMessage({ customType: "omo-mods.formal", content, display: true }, { triggerTurn: false });
+    pi.sendMessage({ customType: "agent-mods.formal", content, display: true }, { triggerTurn: false });
 }
 async function trusted(ctx) {
     return ctx.refreshProjectTrust ? ctx.refreshProjectTrust() : ctx.isProjectTrusted();

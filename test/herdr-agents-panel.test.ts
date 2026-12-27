@@ -156,8 +156,8 @@ test("omo-agents handoffs quick retry and automation presets dispatch exact sess
 
 test("omo-agents keeps actions live after unchanged re-reads, excludes DAG nodes from subagent counts, and hides unsupported runner actions", async () => {
 	const files = new Map<string, string>([
-		[`${HOME}/.omo/agent/omo-mods/dashboard/hud/t1.json`, JSON.stringify({ sessionId: "s1", sessionName: "main", now: "working", updatedAt: NOW })],
-		[`${HOME}/.omo/agent/omo-mods/dashboard/roster/t1.json`, JSON.stringify({
+		[`${HOME}/.omo/agent/agent-mods/dashboard/hud/t1.json`, JSON.stringify({ sessionId: "s1", sessionName: "main", now: "working", updatedAt: NOW })],
+		[`${HOME}/.omo/agent/agent-mods/dashboard/roster/t1.json`, JSON.stringify({
 			sessionId: "s1", updatedAt: NOW,
 			subagents: [
 				{ id: "st_done", name: "Done helper", state: "done", startedAt: NOW - 60_000, endedAt: NOW - 10_000 },
@@ -176,7 +176,7 @@ test("omo-agents keeps actions live after unchanged re-reads, excludes DAG nodes
 				{ id: "r1:stalled", host: "r1", name: "Stalled handoff", state: "stalled", failed: true, live: true, error: "heartbeat stale", updatedAt: NOW - 5_000 },
 			],
 		})],
-		[`${HOME}/.omo/agent/omo-mods/dashboard/jobs/t1.json`, JSON.stringify({ sessionId: "s1", jobs: [{ kind: "monitor", id: "m1", description: "Watch CI", startedAt: NOW - 10_000 }] })],
+		[`${HOME}/.omo/agent/agent-mods/dashboard/jobs/t1.json`, JSON.stringify({ sessionId: "s1", jobs: [{ kind: "monitor", id: "m1", description: "Watch CI", startedAt: NOW - 10_000 }] })],
 	]);
 	const drawn: string[] = [];
 	const clicks = new Map<string, (e: unknown, cx: unknown) => void>();

@@ -196,5 +196,5 @@ export async function withSlotsLock<T>(dataDir: string, ownerPane: string, work:
 }
 
 export function agentPaneCommand(ownerPane: string): string[] {
-	return scriptCommand(join(extensionPackageRoot(), "bin", "omo-mods.ts"), "dashboard", "agent", "--owner", ownerPane, "--agent-dir", resolveAgentDir());
+	return scriptCommand(join(extensionPackageRoot(), "bin", "agent-mods.ts"), "dashboard", "agent", "--owner", ownerPane, "--agent-dir", resolveAgentDir());
 }

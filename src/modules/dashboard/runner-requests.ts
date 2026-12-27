@@ -127,7 +127,7 @@ export async function applyRunnerRequest(request: RunnerRequest, deps: RunnerReq
 			return;
 		}
 		case "pull": {
-			if (!canPullRunner(deps.dataDir, request.runnerId, deps.cwd)) throw new Error("Runner pull needs this session's known local repository counterpart; use omo-mods runner pull <repo> --to <host>");
+			if (!canPullRunner(deps.dataDir, request.runnerId, deps.cwd)) throw new Error("Runner pull needs this session's known local repository counterpart; use agent-mods runner pull <repo> --to <host>");
 			let detail = "";
 			const code = await runnerCommand(["pull", deps.cwd, "--to", runner.name, ...(session.cwd.includes("/.omo-jobs/") ? ["--job", session.id] : [])], {
 				dataDir: deps.dataDir,

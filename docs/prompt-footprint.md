@@ -134,7 +134,7 @@ Separate fixed strings not in the basket: Aside MCP read-only instructions
 (113 bytes), image generation role (38), default OCR user text (188).
 Kept these small provider contracts intact. Incoming third-party system
 messages, native presets, skill bodies, memory and project rules are not
-omo-mods defaults. The logs do not reliably count each auxiliary invocation.
+agent-mods defaults. The logs do not reliably count each auxiliary invocation.
 
 ## Reproduce offline
 

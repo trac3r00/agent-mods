@@ -21,7 +21,7 @@ export async function exportSkills(skills: SkillManager, names: readonly string[
 		return entry;
 	});
 	if (picked.length === 0) throw new Error("no skills to export");
-	const tmp = mkdtempSync(join(tmpdir(), "omo-mods-export-"));
+	const tmp = mkdtempSync(join(tmpdir(), "agent-mods-export-"));
 	try {
 		for (const entry of picked) {
 			cpSync(entry.path, join(tmp, "skills", entry.name), {
@@ -31,14 +31,14 @@ export async function exportSkills(skills: SkillManager, names: readonly string[
 			});
 		}
 		await run("tar", ["-czf", "out.tar.gz", "skills"], { cwd: tmp, maxBuffer: MAX_BUFFER });
-		return { filename: `omo-mods-skills-${stamp(new Date())}.tar.gz`, data: readFileSync(join(tmp, "out.tar.gz")), names: picked.map((s) => s.name) };
+		return { filename: `agent-mods-skills-${stamp(new Date())}.tar.gz`, data: readFileSync(join(tmp, "out.tar.gz")), names: picked.map((s) => s.name) };
 	} finally {
 		rmSync(tmp, { recursive: true, force: true });
 	}
 }
 
 export async function extractSkillArchive(data: Buffer): Promise<{ dir: string; cleanup(): void }> {
-	const tmp = mkdtempSync(join(tmpdir(), "omo-mods-import-"));
+	const tmp = mkdtempSync(join(tmpdir(), "agent-mods-import-"));
 	const cleanup = (): void => rmSync(tmp, { recursive: true, force: true });
 	try {
 		writeFileSync(join(tmp, "archive.tar.gz"), data);

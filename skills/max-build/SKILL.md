@@ -166,7 +166,7 @@ meet the requirement. Before optimizing, measure the suspected bottleneck.
 | Every caller must remember the same check | Enforce it where data enters or state changes. Keep the failure visible to callers. |
 | A dependency crosses an existing boundary | Fix the import direction. Use the project's dependency or lint check to reject the bad edge. |
 | A valid choice depends on context | Keep the choice local. Let a name, type or test state it. Comment only a constraint we cannot change: license, public API doc, issue or RFC link, vendor or platform behavior. |
-| A mistake the user or a review corrected twice | Encode it highest first: architecture, type, a lint whose message names the fix, test. Without a linter for it, add a rule (`id`, `pattern`, `paths`, `fix`) to `.slop.json` at the project root; `slop.mjs` and the omo-mods slop gate enforce it. Rules or skill text come last, for judgment only. Block new cases before cleaning old ones. |
+| A mistake the user or a review corrected twice | Encode it highest first: architecture, type, a lint whose message names the fix, test. Without a linter for it, add a rule (`id`, `pattern`, `paths`, `fix`) to `.slop.json` at the project root; `slop.mjs` and the agent-mods slop gate enforce it. Rules or skill text come last, for judgment only. Block new cases before cleaning old ones. |
 
 Name the usual AI answer and the project fact that beats it, or why it fits.
 Name the main bottleneck, likeliest failure and simpler alternative. Keep
@@ -195,7 +195,7 @@ work to the cheapest capable category; escalate one tier on evidence.
    suppressions, skipped or focused tests, empty catch handlers and TODO
    stubs, and each error names the fix. Fix the cause, not the wording.
    Keep-list lines take `slop-ok: <reason>` on the line (or
-   `--accept "path:line reason"`); list each in the report. With omo-mods,
+   `--accept "path:line reason"`); list each in the report. With agent-mods,
    the slop gate shows the same findings after every edit. Structural warnings
    are questions, not blockers. Verify the behavior before removing a layer
    or merging similar code. No guard, retry, fallback or clamp for a state that

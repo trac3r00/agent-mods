@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isRecord } from "../../shared/data.js";
-export const REPORTER_SOURCE = "omo-mods";
+export const REPORTER_SOURCE = "agent-mods";
 export const REPORTER_AGENT = "pi";
 /** The command that starts OmO: Herdr resumes a pane with it and shows it as the pane's app. */
 export const APP_COMMAND = "omo";

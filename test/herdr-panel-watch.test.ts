@@ -8,7 +8,7 @@ import { panelSource } from "./herdr-panel-source.ts";
 // it goes quiet, and sends a batch holding the folder itself for "refresh everything"; a host read can be stranded.
 
 const HOME = "/home/me";
-const ROOT = `${HOME}/.omo/agent/omo-mods`;
+const ROOT = `${HOME}/.omo/agent/agent-mods`;
 const QUIET_MS = 15_000;
 const RETRY_MS = 5_000;
 const LOAD_MS = 10_000;
@@ -106,7 +106,7 @@ type Host = ReturnType<typeof host>;
 
 test("remote reads use the file API, falling back only for oversized or unsupported reads", async () => {
 	const h = host();
-	const root = ".omo/agent/omo-mods/dashboard/hud";
+	const root = ".omo/agent/agent-mods/dashboard/hud";
 	const core = { hc: async (args: string[]) => {
 		expect(args.slice(0, -1)).toEqual(["file", "read", "--on", "mac", "--"]);
 		if (args.at(-1)?.endsWith("/large.json")) return { code: 1, stderr: "file too large" };
@@ -364,7 +364,7 @@ test.each(remotePanels)("%s identifies a live iMac with no publisher and recover
 	h.stubs.exec = async (cmd: string, args: string[], options?: { on?: string }) => {
 		if (cmd === "cat") {
 			reads.push(`${options?.on}:${args[0]}`);
-			if (published && options?.on === "imac" && /^\.omo\/agent\/omo-mods\/dashboard\/\w+\/t5\.json$/.test(args[0] ?? "")) {
+			if (published && options?.on === "imac" && /^\.omo\/agent\/agent-mods\/dashboard\/\w+\/t5\.json$/.test(args[0] ?? "")) {
 				return { code: 0, stdout: snapshot("remote"), stderr: "" };
 			}
 		}
@@ -382,9 +382,9 @@ test.each(remotePanels)("%s identifies a live iMac with no publisher and recover
 	view.render(h.cx);
 	const text = h.drawn.join(" ");
 	expect(text).toContain("imac/t5");
-	expect(text).toContain("omo-mods");
+	expect(text).toContain("agent-mods");
 	expect(text).not.toContain("local · this session");
-	expect(reads).toContain(`imac:.omo/agent/omo-mods/dashboard/${panel.name === "OmoPlugins" ? "plugins" : "hud"}/t5.json`);
+	expect(reads).toContain(`imac:.omo/agent/agent-mods/dashboard/${panel.name === "OmoPlugins" ? "plugins" : "hud"}/t5.json`);
 
 	published = true;
 	h.advance(5000);
@@ -656,7 +656,7 @@ test("omo-session's copied mark belongs to the value copied, not the field", asy
 test("omo-quota reads pins again for a root batch of the OmO folder at most once per 15 s", async () => {
 	const panel = PANELS.find((p) => p.file === "omo-quota/main.js");
 	if (!panel) throw new Error("no quota");
-	const { h } = await started(panel, { paths: { cliPath: "/omo-mods.js", bunPath: "/bun" } });
+	const { h } = await started(panel, { paths: { cliPath: "/agent-mods.js", bunPath: "/bun" } });
 	const pins = () => h.commands.filter((command) => command === "/bun").length;
 	const agent = `${ROOT}/..`;
 	const atStart = pins();

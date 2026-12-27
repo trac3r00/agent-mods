@@ -65,7 +65,7 @@ test("an edit that adds a narrating comment gets the finding and its fix in the 
 	const result = await s.edit("src/a.ts", "// this file predates the session\nexport const a = 1;\n// bump a so the cache sees it\nexport const b = a + 1;\n");
 	expect(result?.content[0]?.text).toBe("Edited.");
 	const note = noteOf(result);
-	expect(note).toContain("omo-mods slop gate: 1 line this session added to src/a.ts need a change");
+	expect(note).toContain("agent-mods slop gate: 1 line this session added to src/a.ts need a change");
 	expect(note).toContain("src/a.ts:3 comment: // bump a so the cache sees it -> delete it.");
 	expect(note).not.toContain("predates");
 });
@@ -84,7 +84,7 @@ test("a file the write tool creates counts every line as added, and the project'
 	const note = noteOf(await s.edit("src/new.ts", "export function later(run: () => void): void {\n\tsetTimeout(run, 300);\n}\n", "write"));
 	expect(note).toContain("src/new.ts:2 no-set-timeout: setTimeout(run, 300); -> subscribe to the event instead of waiting");
 	s.put(".slop.json", "{ broken");
-	expect(noteOf(await s.edit("src/new.ts", "export const x = 1;\n"))).toStartWith("omo-mods slop gate: .slop.json cannot be used: .slop.json:");
+	expect(noteOf(await s.edit("src/new.ts", "export const x = 1;\n"))).toStartWith("agent-mods slop gate: .slop.json cannot be used: .slop.json:");
 });
 
 test("the end of a run asks once per set of open findings, skips aborted runs and stops once they are fixed", async () => {

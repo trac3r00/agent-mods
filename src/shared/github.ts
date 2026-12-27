@@ -8,9 +8,9 @@ async function githubToken(env: NodeJS.ProcessEnv): Promise<string | undefined> 
 	return signedIn || env.GITHUB_TOKEN;
 }
 
-/** A file on omo-mods' main branch, read as the signed-in `gh` user, else with GITHUB_TOKEN, else anonymously. */
+/** A file on agent-mods' main branch, read as the signed-in `gh` user, else with GITHUB_TOKEN, else anonymously. */
 export async function releasedFile(path: string, env: NodeJS.ProcessEnv = process.env): Promise<string> {
-	const request = (token?: string) => fetch(`${env.GITHUB_API_URL || "https://api.github.com"}/repos/trac3r00/omo-mods/contents/${path}?ref=main`, {
+	const request = (token?: string) => fetch(`${env.GITHUB_API_URL || "https://api.github.com"}/repos/trac3r00/agent-mods/contents/${path}?ref=main`, {
 		headers: { Accept: "application/vnd.github.raw", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
 		signal: AbortSignal.timeout(120_000),
 	});

@@ -45,7 +45,7 @@ test("a pane line keeps the runtime switch and every argument in the shell its p
 	expect(shellLine(argv.slice(2), "win32")).toStartWith("& 'C:\\Users");
 	expect(shellLine(["it\u2019s"], "win32")).toBe("& 'it\u2019\u2019s'");
 	expect(shellLine(["env", "BUN_BE_BUN=1", "/o'neil/omo", "a b"], "linux")).toBe("env BUN_BE_BUN=1 '/o'\\''neil/omo' 'a b'");
-	expect(isSessionPaneView(["omo.exe", "C:\\mods\\bin\\omo-mods.ts", "dashboard", "agent", "--owner", "t1"], "t1")).toBe(true);
+	expect(isSessionPaneView(["omo.exe", "C:\\mods\\bin\\agent-mods.ts", "dashboard", "agent", "--owner", "t1"], "t1")).toBe(true);
 });
 
 test("a POSIX command typed into a Windows terminal reaches Git Bash unchanged", () => {

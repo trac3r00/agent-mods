@@ -21,9 +21,9 @@ const TUI_FORK = "@code-yeongyu/senpi-tui";
 const TUI_DIR = "node_modules/@earendil-works/pi-tui";
 const HASH = /^[a-f0-9]{64}$/;
 
-/** Repair backups live under ~/.local/state/omo-mods. */
+/** Repair backups live under ~/.local/state/agent-mods. */
 function defaultRepairStateRoot(): string {
-	return join(homedir(), ".local", "state", "omo-mods", "repair");
+	return join(homedir(), ".local", "state", "agent-mods", "repair");
 }
 
 export const MAINTENANCE_NOTICE = "Offline maintenance only: stop OmO, shared hosts and background workers; do not launch OmO or run updates until finished. The cooperative lock does not block launches or package managers. Restart all consumers afterward.";
@@ -119,7 +119,7 @@ function* omoEntries(): Generator<string> {
 /** Resolve from the real omo executable and Node's dependency search, never from .host. */
 export function locateRepairEngine(entry?: string): string {
 	// Set for the automatic repair job: it must repair the engine the arming session runs on, not whichever omo is on PATH.
-	const pinned = entry ? undefined : process.env.OMO_MODS_ENGINE_ROOT;
+	const pinned = entry ? undefined : process.env.AGENT_MODS_ENGINE_ROOT;
 	if (pinned) {
 		manifest(join(pinned, "package.json"), ENGINE);
 		return realpathSync(pinned);

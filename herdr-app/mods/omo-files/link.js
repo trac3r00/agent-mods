@@ -15,7 +15,7 @@ async function origin(source) {
   const pane = herdr.panes?.().find(p => p.terminal === address && (!source.pane || p.pane === source.pane));
   if (source.pane && herdr.panes && !pane) throw new Error("The clicked terminal changed. Check the machine and click again.");
   if (pane?.program?.key !== "ssh") return { machine, cwd: source.cwd };
-  const root = machine ? ".omo/agent/omo-mods" : (await paths()).dataDir || `${herdr.home()}/.omo/agent/omo-mods`;
+  const root = machine ? ".omo/agent/agent-mods" : (await paths()).dataDir || `${herdr.home()}/.omo/agent/agent-mods`;
   const load = async (/** @type {string} */ file) => JSON.parse(await herdr.readTextFile(`${root}/${file}`, { on: machine }) || "null");
   const rows = await load("runner/spaces.json");
   const row = Array.isArray(rows) && rows.reverse().find(r => r?.paneId === address || r?.paneId === parts.at(-1));

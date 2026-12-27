@@ -38,5 +38,5 @@ Slack status and DND changes need the same explicit approval; see [slack.md](ref
 - Tokens go in on stdin only and live in the macOS Keychain, encrypted for the account on Windows,
   or in the Linux keyring (else a private file). Without a token, reading the desktop app and KakaoTalk need macOS. Never put them in arguments, files, transcripts
   or logs.
-- When a command prints on stderr that omo-mods has a token, relay the copy command for the user to run in their own
+- When a command prints on stderr that agent-mods has a token, relay the copy command for the user to run in their own
   terminal. Never run it yourself.

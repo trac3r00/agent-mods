@@ -103,7 +103,7 @@ export function loadProfiles(dataDir: string) {
 	};
 	const common = read("common", CORE);
 	const profiles = new Map<Profile, string>();
-	const wrap = (id: Profile, text: string) => `<omo-mods-intelligence version="${VERSION}" model="${id}">\n${text}\n</omo-mods-intelligence>`;
+	const wrap = (id: Profile, text: string) => `<agent-mods-intelligence version="${VERSION}" model="${id}">\n${text}\n</agent-mods-intelligence>`;
 	profiles.set("common", wrap("common", common));
 	for (const id of Object.keys(PROFILES) as TunedProfile[]) {
 		profiles.set(id, wrap(id, `${common}\n\n${read(id, PROFILES[id])}`));

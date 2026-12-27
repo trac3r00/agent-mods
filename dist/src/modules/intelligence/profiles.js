@@ -105,7 +105,7 @@ export function loadProfiles(dataDir) {
     };
     const common = read("common", CORE);
     const profiles = new Map();
-    const wrap = (id, text) => `<omo-mods-intelligence version="${VERSION}" model="${id}">\n${text}\n</omo-mods-intelligence>`;
+    const wrap = (id, text) => `<agent-mods-intelligence version="${VERSION}" model="${id}">\n${text}\n</agent-mods-intelligence>`;
     profiles.set("common", wrap("common", common));
     for (const id of Object.keys(PROFILES)) {
         profiles.set(id, wrap(id, `${common}\n\n${read(id, PROFILES[id])}`));

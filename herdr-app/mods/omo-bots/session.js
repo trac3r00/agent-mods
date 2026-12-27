@@ -1,11 +1,11 @@
-// The focused OmO session, for sends that carry its context. omo-mods publishes <dataDir>/dashboard/bots/<terminal>.json
+// The focused OmO session, for sends that carry its context. agent-mods publishes <dataDir>/dashboard/bots/<terminal>.json
 // per OmO terminal on the current build: {sessionId, updatedAt, bots: [{id, label, adapter, machine?, state, detail?}],
 // deliveries: [{id, botId, text, withContext, state: sending|queued|running|done|failed, reply?, error?, createdAt,
 // updatedAt}]}. It takes requests dropped in <dataDir>/dashboard/requests/<terminal>/<id>.json ({id, action: "bot",
 // op: "send", botId, text, withContext} or {id, action: "bot", op: "insert", deliveryId}) and answers each in
 // <terminal>.result.json {id, ok, error?, at}, keeping only its latest answer. Request writing, answer matching and the
 // focused-session pick follow mods/omo-plugins/main.js. The data folder comes from mods/omo-bots/paths.json (written by
-// the omo-mods installer), else ~/.omo/agent/omo-mods.
+// the agent-mods installer), else ~/.omo/agent/agent-mods.
 import { appHome, focused, home, panes, readTextFile } from "herdr";
 import { remoteText, sendPanelRequest, liveSession } from "./remote.js";
 import { keepWatching } from "./watch.js";
@@ -19,17 +19,17 @@ export const LIVE = new Set(["sending", "queued", "running"]);
 
 // paths.json names the data folder; a read Herdr never answers gives up after LOAD_MS and keeps the usual folder.
 async function dataDir(cx) {
-  const fallback = `${home()}/.omo/agent/omo-mods`;
+  const fallback = `${home()}/.omo/agent/agent-mods`;
   const raw = await Promise.race([readTextFile(`${appHome()}/mods/omo-bots/paths.json`).catch(() => null), cx.sleep(LOAD_MS).then(() => null)]);
   try { return JSON.parse(raw ?? "{}").dataDir || fallback; } catch { return fallback; }
 }
 
 const safe = (address) => address.replace(/[^\w.-]/g, "_");
 const parseJson = (raw) => { try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
-const relData = (path) => path.replaceAll("\\", "/").replace(/^.*?\/\.omo\/agent\/omo-mods(?=\/|$)/, ".omo/agent/omo-mods");
+const relData = (path) => path.replaceAll("\\", "/").replace(/^.*?\/\.omo\/agent\/agent-mods(?=\/|$)/, ".omo/agent/agent-mods");
 // A file under the data folder: here, or on that machine (relative to its home) through herdr-core.
 const readData = (dir, on, rel) => (on
-  ? remoteText(`.omo/agent/omo-mods/${rel}`, on)
+  ? remoteText(`.omo/agent/agent-mods/${rel}`, on)
   : readTextFile(`${dir}/${rel}`)).catch(() => null);
 
 function request(dir, on, id, body) {
@@ -37,7 +37,7 @@ function request(dir, on, id, body) {
   return sendPanelRequest(folder, body, on);
 }
 
-const explain = (error) => (/unknown panel action/i.test(error ?? "") ? "this session's omo-mods build has no bot actions yet; restart OmO on the current build" : error || "failed");
+const explain = (error) => (/unknown panel action/i.test(error ?? "") ? "this session's agent-mods build has no bot actions yet; restart OmO on the current build" : error || "failed");
 
 // A subagent's monitor tab holds no session of its own: the local terminals in other tabs whose agent slots
 // (dashboard/agents/<terminal>.json, read by `slotsOf`) name this tab, so the panel shows the session that opened it.
@@ -50,7 +50,7 @@ export class Session {
     this.stale = new Set();
     this.loading = new Map();
     // The usual folder until paths.json is read, so the panel never waits on that read to show a session.
-    this.dir = `${home()}/.omo/agent/omo-mods`;
+    this.dir = `${home()}/.omo/agent/agent-mods`;
     this.invalid = new Set(); // keys whose file was there but not (yet) parsable, as in the middle of a write
     this.pending = new Map();
     this.outcomes = new Map();
@@ -156,7 +156,7 @@ export class Session {
           const res = parseJson(await readData(this.dir, p.on, `dashboard/requests/${safe(p.id)}.result.json`));
           const answer = res?.id === rid ? res : res?.recent?.findLast?.(r => r?.id === rid);
           if (answer) { this.pending.delete(rid); p.resolve(answer); }
-          else if (now - p.at > ANSWER_MS) { this.pending.delete(rid); p.resolve({ ok: false, error: "no answer from the session in 20 s (is it running on the current omo-mods?)" }); }
+          else if (now - p.at > ANSWER_MS) { this.pending.delete(rid); p.resolve({ ok: false, error: "no answer from the session in 20 s (is it running on the current agent-mods?)" }); }
         }
       } finally { this.settling = false; }
       cx.notify();

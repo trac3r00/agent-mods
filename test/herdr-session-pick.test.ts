@@ -218,13 +218,13 @@ test.each(PANELS)("%s reads a file again when an earlier read never answered", a
 	}
 });
 
-// `omo-mods runner` on bob-mini opened terminal t7 running OmO on omo-runner-02, which publishes as handoff-h7.
+// `agent-mods runner` on bob-mini opened terminal t7 running OmO on omo-runner-02, which publishes as handoff-h7.
 test("omo-session shows a runner session through the launching machine's runner records, over ssh", async () => {
 	const bob = new Map<string, string>([
-		[".omo/agent/omo-mods/runner/spaces.json", JSON.stringify([{ runner: "omo-runner-02", paneId: "t7", handoffId: "h7", remoteDir: "/src", workspaceId: "w", openedAt: 1 }, { runner: "omo-runner-02", paneId: "t8", remoteDir: "/src", workspaceId: "w", openedAt: 2 }])],
-		[".omo/agent/omo-mods/config-omo-runner.json", JSON.stringify({ runners: [{ name: "omo-runner-02", host: "omo-runner-02", ip: "10.10.0.183", user: "doldori" }] })],
+		[".omo/agent/agent-mods/runner/spaces.json", JSON.stringify([{ runner: "omo-runner-02", paneId: "t7", handoffId: "h7", remoteDir: "/src", workspaceId: "w", openedAt: 1 }, { runner: "omo-runner-02", paneId: "t8", remoteDir: "/src", workspaceId: "w", openedAt: 2 }])],
+		[".omo/agent/agent-mods/config-omo-runner.json", JSON.stringify({ runners: [{ name: "omo-runner-02", host: "omo-runner-02", ip: "10.10.0.183", user: "doldori" }] })],
 	]);
-	const runner = new Map<string, string>([[".omo/agent/omo-mods/dashboard/hud/handoff-h7.json", JSON.stringify({ sessionId: "remote", statuses: {}, updatedAt: now })]]);
+	const runner = new Map<string, string>([[".omo/agent/agent-mods/dashboard/hud/handoff-h7.json", JSON.stringify({ sessionId: "remote", statuses: {}, updatedAt: now })]]);
 	const calls: string[] = [];
 	const exec: Exec = async (command, args, { on }) => {
 		calls.push([on, command, ...args].join(" "));
@@ -266,7 +266,7 @@ test.each(["t7", "bob-mini/t7"])("isolated runner %s reads its launcher's job, w
 	const id = "12345678-1234-1234-1234-123456789abc";
 	const cwd = `/home/worker/.omo-jobs/${id}/work/example`;
 	const space = { runner: "r1", paneId: terminal, workspaceId: "sp", handoffId: id, jobId: id, remoteDir: cwd, openedAt: now - 1000 };
-	const read = async (path: string) => readFileSync(join(dir, path.replace(/^(\/data|\.omo\/agent\/omo-mods)\//, "")), "utf8");
+	const read = async (path: string) => readFileSync(join(dir, path.replace(/^(\/data|\.omo\/agent\/agent-mods)\//, "")), "utf8");
 	const calls: string[] = [];
 	const exec: Exec = async (command, args, { on }) => {
 		calls.push(`${on}:${command}`);
@@ -300,9 +300,9 @@ test.each(["t7", "bob-mini/t7"])("isolated runner %s reads its launcher's job, w
 test.each([...PANELS.map(([file]) => file), "omo-agent-view/main.js"])("%s sends another machine's requests to its home-relative data folder", (file) => {
 	const source = panelSource(file);
 	const relData = runInNewContext(`${source}\nrelData`, { View: class {} }) as (path: string) => string;
-	expect(relData("/Users/me/.omo/agent/omo-mods")).toBe(".omo/agent/omo-mods");
-	expect(relData("/Users/me/.omo/agent/omo-mods/dashboard")).toBe(".omo/agent/omo-mods/dashboard");
-	expect(relData("/Users/me/.omo/agent/omo-mods-old")).toBe("/Users/me/.omo/agent/omo-mods-old");
+	expect(relData("/Users/me/.omo/agent/agent-mods")).toBe(".omo/agent/agent-mods");
+	expect(relData("/Users/me/.omo/agent/agent-mods/dashboard")).toBe(".omo/agent/agent-mods/dashboard");
+	expect(relData("/Users/me/.omo/agent/agent-mods-old")).toBe("/Users/me/.omo/agent/agent-mods-old");
 });
 
 test.each(PANELS)("%s keeps the new data folder's files when a read from the old folder answers late", async (file, name) => {

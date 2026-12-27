@@ -17,7 +17,7 @@ function load(opts: { machines?: Machine[]; files?: Record<string, string | null
 	const execs: { cmd: string; on?: string }[] = [];
 	let machines = opts.machines ?? [];
 	const fileFor = (on: string | null, path: string) => {
-		const v = opts.files?.[`${on ?? ""}:${path.split("omo-mods/").pop()}`];
+		const v = opts.files?.[`${on ?? ""}:${path.split("agent-mods/").pop()}`];
 		if (v === "throw") throw new Error("link dropped");
 		return v ?? null;
 	};
@@ -35,7 +35,7 @@ function load(opts: { machines?: Machine[]; files?: Record<string, string | null
 	}) as { Runners: new () => Panel; statusFor: (s: Status[], r: Runner) => Status | undefined; configured: (c: unknown) => Runner[]; sshTarget: (r: Runner) => string };
 	const panel = new api.Runners();
 	panel.hosts = new Map();
-	panel.paths = { dataDir: "/home/.omo/agent/omo-mods", bunPath: "bun", cliPath: "cli.js" };
+	panel.paths = { dataDir: "/home/.omo/agent/agent-mods", bunPath: "bun", cliPath: "cli.js" };
 	// cx.spawn hands back the work so a test waits for exactly it.
 	const pending: Promise<unknown>[] = [];
 	const cx = { notify() {}, spawn: (fn: (cx: unknown) => Promise<void>) => { pending.push(fn(cx)); } };
@@ -173,7 +173,7 @@ test("a Windows machine is read natively and probed once through bun.exe when sh
 	}) as new () => Panel;
 	const panel = new win();
 	panel.hosts = new Map();
-	panel.paths = { dataDir: "C:/Users/me/.omo/agent/omo-mods" };
+	panel.paths = { dataDir: "C:/Users/me/.omo/agent/agent-mods" };
 	panel.refresh("desktop", t.cx);
 	await t.settle();
 	expect(calls).toEqual([{ cmd: "sh", on: "desktop" }, { cmd: "bun.exe", on: "desktop" }]);
@@ -224,7 +224,7 @@ test("runners panel filters live/issues, searches, expands/collapses, copies SSH
 	const panel = new Runners();
 	const cx = { spawn() {}, notify() {}, timer: { every() {} }, write_to_clipboard(s: string) { copied.push(s); } };
 	(panel.init as (p: unknown, cx: unknown) => void)({}, cx);
-	panel.paths = { dataDir: "/home/.omo/agent/omo-mods", bunPath: "bun", cliPath: "cli.js" };
+	panel.paths = { dataDir: "/home/.omo/agent/agent-mods", bunPath: "bun", cliPath: "cli.js" };
 	panel.refresh = (on: string | null) => { probed.push(on); };
 	const sessions = Array.from({ length: 10 }, (_, i) => ({ id: `s${i}`, cwd: `/src/repo-${i}`, title: `Task ${i}`, live: i === 0, lastAt: now - i * 1000 }));
 	(panel.hosts as Map<string, unknown>).set("", {

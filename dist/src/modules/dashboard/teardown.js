@@ -22,11 +22,13 @@ export async function closeSessionPanes(herdr, dataDir) {
         return { agents: 0, errors: [error] };
     }
 }
-/** A pane view (`omo-mods.ts|js <view> ... --owner PANE`) that belongs to the OmO session in `ownerPane`. */
+/** Views opened before the rename still run `omo-mods`. */
+const CLI_ENTRY = /(^|[\\/])(?:agent|omo)-mods\.(ts|js)$/;
+/** A pane view (`agent-mods.ts|js <view> ... --owner PANE`) that belongs to the OmO session in `ownerPane`. */
 export function isSessionPaneView(argv, ownerPane) {
     const owner = argv.indexOf("--owner");
     const dashboard = argv.indexOf("dashboard");
-    return dashboard >= 0 && argv[dashboard + 1] === "agent" && owner >= 0 && argv[owner + 1] === ownerPane && argv.some((part) => /(^|[\\/])omo-mods\.(ts|js)$/.test(part));
+    return dashboard >= 0 && argv[dashboard + 1] === "agent" && owner >= 0 && argv[owner + 1] === ownerPane && argv.some((part) => CLI_ENTRY.test(part));
 }
 /** `ps -o etime` reads `[[dd-]hh:]mm:ss`; the start is now minus that, to the second. */
 export function startFromElapsed(elapsed, now) {
@@ -55,9 +57,9 @@ function newestMtime(dir) {
     }
     return newest;
 }
-/** The view's code is `bin/omo-mods.ts` beside `src/` (a checkout) or `dist/bin/omo-mods.js` beside `dist/src/`. */
+/** The view's code is `bin/agent-mods.ts` beside `src/` (a checkout) or `dist/bin/agent-mods.js` beside `dist/src/`. */
 function viewCodeChangedAt(argv) {
-    const entry = argv.find((part) => /(^|[\\/])omo-mods\.(ts|js)$/.test(part));
+    const entry = argv.find((part) => CLI_ENTRY.test(part));
     if (!entry)
         return undefined;
     const root = dirname(dirname(entry));
@@ -69,7 +71,7 @@ function viewCodeChangedAt(argv) {
     }
 }
 /**
- * Restarts, in place, the agent views the OmO session in `herdr.selfPane` opened that run code older than what is on disk, so `/omo-mods reload` brings them onto
+ * Restarts, in place, the agent views the OmO session in `herdr.selfPane` opened that run code older than what is on disk, so `/agent-mods reload` brings them onto
  * the current code without closing the dashboard; a view started after the last change is left running.
  * Each view is stopped with SIGTERM (its own handler restores the terminal), then the same command line runs
  * again in the same pane. The panes restart together; one that fails is returned and leaves the others alone.
@@ -171,7 +173,7 @@ const PER_OWNER_DIRS = ["hud", "jobs", "agents", "plugins", "roster", "bots", "a
 const TRANSIENT_DIRS = ["feeds", "actions", "notifications"];
 /**
  * Removes dashboard snapshots belonging to exited OmO terminals so panels and CLI tools stay accurate
- * and ~/.omo/agent/omo-mods/dashboard does not accumulate thousands of dead-terminal files.
+ * and ~/.omo/agent/agent-mods/dashboard does not accumulate thousands of dead-terminal files.
  */
 export function pruneStaleDashboardData(dataDir, options = {}) {
     const now = options.now ?? Date.now();

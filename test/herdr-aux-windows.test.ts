@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { panelSource } from "./herdr-panel-source.ts";
 import { runInNewContext } from "node:vm";
 
-const root = "C:\\Users\\한 글 & Co\\.omo\\agent\\omo-mods";
+const root = "C:\\Users\\한 글 & Co\\.omo\\agent\\agent-mods";
 const bun = "C:\\Tools and Apps\\bun.exe";
 const now = Date.UTC(2026, 11, 12);
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -103,7 +103,7 @@ test("agent requests await native create-new locally and retain the remote home-
 	const remote = await request(root, "bob-mini", "t7", body);
 	expect(h.commands).toHaveLength(1);
 	expect(h.commands[0]).toMatchObject({ cmd: "sh", on: "bob-mini" });
-	expect(h.commands[0]?.args.slice(-3)).toEqual([".omo/agent/omo-mods/dashboard/requests/t7", remote, JSON.stringify({ id: remote, ...body })]);
+	expect(h.commands[0]?.args.slice(-3)).toEqual([".omo/agent/agent-mods/dashboard/requests/t7", remote, JSON.stringify({ id: remote, ...body })]);
 });
 
 test("an ownerless agent follows Windows roster and large feed changes, including a root batch", async () => {
@@ -220,7 +220,7 @@ test.each(["", "bob-mini"])("tabs reveal a matching runner once, reading only th
 		return JSON.stringify([mapping]);
 	} });
 	for (let i = 0; i < 8; i++) { view.render(h.cx); await flush(); }
-	expect(reads).toEqual([[`${machine ? ".omo/agent/omo-mods" : root}/runner/spaces.json`, machine || null]]);
+	expect(reads).toEqual([[`${machine ? ".omo/agent/agent-mods" : root}/runner/spaces.json`, machine || null]]);
 	expect(h.effects).toEqual(["omo", "layout.show"]);
 });
 

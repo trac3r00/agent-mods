@@ -17,7 +17,7 @@ import { renderDashboard } from "./render.js";
 import { UsageStore } from "./store.js";
 import { sessionIdentityPath } from "./store.js";
 import { buildDashboard, statusLine } from "./view.js";
-const STATUS_KEY = "omo-mods.usage";
+const STATUS_KEY = "agent-mods.usage";
 export function shortProvider(provider) {
     return provider === CODEX_PROVIDER ? "codex" : provider === ANTHROPIC_PROVIDER ? "claude" : provider;
 }

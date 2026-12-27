@@ -17,9 +17,9 @@ export default function observe(pi: ExtensionAPI): void {
 		const prompt = event.systemPrompt;
 		const count = (s: string) => prompt.split(s).length - 1;
 		console.error(tag + JSON.stringify({
-			model: /^<omo-mods-intelligence version="\d+" model="([^"]+)">/.exec(prompt)?.[1],
-			current: prompt.startsWith(`<omo-mods-intelligence version="${VERSION}" `),
-			cores: count("<omo-mods-intelligence "), legacy: count("<omo-mods-gemini>"),
+			model: /^<agent-mods-intelligence version="\d+" model="([^"]+)">/.exec(prompt)?.[1],
+			current: prompt.startsWith(`<agent-mods-intelligence version="${VERSION}" `),
+			cores: count("<agent-mods-intelligence "), legacy: count("<agent-mods-gemini>"),
 			append: count("INTELLIGENCE_APPEND_FIXTURE"), workstation: count("<workstation>"),
 			skill: count("INTELLIGENCE_SKILL_FIXTURE"), tools: count("## Tool Guidelines"),
 		}));
@@ -28,7 +28,7 @@ export default function observe(pi: ExtensionAPI): void {
 
 async function preview(root: string, model: string, enabled: boolean, expected = model) {
 	const agent = join(root, "agent");
-	const modules = join(agent, "omo-mods");
+	const modules = join(agent, "agent-mods");
 	const keep = new Set(["artifacts", "handoff", ...(enabled ? ["intelligence", "gemini"] : [])]);
 	writeFileSync(join(modules, "modules.json"), JSON.stringify({
 		profile: "lite", enabled: [...keep], disabled: MODULE_INFO.map(m => m.id).filter(id => !keep.has(id)),
@@ -39,7 +39,7 @@ async function preview(root: string, model: string, enabled: boolean, expected =
 		"--append-system-prompt", "INTELLIGENCE_APPEND_FIXTURE", "--print-prompt-sizes", "--model", `fixture/${model}`,
 	], {
 		cwd: root, stdout: "pipe", stderr: "pipe", timeout: 60_000,
-		env: { HOME: root, PATH: process.env.PATH, TMPDIR: root, OMO_CODING_AGENT_DIR: agent, SENPI_CODING_AGENT_DIR: agent, OMO_MODS_AUTO_REPAIR: "0", FORCE_COLOR: "0" },
+		env: { HOME: root, PATH: process.env.PATH, TMPDIR: root, OMO_CODING_AGENT_DIR: agent, SENPI_CODING_AGENT_DIR: agent, AGENT_MODS_AUTO_REPAIR: "0", FORCE_COLOR: "0" },
 	});
 	const [code, out, err] = await Promise.all([
 		child.exited, new Response(child.stdout).text(), new Response(child.stderr).text(),
@@ -78,7 +78,7 @@ if (import.meta.main && process.argv[2] === "--first-principles") {
 		const baseline = process.argv[2] === "--baseline";
 		const aliases = new Map([["claude-mythos-5-2", "claude-fable-5-2"], ["gemini-4-hydrogen", "common"], ["gemini-4-carbon", "common"], ...commonModels.map(id => [id, "common"] as const)]);
 		const previewModels = baseline ? goModels : [...models, ...optionalModels, ...goModels, ...aliases.keys()];
-		mkdirSync(join(root, "agent/omo-mods"), { recursive: true });
+		mkdirSync(join(root, "agent/agent-mods"), { recursive: true });
 		mkdirSync(join(root, "fixture"));
 		writeFileSync(join(root, "fixture/SKILL.md"), "---\nname: fixture\ndescription: INTELLIGENCE_SKILL_FIXTURE\n---\nRead only.\n");
 		writeFileSync(join(root, "agent/models.json"), JSON.stringify({ providers: { fixture: {

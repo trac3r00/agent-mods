@@ -23,7 +23,7 @@ function changed(root: string, before: ReadonlyMap<string, string>): string[] {
 }
 
 function report(pi: ExtensionAPI, content: string): void {
-	pi.sendMessage({ customType: "omo-mods.formal", content, display: true }, { triggerTurn: false });
+	pi.sendMessage({ customType: "agent-mods.formal", content, display: true }, { triggerTurn: false });
 }
 
 async function trusted(ctx: ExtensionContext) {

@@ -29,7 +29,7 @@ Test seams (same code path, no mocks):
 | `WATCHER_CIM_FIXTURE` | Windows `Win32_Process` JSON, chosen by program name as on Windows |
 | `WATCHER_CWD_FIXTURE` | `{pid: cwd}` from `lsof` or `/proc` |
 | `WATCHER_HERDR_JSON` | `herdr agent list` output |
-| `WATCHER_RUNNERS_JSON` | `omo-mods runner status --json` output |
+| `WATCHER_RUNNERS_JSON` | `agent-mods runner status --json` output |
 | `WATCHER_NOW_MS` | current clock for deterministic classification |
 | `WATCHER_STALLED_MINUTES` | stalled threshold (default 20) |
 
@@ -66,7 +66,8 @@ includes long-idle work.
 `ps -axo pid=,ppid=,etime=,command=` is filtered to the Senpi/OmO bundle
 (`senpi/dist/bundle/cli.js`, `omo`, `omo-ai`) and excludes hosts and helpers
 that are not sessions: `--mode rpc`, `host-supervisor`, dashboard panes,
-`lsp-daemon`, `proxy start`, `worktree launch`, `omo-mods runner`,
+`lsp-daemon`, `proxy start`, `worktree launch`, `agent-mods runner`,
+the `agent-mods` scripts (`agent-mods.mjs`, `.js`, `.ts`),
 `omo-runner list`, `session_finder`, `watcher_scan`, `grep`, `rg`.
 
 Working directory resolution:
@@ -103,7 +104,7 @@ session list` lists Herdr server sessions, not OmO conversations.
 
 ## Runners
 
-`omo-mods runner status --json` prints an array of `RunnerStatus`:
+`agent-mods runner status --json` prints an array of `RunnerStatus`:
 
 ```json
 [{"runner":{"name":"omo-runner-01"},"up":true,"error":null,
@@ -112,25 +113,25 @@ session list` lists Herdr server sessions, not OmO conversations.
                "last":"…","lastAt":1792880000000,"pid":123,"file":"…","live":true}]}]
 ```
 
-Config: `<agent dir>/omo-mods/config-omo-runner.json`, overridable with
-`OMO_RUNNER_CONFIG`. `omo-mods runner setup show` prints the active file.
+Config: `<agent dir>/agent-mods/config-omo-runner.json`, overridable with
+`OMO_RUNNER_CONFIG`. `agent-mods runner setup show` prints the active file.
 
 The runner probe is Linux-only: it reads `/proc/loadavg`, `/proc/meminfo`, and
 `/proc/<pid>/cwd`. An SSH runner on macOS or BSD will report unreadable or down
 even when the host is healthy; confirm with `ssh <runner> ps` and record the
 probe limitation rather than treating it as a failed session.
 
-When `omo-mods` is not on `PATH`, run the repository entrypoint once and reuse
+When `agent-mods` is not on `PATH`, run the repository entrypoint once and reuse
 its output:
 
 ```sh
-bun /path/to/omo-mods/bin/omo-mods.ts runner status --json > "$TMPDIR/runners.json"
+bun /path/to/agent-mods/bin/agent-mods.ts runner status --json > "$TMPDIR/runners.json"
 WATCHER_RUNNERS_JSON="$TMPDIR/runners.json" python3 <this-skill>/scripts/watcher_scan.py --json
 ```
 
 A runner session is only as alive as the Herdr SSH pane that hosts it. After a
 dropped pane, the transcript remains on the runner; reopen it with
-`omo --session <id>` inside the runner's repo, or use `omo-mods runner switch`.
+`omo --session <id>` inside the runner's repo, or use `agent-mods runner switch`.
 The runner probe reports only the last assistant text timestamp, so a runner
 session that is actively running tools can look older than it is; read its
 pane before treating it as stalled.

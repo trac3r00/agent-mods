@@ -145,7 +145,7 @@ step 5, the Phase 5 artifact line and the report prose check come from:
   liability and "can hurt model performance".
 
 2.11.0 moves the check below the prose layer, as the talk orders it: the
-omo-mods `slop` module runs the same detectors (`scripts/slop-core.mjs`) on
+agent-mods `slop` module runs the same detectors (`scripts/slop-core.mjs`) on
 every `edit` and `write`, whether or not a skill is loaded, and a project's
 `.slop.json` holds the rules its corrections produced (pstack `correct`:
 a lint whose message names the fix). Exceptions sit on the line with a

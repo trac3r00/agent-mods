@@ -54,7 +54,7 @@
       ],
       "ko": "TX 키워드",
       "en": "TX keyword",
-      "means": "메시지에 쓰면 스킬, 작업 깊이, 위임을 골라 주는 omo-mods 라우터",
+      "means": "메시지에 쓰면 스킬, 작업 깊이, 위임을 골라 주는 agent-mods 라우터",
       "path": "src/modules/tx"
     },
     {

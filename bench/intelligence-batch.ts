@@ -67,7 +67,7 @@ try {
 		`Read ${files.join(", ")} and return their values in order.`], {
 		cwd: dir, stdout: "pipe", stderr: "pipe", timeout: 30_000,
 		env: { PATH: process.env.PATH, HOME: dir, TMPDIR: dir, OMO_CODING_AGENT_DIR: agent,
-			SENPI_CODING_AGENT_DIR: agent, OMO_MODS_AUTO_REPAIR: "0", FORCE_COLOR: "0" },
+			SENPI_CODING_AGENT_DIR: agent, AGENT_MODS_AUTO_REPAIR: "0", FORCE_COLOR: "0" },
 	});
 	const [exit, out, err] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
 	const end = performance.now();

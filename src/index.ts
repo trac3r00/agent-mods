@@ -5,13 +5,19 @@ import { health } from "./shared/health.ts";
 import { errorText } from "./shared/data.ts";
 import { changeModules, enabledModules, loadModulesConfig, type ModuleRuntime, moduleRows, rememberModulesConfig, writeModulesConfig } from "./shared/modules-config.ts";
 import { extensionDataDir, extensionPackageRoot, resolveAgentDir } from "./shared/paths.ts";
+import { moveOldData } from "./shared/previous-name.ts";
 import { refreshOmoVersionInfo } from "./shared/version.ts";
 
 export const MODULES = MODULE_INFO;
 
 const TABS = ["chat", "usage", "skills", "activity", "setup"];
 
-export default async function omoMods(pi: ExtensionAPI): Promise<void> {
+export default async function agentMods(pi: ExtensionAPI): Promise<void> {
+	try {
+		moveOldData();
+	} catch (error) {
+		health.recordError("data from omo-mods", error);
+	}
 	const dataDir = extensionDataDir(resolveAgentDir());
 	const moduleIds = MODULE_INFO.map(({ id }) => id);
 	const modules = loadModulesConfig(dataDir);
@@ -186,11 +192,11 @@ export default async function omoMods(pi: ExtensionAPI): Promise<void> {
 				const url = await hub.open(tab);
 				const { openInBrowser } = await import("./shared/open.ts");
 				openInBrowser(url);
-				ctx.ui.notify(`OmO Mods dashboard: ${url}`, "info");
+				ctx.ui.notify(`Agent Mods dashboard: ${url}`, "info");
 			} catch (error) {
 				ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
 			}
 		},
 	});
-	command("mods", "Open the OmO Mods console (chat, usage, skills, activity, setup); /mods modules, /mods health, /mods update, /mods reload");
+	command("mods", "Open the Agent Mods console (chat, usage, skills, activity, setup); /mods modules, /mods health, /mods update, /mods reload");
 }
