@@ -1,4 +1,4 @@
-// Agent: a full-tab live monitor of one OmO subagent. Reads the feed omo-mods publishes for the task
+// Agent: a full-tab live monitor of one OmO subagent. Reads the feed agent-mods publishes for the task
 // (<data>/dashboard/feeds/<task>.json; watched here, polled on another machine): a header (agent, model, state, elapsed,
 // tokens and cost, context, progress), its todo phases and a timeline of everything it did (thinking, text, tool calls,
 // user messages, errors); click a row to expand it, right-click to inspect and copy it. Talks to the owning OmO session
@@ -20,7 +20,7 @@ const LOAD_MS = 10_000;
 const ANSWER_MS = 20_000;
 const POLL_MS = 1500;
 const STALE_MS = 24 * 3600_000;
-const REL = ".omo/agent/omo-mods";
+const REL = ".omo/agent/agent-mods";
 const SPINNER = "mods/workspace-chrome/spinner.svg";
 const DOTS = ["◐", "◓", "◑", "◒"];
 // Lines a row shows before "… N more lines": collapsed, then expanded.
@@ -36,14 +36,14 @@ async function dataDir(cx) {
     const dir = parseJson(raw)?.dataDir;
     if (typeof dir === "string" && dir) return dir;
   }
-  return `${home()}/.omo/agent/omo-mods`;
+  return `${home()}/.omo/agent/agent-mods`;
 }
 
 const safe = (id) => String(id).replace(/[^\w.-]/g, "_");
 const parseJson = (raw) => { try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
 /** @param {string} path */
-const relData = (path) => path.replaceAll("\\", "/").replace(/^.*?\/\.omo\/agent\/omo-mods(?=\/|$)/i, REL);
-const explain = (error) => (/unknown panel action/i.test(error ?? "") ? "this session's omo-mods build has no such action yet; restart OmO on the current build" : error || "failed");
+const relData = (path) => path.replaceAll("\\", "/").replace(/^.*?\/\.omo\/agent\/agent-mods(?=\/|$)/i, REL);
+const explain = (error) => (/unknown panel action/i.test(error ?? "") ? "this session's agent-mods build has no such action yet; restart OmO on the current build" : error || "failed");
 
 function request(dir, on, id, body) {
   const folder = `${on ? relData(dir) : dir}/dashboard/requests/${safe(id)}`;
@@ -385,7 +385,7 @@ export default class OmoAgentView extends View {
         const res = parseJson(await readData(this.dir, this.on, `dashboard/requests/${safe(this.owner)}.result.json`));
         for (const [rid, p] of [...this.pending]) {
           if (res?.id === rid) { this.pending.delete(rid); p.resolve(res); }
-          else if (now - p.at > ANSWER_MS) { this.pending.delete(rid); p.resolve({ ok: false, error: "no answer from the session in 20 s (is it running on the current omo-mods?)" }); }
+          else if (now - p.at > ANSWER_MS) { this.pending.delete(rid); p.resolve({ ok: false, error: "no answer from the session in 20 s (is it running on the current agent-mods?)" }); }
         }
       } finally { this.settling = false; }
       cx.notify();
@@ -641,7 +641,7 @@ export default class OmoAgentView extends View {
     const empty = !this.taskId
       ? ["No task to show", "Open this tab with props { taskId } (the Agents panel does, or herdr-app do tab.new)."]
       : !feed
-        ? [`Waiting for this agent's feed…`, `${this.on ? `${this.on}:` : ""}~/${REL.replace(/^\.omo/, ".omo")}/dashboard/feeds/${this.file()}${this.roster ? ` · the session lists it as ${this.roster.state}; its omo-mods build may not publish feeds yet` : ""}`]
+        ? [`Waiting for this agent's feed…`, `${this.on ? `${this.on}:` : ""}~/${REL.replace(/^\.omo/, ".omo")}/dashboard/feeds/${this.file()}${this.roster ? ` · the session lists it as ${this.roster.state}; its agent-mods build may not publish feeds yet` : ""}`]
         : rows.length === 0 ? ["Nothing happened yet", live ? "Events show here as the agent works." : "This agent left no events."] : null;
     const timeline = v_flex().id("timeline").relative().flex_1().min_h(0).bg(t.background)
       .on_scroll_wheel((e, cx) => this.wheel(e, cx))

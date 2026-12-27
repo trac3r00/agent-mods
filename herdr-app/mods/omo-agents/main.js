@@ -2,7 +2,7 @@
 // indented under their parent), and its background work (monitors, background commands, eval cells, DAG runs);
 // click a subagent or DAG node for its details and to open, message or stop it. Runners: the session's omo-runner
 // hosts (reachable or not, with their session counts) and the sessions running there; click one for its details and
-// to open, message, stop, pull from or resume it. Automations: the session's timed stops and pauses. Reads what omo-mods publishes per OmO terminal under <data>/dashboard (roster/,
+// to open, message, stop, pull from or resume it. Automations: the session's timed stops and pauses. Reads what agent-mods publishes per OmO terminal under <data>/dashboard (roster/,
 // jobs/, hud/, automations/) and asks the session for changes through <data>/dashboard/requests/<terminal>/; the
 // session answers each request in <terminal>.result.json {id, ok, error?, at} (only its latest answer is kept).
 
@@ -29,14 +29,14 @@ const SPINNER = "mods/workspace-chrome/spinner.svg";
 
 // paths.json names the data folder; a read Herdr never answers gives up after LOAD_MS and keeps the usual folder.
 async function dataDir(cx) {
-  const fallback = `${home()}/.omo/agent/omo-mods`;
+  const fallback = `${home()}/.omo/agent/agent-mods`;
   const raw = await Promise.race([readTextFile(`${appHome()}/mods/omo-agents/paths.json`).catch(() => null), cx.sleep(LOAD_MS).then(() => null)]);
   try { return JSON.parse(raw ?? "{}").dataDir || fallback; } catch { return fallback; }
 }
 
 const safe = (address) => address.replace(/[^\w.-]/g, "_");
 const parseJson = (raw) => { try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
-const relData = (path) => path.replaceAll("\\", "/").replace(/^.*?\/\.omo\/agent\/omo-mods(?=\/|$)/, ".omo/agent/omo-mods");
+const relData = (path) => path.replaceAll("\\", "/").replace(/^.*?\/\.omo\/agent\/agent-mods(?=\/|$)/, ".omo/agent/agent-mods");
 // A markdown fence longer than any backtick run inside, so a log cannot break out of its block.
 const fence = (text) => "`".repeat(Math.max(3, ...Array.from(String(text).matchAll(/`+/g), (m) => m[0].length + 1)));
 const code = (text) => { const f = fence(text); return `${f}\n${text}\n${f}`; };
@@ -47,10 +47,10 @@ function request(dir, on, id, body) {
 }
 
 const readData = (dir, on, rel) => (on
-  ? remoteText(`.omo/agent/omo-mods/${rel}`, on)
+  ? remoteText(`.omo/agent/agent-mods/${rel}`, on)
   : readTextFile(`${dir}/${rel}`)).catch(() => null);
 
-const explain = (error) => (/unknown panel action/i.test(error ?? "") ? "this session's omo-mods build has no such action yet; restart OmO on the current build" : error || "failed");
+const explain = (error) => (/unknown panel action/i.test(error ?? "") ? "this session's agent-mods build has no such action yet; restart OmO on the current build" : error || "failed");
 const scopeOf = (found) => `${found?.address ?? ""}|${found?.roster?.sessionId ?? ""}`;
 const slotOf = (found, key) => `${scopeOf(found)}|${key}`;
 const sameSessionRef = (a, b) => Boolean(a?.roster && b?.roster && a.address === b.address && (!a.roster.sessionId || !b.roster.sessionId || a.roster.sessionId === b.roster.sessionId));
@@ -114,7 +114,7 @@ export default class OmoAgents extends View {
     this.stale = new Set();
     this.loading = new Map();
     // The usual folder until paths.json is read, so the panel never waits on that read to show a session.
-    this.dir = `${home()}/.omo/agent/omo-mods`;
+    this.dir = `${home()}/.omo/agent/agent-mods`;
     this.folded = new Set();
     // A copy given props {terminal, view} (a tab or split beside one session) sticks to that session and starts on that view.
     const given = props() ?? {};
@@ -285,7 +285,7 @@ export default class OmoAgents extends View {
           const res = parseJson(await readData(this.dir, p.on, `dashboard/requests/${safe(p.id)}.result.json`));
           const answer = res?.id === rid ? res : res?.recent?.findLast?.(r => r?.id === rid);
           if (answer) { this.pending.delete(rid); p.resolve(answer); }
-          else if (now - p.at > (p.deadline ?? ANSWER_MS)) { this.pending.delete(rid); p.resolve({ ok: false, error: `no answer from the session in ${Math.round((p.deadline ?? ANSWER_MS) / 1000)} s (is it running on the current omo-mods?)` }); }
+          else if (now - p.at > (p.deadline ?? ANSWER_MS)) { this.pending.delete(rid); p.resolve({ ok: false, error: `no answer from the session in ${Math.round((p.deadline ?? ANSWER_MS) / 1000)} s (is it running on the current agent-mods?)` }); }
         }
       } finally { this.settling = false; }
       cx.notify();
@@ -356,7 +356,7 @@ export default class OmoAgents extends View {
   }
 
   // Opens the task's monitor tab: through the session (agent open) when it answers within a few seconds, else from here
-  // (an older omo-mods build has no such action, or the session is busy).
+  // (an older agent-mods build has no such action, or the session is busy).
   openMonitor(found, key, name, taskId, cx) {
     if (found.claude) {
       cx.spawn((cx) => openClaudeMonitor(found.claude, taskId, name || taskId, cx));
@@ -433,7 +433,7 @@ export default class OmoAgents extends View {
         .child(div().text_size(12.5).text_color(t.dim).child(report.ssh
           ? "SSH provides status only. The launcher cannot list or control the remote session’s agents or automations."
           : found.on ? remoteNotice(address, "agent roster")
-          : "No agent roster is available. Agent controls require an OmO session publishing its roster through omo-mods.")));
+          : "No agent roster is available. Agent controls require an OmO session publishing its roster through agent-mods.")));
     }
     const sameSession = (doc) => doc && (!doc.sessionId || !roster?.sessionId || doc.sessionId === roster.sessionId);
     const button = (id, label, onClick, look) => div().id(id).h(26).px(9).flex().flex_none().items_center().rounded(6).text_size(12).font_medium().cursor_pointer()
@@ -656,7 +656,7 @@ export default class OmoAgents extends View {
         .child(addRow)
         .child(section("TIMED ACTIONS", `${waiting.length} waiting · ${items.length - waiting.length} done`, "auto"))
         .when(!this.folded.has("auto"), (el) => el
-          .when(!doc, (el) => el.child(div().px(6).text_size(12.5).text_color(t.dim).child(found.automations ? "This session's automations belong to another session id." : "This session runs an omo-mods build that does not publish automations yet; they show here after a restart.")))
+          .when(!doc, (el) => el.child(div().px(6).text_size(12.5).text_color(t.dim).child(found.automations ? "This session's automations belong to another session id." : "This session runs an agent-mods build that does not publish automations yet; they show here after a restart.")))
           .when(Boolean(doc) && items.length === 0, (el) => el.child(div().px(6).text_size(12.5).text_color(t.dim).child("No timed stops or pauses scheduled yet.")))
           .children(rows));
       return card.child(header(tabBadges)).child(body);

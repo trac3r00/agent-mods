@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { collectDoctor } from "../src/modules/doctor.ts";
 import { CONTRACT } from "../src/modules/guard/contract.ts";
 import { classifyInstall, installCommand, upgradeOmo, type UpgradeDeps } from "../src/modules/repair/upgrade.ts";
-import { registeredCopies, setupOmoMods } from "../src/modules/setup.ts";
+import { registeredCopies, setupAgentMods } from "../src/modules/setup.ts";
 import { collectStatus, renderStatus } from "../src/modules/status.ts";
 
 test("status never suggests going back to an older OmO, and a scoped recipe reads as present", () => {
@@ -39,14 +39,14 @@ test("help aliases work without dashboard modules and unknown commands still fai
 	const root = mkdtempSync(join(tmpdir(), "omo-help-"));
 	roots.push(root);
 	const entry = join(root, "cli.ts");
-	copyFileSync(new URL("../bin/omo-mods.ts", import.meta.url), entry);
+	copyFileSync(new URL("../bin/agent-mods.ts", import.meta.url), entry);
 	let help: string | undefined;
 	for (const args of [[], ["--help"], ["help"], ["not-a-command"]]) {
 		const result = Bun.spawnSync([process.execPath, entry, ...args]);
 		expect(result.stderr.toString()).toBe("");
 		expect(result.exitCode).toBe(args[0] === "not-a-command" ? 1 : 0);
 		help ??= result.stdout.toString();
-		expect(help).toContain("omo-mods doctor");
+		expect(help).toContain("agent-mods doctor");
 		expect(result.stdout.toString()).toBe(help);
 	}
 });
@@ -58,7 +58,7 @@ function fixture() {
 	const omo = join(base, "node_modules/omo-ai");
 	const engine = join(base, "node_modules/@code-yeongyu/senpi");
 	for (const path of [root, agentDir, omo, engine]) mkdirSync(path, { recursive: true });
-	writeFileSync(join(root, "package.json"), JSON.stringify({ name: "omo-mods", version: "0.4.1", omoMods: { testedWith: ["2026.10.10-6"] } }));
+	writeFileSync(join(root, "package.json"), JSON.stringify({ name: "agent-mods", version: "0.4.1", agentMods: { testedWith: ["2026.10.10-6"] } }));
 	writeFileSync(join(omo, "package.json"), JSON.stringify({ name: "omo-ai", version: "5.1.24" }));
 	writeFileSync(join(engine, "package.json"), JSON.stringify({ name: "@code-yeongyu/senpi", version: "2026.10.10-6" }));
 	return { root: realpathSync(root), agentDir, engine };
@@ -67,27 +67,27 @@ function fixture() {
 test.each([
 	{ entries: [], replace: false, code: 0, calls: ["install"] },
 	{ entries: ["../extension"], replace: false, code: 0, calls: [] },
-	{ entries: ["npm:omo-mods@0.3.0"], replace: false, code: 3, calls: ["install"] },
-	{ entries: ["npm:omo-mods@0.3.0"], replace: true, code: 0, calls: ["install", "remove"] },
+	{ entries: ["npm:agent-mods@0.3.0"], replace: false, code: 3, calls: ["install"] },
+	{ entries: ["npm:agent-mods@0.3.0"], replace: true, code: 0, calls: ["install", "remove"] },
 ])("setup resolves registrations and replacement: %j", async ({ entries, replace, code, calls }) => {
 	const f = fixture();
 	writeFileSync(join(f.agentDir, "settings.json"), JSON.stringify({ packages: entries }));
 	const seen: string[][] = [];
-	const result = await setupOmoMods(replace ? ["--replace"] : [], {
+	const result = await setupAgentMods(replace ? ["--replace"] : [], {
 		...f, omo: async (args) => { seen.push([...args]); return 0; }, write: () => undefined,
 	});
 	expect(result).toBe(code);
 	expect(seen.map((args) => args[0])).toEqual([...calls]);
 	if (calls.some((call) => call === "install")) expect(seen[0]).toEqual(["install", f.root]);
-	if (calls.some((call) => call === "remove")) expect(seen.at(-1)).toEqual(["remove", "npm:omo-mods@0.3.0"]);
+	if (calls.some((call) => call === "remove")) expect(seen.at(-1)).toEqual(["remove", "npm:agent-mods@0.3.0"]);
 	expect(registeredCopies(f.agentDir)).toEqual(entries.some((entry) => entry === "../extension") ? [f.root] : []);
 });
 
 test("setup propagates installer failure without removing another registration", async () => {
 	const f = fixture();
-	writeFileSync(join(f.agentDir, "settings.json"), JSON.stringify({ packages: ["npm:omo-mods"] }));
+	writeFileSync(join(f.agentDir, "settings.json"), JSON.stringify({ packages: ["npm:agent-mods"] }));
 	const calls: string[][] = [];
-	expect(await setupOmoMods(["--replace"], { ...f, omo: async (args) => { calls.push([...args]); return 7; }, write: () => undefined })).toBe(7);
+	expect(await setupAgentMods(["--replace"], { ...f, omo: async (args) => { calls.push([...args]); return 7; }, write: () => undefined })).toBe(7);
 	expect(calls).toEqual([["install", f.root]]);
 });
 

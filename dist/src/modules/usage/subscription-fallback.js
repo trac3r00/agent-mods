@@ -160,7 +160,7 @@ export class ApiFallbackRouter {
         notify?.(decision.kind === "prefer"
             ? `${decision.reason}: switched ${from} → ${to} (no pay-per-token spend). The API takes over only when that quota runs out.`
             : decision.kind === "fallback"
-                ? `${decision.reason}: switched ${from} → ${to} (billed to the ${decision.to.provider} API). omo-mods switches back when subscription quota or credits return.`
+                ? `${decision.reason}: switched ${from} → ${to} (billed to the ${decision.to.provider} API). agent-mods switches back when subscription quota or credits return.`
                 : `${decision.reason}: switched back ${from} → ${to}.`, decision.kind === "fallback" ? "warning" : "info");
         return true;
     }

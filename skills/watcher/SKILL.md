@@ -1,7 +1,7 @@
 ---
 name: watcher
 description: "Supervise delegated OmO work while the user is away; fixes ship as CI-watched PRs. Use when continuation is delegated. Not for process lists (herdr)."
-compatibility: "Instruction-only supervisor. Needs python3, git, and gh for PR delivery; Herdr and omo-mods runner inventory are optional and reported when absent."
+compatibility: "Instruction-only supervisor. Needs python3, git, and gh for PR delivery; Herdr and agent-mods runner inventory are optional and reported when absent."
 metadata:
   version: "2.3.0"
   evaluation: "scanner fixture-tested; unattended procedure scenario-checked; no long unattended run measured"
@@ -62,7 +62,7 @@ python3 <this-skill>/scripts/watcher_scan.py --json
 
 It covers every configured directory, not just this one. It intersects the
 process table with the OmO session store, adds Herdr's agent list, and merges
-each runner from `omo-mods runner status --json`. It never stops, prompts, or
+each runner from `agent-mods runner status --json`. It never stops, prompts, or
 edits a session. Quote numbers from `--json`; the human table is a summary.
 Exit 0 means the scan ran, and unhealthy sessions are data. Every entry in
 `warnings` names an inventory it couldn't read.
@@ -92,7 +92,7 @@ first. A `criticalHint` only means the title contains destructive wording. It is
 not an approval.
 
 Confirm on the real surface before acting: `herdr pane read <pane> --source
-recent-unwrapped --lines 120` for a host pane, or `omo-mods runner status` plus
+recent-unwrapped --lines 120` for a host pane, or `agent-mods runner status` plus
 `herdr pane read` for a runner pane. When two panes share a directory, the
 attribution is directory-level only, so read each pane.
 
@@ -167,7 +167,7 @@ tools for the operations below.
 1. Branch from the remote default, never from unrelated local work:
    `git fetch origin && git switch -c watcher/<topic>-<short-id> origin/<default>`.
 2. Bring only in-scope changes. For runner work, run
-   `omo-mods runner pull <repo> --to <runner>` and apply `changes.patch` and
+   `agent-mods runner pull <repo> --to <runner>` and apply `changes.patch` and
    `untracked.tgz` on that branch, never on the base checkout.
 3. Run the project's own checks (`package.json` scripts or the commands in its
    instructions). A proposed or skipped check isn't a pass.

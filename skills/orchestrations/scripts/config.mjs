@@ -13,7 +13,7 @@ export function modelConfigPath(override) {
 export function runnerConfigPath(override) {
   const path = override || process.env.OMO_RUNNER_CONFIG;
   const agent = process.env.OMO_CODING_AGENT_DIR ?? process.env.SENPI_CODING_AGENT_DIR ?? join(home, "agent");
-  return path ? resolve(path) : join(agent, "omo-mods", "config-omo-runner.json");
+  return path ? resolve(path) : join(agent, "agent-mods", "config-omo-runner.json");
 }
 
 const aliases = new Map([

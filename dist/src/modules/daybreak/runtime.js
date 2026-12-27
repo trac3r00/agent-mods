@@ -24,7 +24,7 @@ function daybreakOptions(model, options) {
     const entry = DAYBREAK.find(({ id }) => id === model.id);
     return entry ? { ...options?.extraBody, access_programs: { cyber: entry.program } } : options?.extraBody;
 }
-const wrappedProvider = Symbol("omo-mods.daybreak");
+const wrappedProvider = Symbol("agent-mods.daybreak");
 export function withDaybreak(provider) {
     if (wrappedProvider in provider)
         return provider;

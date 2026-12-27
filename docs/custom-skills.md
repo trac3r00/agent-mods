@@ -1,6 +1,6 @@
-# omo-mods custom skills
+# agent-mods custom skills
 
-The 21 skills omo-mods bundles for OmO, under `skills/`. The installer copies them into
+The 21 skills agent-mods bundles for OmO, under `skills/`. The installer copies them into
 `~/.agents/skills`, where `/skills` lists them as **Custom**. OmO's own skills (`browser`,
 `github`, `git`, `ulw-*`, `review-work`, `visual-qa`, ...) are not part of this list.
 
@@ -74,7 +74,7 @@ dash means the skill has no bench yet.
 
 ## Origin
 
-All skills were written for omo-mods except the following:
+All skills were written for agent-mods except the following:
 
 - `eli5` is vendored unchanged from [DreambigOu/ELI5](https://github.com/DreambigOu/ELI5)
   (MIT, see `skills/eli5/LICENSE`). Only its frontmatter description was shortened.

@@ -91,6 +91,11 @@ private npm registry; the public npm package stopped at 0.3.0.
 
 ### Changed
 
+- **omo-mods is now agent-mods everywhere.** One command, `agent-mods`, runs both the OmO and Claude Code mods; the `omo-mods`
+  command is gone. Updating installs into `~/.omo/mods/agent-mods`, registers it, and moves `~/.omo/agent/omo-mods`,
+  `~/.local/state/omo-mods` and stored Slack and Discord tokens. A link stays at each old data path for sessions still running.
+  Settings are `AGENT_MODS_*` now. `OMO_MODS_DISABLE`, the `OMO_MODS_HOST_*` switches of the engine fixes and the
+  `omo-mods.usage/v1` snapshot schema keep working, because other programs read them.
 - Runner jobs now use Sonnet 5.6 Medium, then Luna Fast Medium, then Grok 4.7 Build Fast High. DeepSeek Flash is out of the chain.
   Each runner must list all three CPA models before you update, or its jobs stop as BLOCKED.
 - `harness.mjs test` stops its tests when it is killed or its terminal closes. Hanging tests used to keep running for days.

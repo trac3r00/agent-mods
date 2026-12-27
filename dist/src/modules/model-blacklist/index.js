@@ -1,7 +1,7 @@
 import { extensionDataDir } from "../../shared/paths.js";
 import { blacklistConfigPath, blockedBy, parseBlacklistConfig, readBlacklistConfig, writeBlacklistConfig } from "./config.js";
 import { applyModelBlacklist } from "./runtime.js";
-const policyKey = Symbol.for("omo-mods.model-blacklist.runtime-policies");
+const policyKey = Symbol.for("agent-mods.model-blacklist.runtime-policies");
 const existingPolicies = Reflect.get(globalThis, policyKey);
 const runtimePolicies = existingPolicies instanceof WeakMap ? existingPolicies : new WeakMap();
 Reflect.set(globalThis, policyKey, runtimePolicies);
@@ -24,7 +24,7 @@ export default function modelBlacklistModule(pi, _hub) {
             active = policy.active;
             blocked = policy.blocked;
             failure = undefined;
-            ctx.ui.setStatus("omo-mods.model-blacklist", active.length > 0 ? `Models blocked: ${blocked.length}` : undefined);
+            ctx.ui.setStatus("agent-mods.model-blacklist", active.length > 0 ? `Models blocked: ${blocked.length}` : undefined);
             if ("setModelBlacklist" in ctx.ui && typeof ctx.ui.setModelBlacklist === "function") {
                 ctx.ui.setModelBlacklist({
                     getModels: () => models,
@@ -48,7 +48,7 @@ export default function modelBlacklistModule(pi, _hub) {
         }
         catch (error) {
             failure = error instanceof Error ? error.message : String(error);
-            ctx.ui.setStatus("omo-mods.model-blacklist", "Model blacklist: error");
+            ctx.ui.setStatus("agent-mods.model-blacklist", "Model blacklist: error");
             ctx.ui.notify(failure, "error");
         }
     });

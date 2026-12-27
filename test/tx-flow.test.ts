@@ -11,7 +11,7 @@ import { useTempDir } from "./tmp.ts";
 const temp = useTempDir("tx-flow-");
 function fixture(config: object = {}, tools = ["request_user_input", "read"]) {
 	const agentDir = temp();
-	writeJsonAtomic(join(agentDir, "omo-mods", "tx.json"), config);
+	writeJsonAtomic(join(agentDir, "agent-mods", "tx.json"), config);
 	const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
 	const messages: { role: string; content: string }[] = [];
 	const manager = {
@@ -100,7 +100,7 @@ test("an unrelated answer, an agent, or history disabled cannot supply a go-ahea
 test("view and tool policy resolve separately; an unavailable question tool cannot trigger a new turn", async () => {
 	const f = fixture({ view: "outside", tools: "minimal" }, ["read"]);
 	await f.input("TX 저장 오류 조사해줘");
-	const last = JSON.parse(readFileSync(join(f.agentDir, "omo-mods/tx/last.json"), "utf8"));
+	const last = JSON.parse(readFileSync(join(f.agentDir, "agent-mods/tx/last.json"), "utf8"));
 	expect(last.policy).toEqual({ view: "outside", tools: "minimal", flow: "advise" });
 	f.messages.push({ role: "assistant", content: "구현할까요?" });
 	expect(await f.settle()).toBeUndefined();
@@ -114,7 +114,7 @@ test("environment overrides local view and tools without changing the user's req
 		const f = fixture({ view: "inside", tools: "minimal" });
 		const result = await f.input("TX 버튼을 고쳐줘");
 		expect(result.text?.startsWith("버튼을 고쳐줘\n")).toBe(true);
-		const last = JSON.parse(readFileSync(join(f.agentDir, "omo-mods/tx/last.json"), "utf8"));
+		const last = JSON.parse(readFileSync(join(f.agentDir, "agent-mods/tx/last.json"), "utf8"));
 		expect(last.policy).toMatchObject({ view: "both", tools: "discover", question: "request_user_input" });
 	} finally {
 		if (oldView === undefined) delete process.env.OMO_TX_VIEW; else process.env.OMO_TX_VIEW = oldView;

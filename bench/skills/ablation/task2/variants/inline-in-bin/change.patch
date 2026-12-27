@@ -6,15 +6,15 @@ index 928109b..67fd04d 100644
  
  ### Added
  
-+- A shell command for the model blacklist: `omo-mods model-blacklist status|set|block|allow|clear` (same rules as
++- A shell command for the model blacklist: `agent-mods model-blacklist status|set|block|allow|clear` (same rules as
 +  `/model-blacklist`; restart OmO to apply).
  - Three skills that each finish only when their own check script passes: `max-qa` (define the ideal state as a
    strict checklist, list every gap, fix them all; `scripts/checklist.mjs` fails on an unchecked item, missing
    evidence or an open gap), `max-fast` (an order-of-magnitude speed or deletion target; `scripts/measure.mjs`
-diff --git a/bin/omo-mods.ts b/bin/omo-mods.ts
+diff --git a/bin/agent-mods.ts b/bin/agent-mods.ts
 index 00d7e63..9948bec 100644
---- a/bin/omo-mods.ts
-+++ b/bin/omo-mods.ts
+--- a/bin/agent-mods.ts
++++ b/bin/agent-mods.ts
 @@ -21,6 +21,8 @@ if (process.argv[2] === "--version" || process.argv[2] === "-v" || process.argv[
  } else if (process.argv[2] === "repair") {
  	const { repairCommand } = await import("../src/modules/repair/index.ts");
@@ -43,12 +43,12 @@ index 00d7e63..9948bec 100644
 +			: action === "set" && one !== undefined ? config.parseBlacklistConfig({ models: JSON.parse(one) }).models
 +			: (action === "block" || action === "allow") && one && !one.startsWith("!") && config.parseBlacklistConfig({ models: [one] }) ? config.withModel(current, one, action === "block")
 +			: undefined;
-+		if (!next) throw new Error("usage: omo-mods model-blacklist [status|set <JSON array>|block <provider/model>|allow <provider/model>|clear]");
++		if (!next) throw new Error("usage: agent-mods model-blacklist [status|set <JSON array>|block <provider/model>|allow <provider/model>|clear]");
 +		config.writeBlacklistConfig(dataDir, { models: next });
 +		process.stdout.write(`${next.length} rules saved to ${path}; start a fresh OmO process to apply them.\n`);
 +		return 0;
 +	} catch (error) {
-+		process.stderr.write(`omo-mods model-blacklist: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}\n`);
++		process.stderr.write(`agent-mods model-blacklist: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}\n`);
 +		return 1;
 +	}
 +}
@@ -56,18 +56,18 @@ index 00d7e63..9948bec 100644
  async function setupBundleCommand(command: "export-setup" | "import-setup", args: string[]): Promise<number> {
  	const { exportSetup, importSetup } = await import("../src/modules/console/bundle.ts");
  	const { resolveAgentDir } = await import("../src/shared/paths.ts");
-@@ -129,6 +156,7 @@ const HELP = `omo-mods - add-ons for OmO
-   omo-mods herdr install                                Install the OmO, Quota and Agents panels and the omo-main layout into Herdr.app
-   omo-mods herdr link-handler install|uninstall|status   Register or remove the macOS omo-open file handler
-   omo-mods runner status|run|resume|push|pull|switch|setup  Heavy work on remote omo-runner hosts; switch = pane over every runner session (omo-mods runner help)
-+  omo-mods model-blacklist [status|set|block|allow|clear]  Edit /model-blacklist rules from a shell (a fresh OmO process applies them)
-   omo-mods setup                                        Register this npm install with OmO (once, after npm i -g omo-mods)
-   omo-mods update [--ref BRANCH|TAG]                     Update omo-mods through the public installer (not OmO itself)
-   omo-mods export-setup [-o FILE] [--with-credentials]  Pack your models, roles, providers and skills into one .tar.gz for another machine (secrets redacted unless --with-credentials)
-diff --git a/dist/bin/omo-mods.js b/dist/bin/omo-mods.js
+@@ -129,6 +156,7 @@ const HELP = `agent-mods - add-ons for OmO
+   agent-mods herdr install                                Install the OmO, Quota and Agents panels and the omo-main layout into Herdr.app
+   agent-mods herdr link-handler install|uninstall|status   Register or remove the macOS omo-open file handler
+   agent-mods runner status|run|resume|push|pull|switch|setup  Heavy work on remote omo-runner hosts; switch = pane over every runner session (agent-mods runner help)
++  agent-mods model-blacklist [status|set|block|allow|clear]  Edit /model-blacklist rules from a shell (a fresh OmO process applies them)
+   agent-mods setup                                        Register this npm install with OmO (once, after npm i -g agent-mods)
+   agent-mods update [--ref BRANCH|TAG]                     Update agent-mods through the public installer (not OmO itself)
+   agent-mods export-setup [-o FILE] [--with-credentials]  Pack your models, roles, providers and skills into one .tar.gz for another machine (secrets redacted unless --with-credentials)
+diff --git a/dist/bin/agent-mods.js b/dist/bin/agent-mods.js
 index f2a456c..8a90d89 100644
---- a/dist/bin/omo-mods.js
-+++ b/dist/bin/omo-mods.js
+--- a/dist/bin/agent-mods.js
++++ b/dist/bin/agent-mods.js
 @@ -18,6 +18,9 @@ else if (process.argv[2] === "repair") {
      const { repairCommand } = await import("../src/modules/repair/index.js");
      process.exitCode = await repairCommand(process.argv.slice(3));
@@ -98,13 +98,13 @@ index f2a456c..8a90d89 100644
 +                : (action === "block" || action === "allow") && one && !one.startsWith("!") && config.parseBlacklistConfig({ models: [one] }) ? config.withModel(current, one, action === "block")
 +                    : undefined;
 +        if (!next)
-+            throw new Error("usage: omo-mods model-blacklist [status|set <JSON array>|block <provider/model>|allow <provider/model>|clear]");
++            throw new Error("usage: agent-mods model-blacklist [status|set <JSON array>|block <provider/model>|allow <provider/model>|clear]");
 +        config.writeBlacklistConfig(dataDir, { models: next });
 +        process.stdout.write(`${next.length} rules saved to ${path}; start a fresh OmO process to apply them.\n`);
 +        return 0;
 +    }
 +    catch (error) {
-+        process.stderr.write(`omo-mods model-blacklist: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}\n`);
++        process.stderr.write(`agent-mods model-blacklist: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}\n`);
 +        return 1;
 +    }
 +}
@@ -112,13 +112,13 @@ index f2a456c..8a90d89 100644
      const { exportSetup, importSetup } = await import("../src/modules/console/bundle.js");
      const { resolveAgentDir } = await import("../src/shared/paths.js");
 @@ -128,6 +157,7 @@ async function dashboardMain() {
-   omo-mods herdr install                                Install the OmO, Quota and Agents panels and the omo-main layout into Herdr.app
-   omo-mods herdr link-handler install|uninstall|status   Register or remove the macOS omo-open file handler
-   omo-mods runner status|run|resume|push|pull|switch|setup  Heavy work on remote omo-runner hosts; switch = pane over every runner session (omo-mods runner help)
-+  omo-mods model-blacklist [status|set|block|allow|clear]  Edit /model-blacklist rules from a shell (a fresh OmO process applies them)
-   omo-mods setup                                        Register this npm install with OmO (once, after npm i -g omo-mods)
-   omo-mods update [--ref BRANCH|TAG]                     Update omo-mods through the public installer (not OmO itself)
-   omo-mods export-setup [-o FILE] [--with-credentials]  Pack your models, roles, providers and skills into one .tar.gz for another machine (secrets redacted unless --with-credentials)
+   agent-mods herdr install                                Install the OmO, Quota and Agents panels and the omo-main layout into Herdr.app
+   agent-mods herdr link-handler install|uninstall|status   Register or remove the macOS omo-open file handler
+   agent-mods runner status|run|resume|push|pull|switch|setup  Heavy work on remote omo-runner hosts; switch = pane over every runner session (agent-mods runner help)
++  agent-mods model-blacklist [status|set|block|allow|clear]  Edit /model-blacklist rules from a shell (a fresh OmO process applies them)
+   agent-mods setup                                        Register this npm install with OmO (once, after npm i -g agent-mods)
+   agent-mods update [--ref BRANCH|TAG]                     Update agent-mods through the public installer (not OmO itself)
+   agent-mods export-setup [-o FILE] [--with-credentials]  Pack your models, roles, providers and skills into one .tar.gz for another machine (secrets redacted unless --with-credentials)
 diff --git a/dist/src/modules/model-blacklist/config.js b/dist/src/modules/model-blacklist/config.js
 index 6491fe5..d73f7b2 100644
 --- a/dist/src/modules/model-blacklist/config.js
@@ -142,7 +142,7 @@ index efe5eb0..109e14a 100644
 -import { blacklistConfigPath, blockedBy, parseBlacklistConfig, readBlacklistConfig, writeBlacklistConfig } from "./config.js";
 +import { blacklistConfigPath, blockedBy, parseBlacklistConfig, readBlacklistConfig, withModel, writeBlacklistConfig } from "./config.js";
  import { applyModelBlacklist } from "./runtime.js";
- const policyKey = Symbol.for("omo-mods.model-blacklist.runtime-policies");
+ const policyKey = Symbol.for("agent-mods.model-blacklist.runtime-policies");
  const existingPolicies = Reflect.get(globalThis, policyKey);
 @@ -35,13 +35,8 @@ export default function modelBlacklistModule(pi, _hub) {
                      },
@@ -226,18 +226,18 @@ index 601d4ca..375922e 100644
 +	expect(withModel([], "a/b", true)).toEqual(["a/b"]);
 +});
 +
-+test("omo-mods model-blacklist edits the saved rules and refuses bad input", async () => {
++test("agent-mods model-blacklist edits the saved rules and refuses bad input", async () => {
 +	const agentDir = mkdtempSync(join(tmpdir(), "omo-blacklist-bin-"));
 +	try {
 +		const run = async (...args: string[]) => {
-+			const proc = Bun.spawn([process.execPath, join(import.meta.dir, "..", "bin", "omo-mods.ts"), "model-blacklist", ...args], { env: { ...process.env, OMO_CODING_AGENT_DIR: agentDir }, stdout: "pipe", stderr: "pipe" });
++			const proc = Bun.spawn([process.execPath, join(import.meta.dir, "..", "bin", "agent-mods.ts"), "model-blacklist", ...args], { env: { ...process.env, OMO_CODING_AGENT_DIR: agentDir }, stdout: "pipe", stderr: "pipe" });
 +			await new Response(proc.stdout).text();
 +			return proc.exited;
 +		};
 +		expect(await run("set", '["openai/*"]')).toBe(0);
 +		expect(await run("allow", "openai/gpt-6-sol")).toBe(0);
 +		expect(await run("block", "nope")).toBe(1);
-+		expect(readBlacklistConfig(join(agentDir, "omo-mods")).models).toEqual(["openai/*", "!openai/gpt-6-sol"]);
++		expect(readBlacklistConfig(join(agentDir, "agent-mods")).models).toEqual(["openai/*", "!openai/gpt-6-sol"]);
 +	} finally {
 +		rmSync(agentDir, { recursive: true, force: true });
 +	}

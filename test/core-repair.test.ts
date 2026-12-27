@@ -390,7 +390,7 @@ test("a monitor state dir removed by a racing rm no longer fails kill_bash, whil
 
 test("hotfix CLI validates engine identity and flag positions before inspecting or writing", () => {
 	const f = fixture();
-	const cli = fileURLToPath(new URL("../bin/omo-mods.ts", import.meta.url));
+	const cli = fileURLToPath(new URL("../bin/agent-mods.ts", import.meta.url));
 	const run = (...args: string[]) => Bun.spawnSync([process.execPath, cli, "hotfix", ...args], {
 		env: { ...process.env, HOME: f.root, USERPROFILE: f.root, OMO_CODING_AGENT_DIR: join(f.root, "agent") },
 	});

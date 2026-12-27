@@ -18,7 +18,7 @@ afterEach(async () => {
 function terminal() {
 	jest.useFakeTimers();
 	const agentDir = mkdtempSync(join(import.meta.dir, ".chat-"));
-	const dir = join(agentDir, "omo-mods", "chat");
+	const dir = join(agentDir, "agent-mods", "chat");
 	const board = new PresenceBoard(join(dir, "presence"));
 	const inbox = new Inbox(join(dir, "inbox"));
 	const bridge = new ChatBridge({} as never, agentDir, board, inbox);

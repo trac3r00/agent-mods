@@ -23,7 +23,7 @@ function checkCommit(id: string): boolean {
 	if (!commit) throw new Error(`${id} is not a commit`);
 	if (commit === git("rev-parse", "HEAD").stdout.trim() && git("status", "--porcelain", "--untracked-files=all").stdout.trim() === "") return ci(root);
 	const folder = realpathSync(mkdtempSync(join(tmpdir(), "omo-push-")));
-	const checkout = join(folder, "omo-mods");
+	const checkout = join(folder, "agent-mods");
 	try {
 		process.stdout.write(`Checking ${commit.slice(0, 9)} in its own folder, because this one holds something else.\n`);
 		const added = git("worktree", "add", "--detach", checkout, commit);

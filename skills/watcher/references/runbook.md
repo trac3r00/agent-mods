@@ -25,7 +25,7 @@ route around them. Finish observation and leave `Paused by user` in the ledger.
 
 ## Rate limit, quota, or provider outage
 
-Check the usage dashboard or `omo-mods` status first. Retry the same session
+Check the usage dashboard or `agent-mods` status first. Retry the same session
 after the window resets or the provider recovers; use the configured fallback
 chain, never a silent account switch. If the session reports a hard quota
 exhaustion, leave it pending and pick independent work.
@@ -86,9 +86,9 @@ check `omo --session` reachability when the host is back.
 ## Runner probe unreadable on a non-Linux host
 
 The probe needs `/proc`. Report the limitation, use an SSH check for liveness,
-and fetch its work through `omo-mods runner pull` when the pane is reachable.
+and fetch its work through `agent-mods runner pull` when the pane is reachable.
 
-## No Herdr or no omo-mods on PATH
+## No Herdr or no agent-mods on PATH
 
 The scanner still reports host processes and transcripts; Herdr attention and
 runner rows are absent with warnings. Use the fallbacks in

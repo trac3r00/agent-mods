@@ -572,18 +572,18 @@ export default function dashboardModule(pi: ExtensionAPI, hub: Hub): void {
 		`Herdr file links: ${config.links === false ? "off" : "on (requires registered omo-open handler)"}`,
 	].join("\n");
 
-	// The pane views are separate processes running omo-mods' code from disk: this restarts the ones this
+	// The pane views are separate processes running agent-mods' code from disk: this restarts the ones this
 	// session opened, in place, so they show the code on disk now. OmO's /reload is left alone.
-	pi.registerCommand("omo-mods", {
-		description: "omo-mods for this session only: reload restarts this session's agent tabs that run older code than is on disk",
+	pi.registerCommand("agent-mods", {
+		description: "agent-mods for this session only: reload restarts this session's agent tabs that run older code than is on disk",
 		argumentHint: "reload",
 		getArgumentCompletions: (prefix) => ("reload".startsWith(prefix.trim()) ? [{ value: "reload", label: "reload" }] : []),
 		handler: async (args, ctx) => {
-			if (args.trim() !== "reload") return ctx.ui.notify("usage: /omo-mods reload", "info");
-			if (!inHerdr() || !selfPane()) return ctx.ui.notify("/omo-mods reload restarts agent tabs, which need OmO running inside a Herdr pane", "error");
+			if (args.trim() !== "reload") return ctx.ui.notify("usage: /agent-mods reload", "info");
+			if (!inHerdr() || !selfPane()) return ctx.ui.notify("/agent-mods reload restarts agent tabs, which need OmO running inside a Herdr pane", "error");
 			try {
 				const { restarted, current, errors } = await restartSessionPanes(herdr());
-				for (const error of errors) health.recordError("omo-mods reload", error);
+				for (const error of errors) health.recordError("agent-mods reload", error);
 				const panes = (n: number): string => `${n} agent tab${n === 1 ? "" : "s"}`;
 				const upToDate = current ? ` · ${panes(current)} already on the current code` : "";
 				if (errors.length > 0) return ctx.ui.notify(`Restarted ${panes(restarted)}; ${errors.length} did not restart (/dashboard close lets running tabs reopen)${upToDate}`, "warning");
@@ -596,7 +596,7 @@ export default function dashboardModule(pi: ExtensionAPI, hub: Hub): void {
 	});
 
 	pi.registerCommand("dashboard", {
-		description: "Herdr subagent tabs: status, automatic tabs, tab limit and mouse controls (omo-mods)",
+		description: "Herdr subagent tabs: status, automatic tabs, tab limit and mouse controls (agent-mods)",
 		argumentHint: USAGE.slice("usage: /dashboard ".length),
 		getArgumentCompletions: (prefix) => COMMANDS.filter((c) => c.startsWith(prefix.trim())).map((c) => ({ value: c, label: c })),
 		handler: async (args, ctx) => {

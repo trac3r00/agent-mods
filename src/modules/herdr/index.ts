@@ -139,7 +139,7 @@ export default function herdrModule(pi: ExtensionAPI, _hub: Hub): void {
 	});
 
 	pi.registerCommand("herdr", {
-		description: "Herdr window health: freeze watchdog and diagnosis (omo-mods)",
+		description: "Herdr window health: freeze watchdog and diagnosis (agent-mods)",
 		argumentHint: "[doctor|freeze recover|freeze notify|freeze off]",
 		getArgumentCompletions: (prefix) => ["doctor", "freeze recover", "freeze notify", "freeze off"].filter((c) => c.startsWith(prefix.trim())).map((c) => ({ value: c, label: c })),
 		handler: async (args, ctx) => {
@@ -154,8 +154,8 @@ export default function herdrModule(pi: ExtensionAPI, _hub: Hub): void {
 				const policy = readHerdrConfig(dataDir).freeze;
 				ctx.ui.notify(
 					(inHerdrCore()
-						? await coreFrontend(process.env.HC_TERMINAL_ID).then((frontend) => [`${coreName(frontend)}: freeze watchdog not needed (it watches the terminal herdr client)`, `Status reporting to ${frontend === "hc" ? "herdr-core" : frontend}: omo-mods reporter (OSC 7501)`, "/herdr doctor checks herdr-core now"])
-						: [`Freeze watchdog: ${policy}${watcher ? "" : " (not running in this session)"}`, "Status reporting to Herdr: omo-mods reporter", "/herdr doctor checks the window now"]
+						? await coreFrontend(process.env.HC_TERMINAL_ID).then((frontend) => [`${coreName(frontend)}: freeze watchdog not needed (it watches the terminal herdr client)`, `Status reporting to ${frontend === "hc" ? "herdr-core" : frontend}: agent-mods reporter (OSC 7501)`, "/herdr doctor checks herdr-core now"])
+						: [`Freeze watchdog: ${policy}${watcher ? "" : " (not running in this session)"}`, "Status reporting to Herdr: agent-mods reporter", "/herdr doctor checks the window now"]
 					).join("\n"),
 					"info",
 				);

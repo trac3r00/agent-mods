@@ -1,12 +1,26 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const windows = process.platform === "win32";
-const bin = process.env.OMO_MODS_BIN_DIR || join(homedir(), ".local", "bin");
+const root = realpathSync(fileURLToPath(new URL(".", import.meta.url)));
+const agentDir = process.env.OMO_CODING_AGENT_DIR || process.env.SENPI_CODING_AGENT_DIR || join(process.env.OMO_HOME || join(homedir(), ".omo"), "agent");
 const plugin = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "skills", "mods");
 const names = ["omo", "claude"];
+
+/** Whether OmO loads the mods from this folder. */
+function registered() {
+	const settings = join(agentDir, "settings.json");
+	if (!existsSync(settings)) return false;
+	return (JSON.parse(readFileSync(settings, "utf8")).packages ?? []).some((entry) => {
+		const source = typeof entry === "string" ? entry : entry?.source;
+		if (!source || /^(npm|git|https?|ssh):/.test(source)) return false;
+		const path = resolve(agentDir, source);
+		return existsSync(path) && realpathSync(path) === root;
+	});
+}
 
 function adapter(name) {
 	if (name === "claude") {
@@ -16,12 +30,7 @@ function adapter(name) {
 		if (pkg?.name !== "claude-mods") return null;
 		return windows ? [process.execPath, join(plugin, "src", "cli.ts")] : [join(plugin, "bin", "claude-mods")];
 	}
-	const command = join(bin, windows ? "omo-mods.cmd" : "omo-mods");
-	if (!existsSync(command)) return null;
-	const script = readFileSync(command, "utf8").replaceAll("\\", "/");
-	if (!windows) return script.includes("/dist/bin/omo-mods.js") ? [command] : null;
-	const entry = script.match(/"([^"]+\/dist\/bin\/omo-mods\.js)"/i)?.[1];
-	return entry ? [process.execPath, entry.replace(/^%USERPROFILE%/i, () => homedir())] : null;
+	return registered() ? [process.execPath, join(root, "dist", "bin", "agent-mods.js")] : null;
 }
 
 function probe([command, ...args]) {
@@ -70,6 +79,21 @@ function diagnose(name) {
 	return { name, cli: host.state, version, auth, mods };
 }
 
+function forward(name, args) {
+	const cmd = adapter(name);
+	if (!cmd) {
+		console.error(`agent-mods: ${name} mods are not installed.`);
+		return 1;
+	}
+	const [command, ...prefix] = cmd;
+	const child = spawnSync(command, [...prefix, ...args], { stdio: "inherit" });
+	if (child.error) {
+		console.error(`agent-mods: ${name} launcher failed (${child.error.code}).`);
+		return 1;
+	}
+	return child.status ?? 1;
+}
+
 function main([action, ...args]) {
 	if (action === "doctor" && (!args.length || (args.length === 1 && args[0] === "--json"))) {
 		const services = names.map(diagnose);
@@ -84,21 +108,9 @@ function main([action, ...args]) {
 		console.log(active.length === 2 ? "both" : active[0] ?? "none");
 		return 0;
 	}
-	if (names.includes(action)) {
-		const cmd = adapter(action);
-		if (!cmd) {
-			console.error(`agent-mods: ${action} mods are not installed.`);
-			return 1;
-		}
-		const [command, ...prefix] = cmd;
-		const child = spawnSync(command, [...prefix, ...args], { stdio: "inherit" });
-		if (child.error) {
-			console.error(`agent-mods: ${action} launcher failed (${child.error.code}).`);
-			return 1;
-		}
-		return child.status ?? 1;
-	}
-	console.error("Usage: agent-mods status | doctor [--json] | omo <args...> | claude <args...>");
+	if (names.includes(action)) return forward(action, args);
+	if (action) return forward("omo", [action, ...args]);
+	console.error("Usage: agent-mods status | doctor [--json] | claude <args...> | <OmO mods command...>");
 	return 2;
 }
 

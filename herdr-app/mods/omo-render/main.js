@@ -26,7 +26,7 @@ function setAt(state, path, value) {
 const resolve = (v, state) => (v && typeof v === "object" && !Array.isArray(v) && (v.$state || v.$bindState) ? getAt(state, v.$state ?? v.$bindState) : v);
 
 async function dataDir(cx) {
-  const fallback = `${home()}/.omo/agent/omo-mods`;
+  const fallback = `${home()}/.omo/agent/agent-mods`;
   const raw = await Promise.race([readTextFile(`${appHome()}/mods/omo-render/paths.json`).catch(() => null), cx.sleep(LOAD_MS).then(() => null)]);
   return parseJson(raw)?.dataDir || fallback;
 }

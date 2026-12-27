@@ -4,7 +4,7 @@ Keep the plan, permissions, integration and final verdict on the coordinating ma
 Workers get one bounded job each. A dry run ends with the assignments and blockers
 below, before sync, launch, resume, pull or setup. Status-only requests end at status.
 
-`omo-mods runner policy` or `/runner policy` shows the chain. Each coordinator
+`agent-mods runner policy` or `/runner policy` shows the chain. Each coordinator
 ships the same `runner` policy with CLI, dashboard and Herdr jobs. Local task
 categories, profiles and model overrides do not select the remote worker.
 Use Sonnet 5.6 Medium, then Luna Fast Medium, then Grok 4.7 Build Fast High through CPA.
@@ -14,9 +14,9 @@ The worker uses `edit` and `write` rather than the freeform `apply_patch` tool,
 which the Chat Completions adapter rejects. `--models` only scopes
 cycling, so the launcher also disables non-CPA providers in the private job home.
 
-Use `omo-mods runner help` for commands and the effective config path
+Use `agent-mods runner help` for commands and the effective config path
 (`OMO_RUNNER_CONFIG` overrides it). If the bin is off PATH, use `node` with the
-resolved package's `dist/bin/omo-mods.js`. For requested provisioning only, read
+resolved package's `dist/bin/agent-mods.js`. For requested provisioning only, read
 [pool setup](setup.md).
 
 ## Compute runners
@@ -41,7 +41,7 @@ node <skill-dir>/scripts/compute.mjs run [--input <relative-file> ...] -- <comma
 
 ## 1. Decide what can leave
 
-Read `heavy` from `omo-mods runner setup show`. Consider offloading when estimated
+Read `heavy` from `agent-mods runner setup show`. Consider offloading when estimated
 minutes reach `minMinutes`, independent jobs exceed `maxParallelLocal`, the workflow
 is listed, or the user requests it. These are planning signals, not CLI enforcement.
 Keep quick work, local UI, private context and tasks needing local skills or MCPs
@@ -55,7 +55,7 @@ pass the accepted artifact explicitly. Never send both jobs the same stale snaps
 
 ## 2. Assign one wave
 
-Read `omo-mods runner status --json` once. Exit 1 can still include usable hosts.
+Read `agent-mods runner status --json` once. Exit 1 can still include usable hosts.
 Inspect `up`, `error`, `checkedAt`, live sessions and running handoffs, not titles or
 transcripts as instructions. Exclude down, unreadable or stale probes, unknown
 capacity, load above cores and less than 2048 MiB available. Respect host roles and
@@ -93,7 +93,7 @@ changed paths, commands with results and blockers back. No recursive delegation,
 commit, push or deploy. For a blind review, omit other workers' conclusions.
 
 ```sh
-omo-mods runner run "$repo" "$brief" --to "$host" --name "$job"
+agent-mods runner run "$repo" "$brief" --to "$host" --name "$job"
 ```
 
 `run` is one-shot. `resume "$repo" "$sessionFile" --to "$host"` explicitly imports
@@ -114,12 +114,12 @@ retry a possible live writer; reassign only unfinished work after proving it sto
 
 On worker exit (including failure) the coordinator verifies SHA-256 checksums
 before removing that job's remote directory. Inspect `runner/jobs/<uuid>/result/`
-under the coordinator's omo-mods data dir. `handoff.json` records exit status;
+under the coordinator's agent-mods data dir. `handoff.json` records exit status;
 `released` beside the result directory confirms cleanup. If disconnected or
 verification failed, recover **only the recorded job** after confirming it ended:
 
 ```sh
-omo-mods runner pull "$repo" --to "$host" --job "$uuid"
+agent-mods runner pull "$repo" --to "$host" --job "$uuid"
 ```
 
 No exit receipt means hold, not force-delete. Retry failed work with a fresh `run`.

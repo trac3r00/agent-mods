@@ -1,4 +1,4 @@
-# Contributing to omo-mods
+# Contributing to agent-mods
 
 ## Set up
 
@@ -24,15 +24,15 @@ Check in files with LF endings: `.gitattributes` keeps them that way whatever `c
 checkout, committed or not. It fails when a system fails and also when it could not be checked. Name the machines once per clone:
 
 ```sh
-git config omo-mods.windows <ssh destination>
-git config omo-mods.linux <ssh destination>    # optional: without it, the runner that has `computeVia` in the runner config
-git config omo-mods.macos <ssh destination>    # when you work on Windows or Linux
+git config agent-mods.windows <ssh destination>
+git config agent-mods.linux <ssh destination>    # optional: without it, the runner that has `computeVia` in the runner config
+git config agent-mods.macos <ssh destination>    # when you work on Windows or Linux
 ```
 
 Each machine needs Bun 1.4+, Node.js 24+ and Git, and SSH that signs in without a prompt. Nothing is installed there and
 the folder is deleted afterwards. A pass is reused until a file other than Markdown or `docs/` changes.
 `bun scripts/platforms.ts` runs only this part; `--force` repeats a pass and a name such as `windows` limits it to one system.
-The full output of a failed run is in `.git/omo-mods-platforms/`. Nothing is sent while a new file looks like a credential.
+The full output of a failed run is in `.git/agent-mods-platforms/`. Nothing is sent while a new file looks like a credential.
 
 The pre-push hook (`npm run ci:hook`) checks the commits you push, not what your folder happens to hold: when the two differ
 it checks the commit in a temporary worktree.
@@ -48,7 +48,7 @@ push. Run `bun scripts/formal.ts` for all models or
 `bun scripts/formal.ts --changed src/modules/usage/subscription-fallback.ts` for a specific change.
 
 To try your checkout inside OmO: `omo install ./` from the repository (and `npm link` for the
-`omo-mods` command). Do not also keep a global install registered; `omo-mods status`
+`agent-mods` command). Do not also keep a global install registered; `agent-mods status`
 reports a second registered copy.
 
 ## Making a change
@@ -73,7 +73,7 @@ Recipes in `src/modules/repair/recipes/` are generated, never hand-edited: use
 `scripts/recipe-amend.ts` and qualify the result as `test/repair-recipes/REPORT.md` describes.
 Hand-edited hashes break in-place upgrades for installations repaired by an earlier recipe.
 Register a recipe in both `src/modules/repair/catalog.ts` (the full catalog for tooling, status and upgrade) and the
-`RECIPE_LOADERS` map in `src/modules/repair/index.ts` (startup and `omo-mods repair` load one build at a time);
+`RECIPE_LOADERS` map in `src/modules/repair/index.ts` (startup and `agent-mods repair` load one build at a time);
 `test/core-repair.test.ts` fails when the two disagree.
 
 ## Releases

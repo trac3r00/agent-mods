@@ -12,7 +12,7 @@ export interface Outcome { platform: Platform; ok: boolean; reused?: boolean; de
 interface Passed { digest: string; at: string; detail: string }
 
 const { SECRET_PATH, SECRET_TEXT } = await import(join(import.meta.dir, "../skills/orchestrations/scripts/secret-files.mjs")) as Record<"SECRET_PATH" | "SECRET_TEXT", RegExp>;
-const RESULT = "omo-mods platform result: ";
+const RESULT = "agent-mods platform result: ";
 const LIMIT_MS = 30 * 60_000;
 const names: Readonly<Record<Platform, string>> = { macos: "macOS", windows: "Windows", linux: "Linux" };
 const current: Platform = process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : "linux";
@@ -174,7 +174,7 @@ function onCompute(root: string, work: string): Promise<{ code: number; output: 
 }
 
 async function onPosix(destination: string, work: string): Promise<{ code: number; output: string }> {
-	const folder = `/tmp/omo-mods-check-${randomUUID()}`;
+	const folder = `/tmp/agent-mods-check-${randomUUID()}`;
 	try {
 		await must(["ssh", ...SSH, destination, `umask 077; mkdir -p ${folder}/home`]);
 		await must(["scp", "-q", ...SSH, ...ARCHIVES.map((name) => join(work, name)), `${destination}:${folder}/`]);
@@ -225,11 +225,11 @@ export async function checkPlatforms(root: string, options: { force?: boolean; o
 	const enginePackage = join(root, ".host", "senpi", "package.json");
 	const engine = existsSync(enginePackage) ? readFileSync(enginePackage, "utf8") : "";
 	const digest = digestOf(root, files, engine);
-	const shared = join(git("rev-parse", "--path-format=absolute", "--git-common-dir").stdout.trim(), "omo-mods-platforms");
+	const shared = join(git("rev-parse", "--path-format=absolute", "--git-common-dir").stdout.trim(), "agent-mods-platforms");
 	mkdirSync(shared, { recursive: true });
 	const store = join(shared, "passes.json");
 	const passed = (): Partial<Record<Platform, Passed>> => existsSync(store) ? JSON.parse(readFileSync(store, "utf8")) as Partial<Record<Platform, Passed>> : {};
-	const destination = (platform: Platform): string => git("config", "--get", `omo-mods.${platform}`).stdout.trim();
+	const destination = (platform: Platform): string => git("config", "--get", `agent-mods.${platform}`).stdout.trim();
 	const save = (platform: Platform, pass: Passed | undefined): void => {
 		const { [platform]: _replaced, ...others } = passed();
 		writeFileSync(`${store}.${process.pid}`, JSON.stringify(pass ? { ...others, [platform]: pass } : others));
@@ -237,13 +237,13 @@ export async function checkPlatforms(root: string, options: { force?: boolean; o
 	};
 	const before = options.force ? {} : passed();
 	const required = (Object.keys(names) as Platform[]).filter((platform) => platform !== current && (!options.only?.length || options.only.includes(platform)));
-	const scratch = mkdtempSync(join(tmpdir(), "omo-mods-platforms-"));
+	const scratch = mkdtempSync(join(tmpdir(), "agent-mods-platforms-"));
 	const check = async (platform: Platform): Promise<Outcome> => {
 		const earlier = before[platform];
 		if (earlier?.digest === digest) return { platform, ok: true, reused: true, detail: earlier.detail };
 		save(platform, undefined);
 		const target = destination(platform);
-		if (!target && platform !== "linux") return { platform, ok: false, detail: `not checked: name a ${names[platform]} machine with \`git config omo-mods.${platform} <ssh destination>\`` };
+		if (!target && platform !== "linux") return { platform, ok: false, detail: `not checked: name a ${names[platform]} machine with \`git config agent-mods.${platform} <ssh destination>\`` };
 		try {
 			const secrets = secretsAmong(root, files);
 			if (secrets.length) throw new Error(`these look like credentials, so nothing was sent; ignore them in Git or move them: ${secrets.join(", ")}`);

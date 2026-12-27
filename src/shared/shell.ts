@@ -18,7 +18,7 @@ export function powershellQuote(text: string): string {
 }
 
 /**
- * The program that runs omo-mods' own shell scripts. Windows gets the Git Bash OmO uses; `bash` on its PATH is
+ * The program that runs agent-mods' own shell scripts. Windows gets the Git Bash OmO uses; `bash` on its PATH is
  * usually WSL, a separate Linux system that has neither this OmO nor these paths.
  */
 export function posixShell(name: "sh" | "bash", env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {

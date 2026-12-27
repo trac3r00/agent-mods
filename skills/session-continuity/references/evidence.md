@@ -65,7 +65,7 @@ about future versions or other cleanup tools.
   `repo_root`, `checkout_path`, and `is_linked_worktree`. `WorktreeSourceInfo`
   exposes the source workspace and main repository root. These establish group
   identity without inventing a general parent-workspace API.
-- omo-mods' `src/modules/worktrees/core.ts` uses `worktree create` with an
+- agent-mods' `src/modules/worktrees/core.ts` uses `worktree create` with an
   existing workspace, branch, immutable base commit, label, and `--no-focus`,
   then reads `workspace.worktree.checkout_path` and `root_pane`. The skill reuses
   those native Herdr operations without adding a second launcher or registry.

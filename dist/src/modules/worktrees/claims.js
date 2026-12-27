@@ -109,6 +109,6 @@ export const ownerLabel = ({ pid, name, space }) => [space ? `space ${space}` : 
 export function overlapNote({ owner, path, branch, sameCheckout, at }, now) {
     const ago = `${Math.max(1, Math.round((now - at) / 60_000))} min ago`;
     return sameCheckout
-        ? `omo-mods spaces: ${ownerLabel(owner)} edited ${path} in this same checkout ${ago}, so this edit waits once. Read the file again, keep the other session's changes and send the edit again. If both tasks go on, move this one to its own worktree (/parallel <task>).`
-        : `omo-mods spaces: ${ownerLabel(owner)} also edited ${path} on branch ${branch} ${ago}. The branches will meet at merge: keep this change small there, or tell the user which should land first.`;
+        ? `agent-mods spaces: ${ownerLabel(owner)} edited ${path} in this same checkout ${ago}, so this edit waits once. Read the file again, keep the other session's changes and send the edit again. If both tasks go on, move this one to its own worktree (/parallel <task>).`
+        : `agent-mods spaces: ${ownerLabel(owner)} also edited ${path} on branch ${branch} ${ago}. The branches will meet at merge: keep this change small there, or tell the user which should land first.`;
 }

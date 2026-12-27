@@ -5,7 +5,7 @@ import { panelSource } from "./herdr-panel-source.ts";
 // The Plugins panel against a fake Herdr host: this computer, bob-mini (connected), imac (offline), quiet (connected,
 // no OmO) and win (connected, OmO without a snapshot). Remote dashboard JSON comes through `hc file read`.
 const HOME = "/home/me";
-const ROOT = `${HOME}/.omo/agent/omo-mods`;
+const ROOT = `${HOME}/.omo/agent/agent-mods`;
 const now = Date.UTC(2026, 11, 15);
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
@@ -25,7 +25,7 @@ function host() {
 		[`${ROOT}/dashboard/plugins/t2.json`, snapshot("s2", { mcp: [{ name: "context7", kind: "stdio", target: "npx", source: `${HOME}/.omo/agent/mcp.json`, removable: true, status: "connected" }] })],
 	]);
 	const remote = new Map<string, string>([
-		["bob-mini:.omo/agent/omo-mods/dashboard/plugins/t9.json", JSON.stringify(snapshot("b9", { skills: [skill("bop", "/Users/bob/.agents/skills/bop/SKILL.md")], prompts: [] }))],
+		["bob-mini:.omo/agent/agent-mods/dashboard/plugins/t9.json", JSON.stringify(snapshot("b9", { skills: [skill("bop", "/Users/bob/.agents/skills/bop/SKILL.md")], prompts: [] }))],
 		["bob-mini:/Users/bob/.agents/skills/bop/SKILL.md", "---\nname: bop\n---\n# Bop on bob-mini"],
 	]);
 	const hcCalls: string[] = [], execCalls: string[] = [], writes: string[] = [];

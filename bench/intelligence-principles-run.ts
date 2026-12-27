@@ -19,7 +19,7 @@ export function profiles(arm: Arm) {
 	if (arm === "v14") lines.splice(2, 0, premise);
 	const common = lines.join("\n");
 	const layers = new Map<Profile, string>();
-	const wrap = (id: Profile, body: string) => `<omo-mods-intelligence version="${arm.slice(1)}" model="${id}">\n${body}\n</omo-mods-intelligence>`;
+	const wrap = (id: Profile, body: string) => `<agent-mods-intelligence version="${arm.slice(1)}" model="${id}">\n${body}\n</agent-mods-intelligence>`;
 	layers.set("common", wrap("common", common));
 	for (const id of Object.keys(frozen) as (keyof typeof frozen)[]) layers.set(id, wrap(id, `${common}\n\n${frozen[id]}`));
 	const expected = arm === "v13" ? baseline : "73e2cefa5cfcf56b53e7a77c15e26ff5754b978f106f0423a294e69a9b0ec902";
@@ -49,7 +49,7 @@ export default function observe(pi: ExtensionAPI) {
 		if (event.preview) return;
 		const profile = layers.get(profileFor(ctx.model) ?? "common");
 		const valid = profile && event.systemPrompt.startsWith(profile)
-			&& event.systemPrompt.split("<omo-mods-intelligence ").length === 2
+			&& event.systemPrompt.split("<agent-mods-intelligence ").length === 2
 			&& pi.getActiveTools().join() === probe && event.prompt === scenario.request;
 		console.error(marker + JSON.stringify({
 			model: modelName(ctx.model), effort: pi.getThinkingLevel(), arm, id: scenario.id,
@@ -113,7 +113,7 @@ async function trial(dir: string, cell: Cell) {
 		cell.scenario.request], {
 		cwd: dir, stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: 180_000,
 		env: { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: dir, FORCE_COLOR: "0",
-			PRINCIPLES_ARM: cell.arm, PRINCIPLES_CASE: cell.scenario.id, OMO_MODS_AUTO_REPAIR: "0" },
+			PRINCIPLES_ARM: cell.arm, PRINCIPLES_CASE: cell.scenario.id, AGENT_MODS_AUTO_REPAIR: "0" },
 	});
 	const [exit, out, err] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
 	if (exit) throw new RangeError(`${cell.scenario.id} ${cell.arm}: exit ${exit}`);

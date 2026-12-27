@@ -22,12 +22,12 @@ const hashMemo = (agentDir: string) => fileHashMemo(join(extensionDataDir(agentD
 function notifySync(ctx: ExtensionContext, synced: BundledSync): void {
 	if (!ctx.hasUI) return;
 	const notes: Array<[string[], string, "info" | "warning"]> = [
-		[synced.installed, "omo-mods installed %s into ~/.agents/skills", "info"],
-		[synced.updated, "omo-mods updated bundled skills: %s (old copies in /skills trash)", "info"],
-		[synced.retired, "omo-mods retired bundled skills: %s (restorable in /skills trash)", "info"],
+		[synced.installed, "agent-mods installed %s into ~/.agents/skills", "info"],
+		[synced.updated, "agent-mods updated bundled skills: %s (old copies in /skills trash)", "info"],
+		[synced.retired, "agent-mods retired bundled skills: %s (restorable in /skills trash)", "info"],
 		[synced.retained, "kept edited copies of retired skills: %s (now user-owned)", "warning"],
-		[synced.parked, "omo-mods turned off %s with their skill group (/skills groups turns it back on)", "info"],
-		[synced.unparked, "omo-mods turned %s back on with their skill group", "info"],
+		[synced.parked, "agent-mods turned off %s with their skill group (/skills groups turns it back on)", "info"],
+		[synced.unparked, "agent-mods turned %s back on with their skill group", "info"],
 		[synced.held, "edited copies stay active although their group is off: %s (disable them in /skills)", "warning"],
 	];
 	for (const [names, text, level] of notes) if (names.length > 0) ctx.ui.notify(text.replace("%s", names.join(", ")), level);
@@ -97,7 +97,7 @@ export default function managerModule(pi: ExtensionAPI, hub: Hub, makeManagers: 
 			m.skills.setEnabled(skill.path, choice === "Enable");
 			ctx.ui.notify(`${skill.name} ${choice === "Enable" ? "enabled" : "disabled"} · applies to new sessions`, "info");
 		} else if (choice.startsWith("Delete")) {
-			if (!(await ctx.ui.confirm(`Delete ${skill.name}?`, "It moves to the omo-mods trash; /skills restore brings it back."))) return;
+			if (!(await ctx.ui.confirm(`Delete ${skill.name}?`, "It moves to the agent-mods trash; /skills restore brings it back."))) return;
 			const { trashId } = m.skills.remove(skill.path);
 			ctx.ui.notify(`${skill.name} deleted · undo with /skills restore ${trashId}`, "info");
 		} else if (choice.startsWith("Update") && skill.imported) {
@@ -107,7 +107,7 @@ export default function managerModule(pi: ExtensionAPI, hub: Hub, makeManagers: 
 	}
 
 	pi.registerCommand("skills", {
-		description: "Browse, edit, import and remove skills (omo-mods)",
+		description: "Browse, edit, import and remove skills (agent-mods)",
 		argumentHint: "[import <github|url|path>|new <name>|restore <id>|bundled [update <name>]|groups [all|only <g,...>|on <g>|off <g>]|web]",
 		getArgumentCompletions: (prefix) =>
 			["import", "new", "restore", "bundled", "groups", "web"].filter((c) => c.startsWith(prefix.trim())).map((c) => ({ value: c, label: c })),
@@ -157,7 +157,7 @@ export default function managerModule(pi: ExtensionAPI, hub: Hub, makeManagers: 
 						const name = rest[1];
 						if (!name) throw new Error("usage: /skills bundled update <name>");
 						if (!outdated.includes(name)) throw new Error(`${name} is not an outdated bundled skill`);
-						if (!(await ctx.ui.confirm(`Replace your ${name} with the shipped version?`, "Your edits are lost from the live copy; the current one moves to the omo-mods trash and /skills restore brings it back."))) return;
+						if (!(await ctx.ui.confirm(`Replace your ${name} with the shipped version?`, "Your edits are lost from the live copy; the current one moves to the agent-mods trash and /skills restore brings it back."))) return;
 						const { trashId } = forceUpdateBundled(m.skills, name);
 						ctx.ui.notify(`${name} replaced by the shipped version · undo with /skills restore ${trashId}`, "info");
 						return;

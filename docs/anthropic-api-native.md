@@ -71,14 +71,14 @@ just to claim efficiency.
 
 ## Ownership and companion upstream work
 
-This removal changes omo-mods only. The contract tests exercise the already
+This removal changes agent-mods only. The contract tests exercise the already
 installed host with fake credentials and injected request attempts; they do not
 install or patch native provider behavior. Host-version compatibility must be
 checked against the QA receipt for this worktree.
 
 Login menu, duplicate-key detection and account-naming improvements are pending
 in [upstream senpi PR #4209](https://github.com/code-yeongyu/senpi/pull/4209).
-They are not shipped by omo-mods and are not claimed to be installed.
+They are not shipped by agent-mods and are not claimed to be installed.
 Existing native login/pool behavior described above does
 not establish acceptance of those new enhancements.
 

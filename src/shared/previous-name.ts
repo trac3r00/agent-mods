@@ -1,0 +1,23 @@
+import { existsSync, lstatSync, renameSync, symlinkSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { extensionDataDir, PACKAGE_NAME, PREVIOUS_NAME, resolveAgentDir } from "./paths.ts";
+
+/**
+ * Moves the data folders of the previous name. A link stays at the old path because sessions started
+ * before the update keep writing there. When both folders hold data neither is touched.
+ */
+export function moveOldData(agentDir: string = resolveAgentDir(), home: string = homedir()): string[] {
+	const moved: string[] = [];
+	const state = join(home, ".local", "state");
+	for (const [old, next] of [
+		[join(agentDir, PREVIOUS_NAME), extensionDataDir(agentDir)],
+		[join(state, PREVIOUS_NAME), join(state, PACKAGE_NAME)],
+	] as const) {
+		if (!lstatSync(old, { throwIfNoEntry: false })?.isDirectory() || existsSync(next)) continue;
+		renameSync(old, next);
+		symlinkSync(next, old, process.platform === "win32" ? "junction" : "dir");
+		moved.push(next);
+	}
+	return moved;
+}

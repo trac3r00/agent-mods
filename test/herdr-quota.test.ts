@@ -48,7 +48,7 @@ test.each([false, true])("quota separates the focused session account from routi
 		View: class {}, div: element, image: element, h_flex: element, v_flex: element,
 		appHome: () => "/app", home: () => "/home", notify: () => {},
 		localStorage: { getItem: (key: string) => storage.get(key), setItem: (key: string, value: string) => storage.set(key, value) },
-		readTextFile: async (path: string) => path.endsWith("paths.json") ? JSON.stringify({ dataDir: root, cliPath: "/repo/bin/omo-mods.ts", bunPath: "/bin/bun" }) : files.get(path),
+		readTextFile: async (path: string) => path.endsWith("paths.json") ? JSON.stringify({ dataDir: root, cliPath: "/repo/bin/agent-mods.ts", bunPath: "/bin/bun" }) : files.get(path),
 		// As in Herdr: a watch stays pending until something changes (nothing does here).
 		watchFolder: () => Object.assign(new Promise<string[]>(() => {}), { cancel: () => {} }),
 		focused: () => ({ terminal: address, tab: "tab" }),
@@ -61,7 +61,7 @@ test.each([false, true])("quota separates the focused session account from routi
 				pin = args[2] === "auto" ? undefined : args[4];
 				return { code: 0, stdout: "" };
 			}
-			const rel = args[0]?.replace(".omo/agent/omo-mods", root);
+			const rel = args[0]?.replace(".omo/agent/agent-mods", root);
 			return { code: 0, stdout: command === "cat" ? files.get(rel ?? "") : JSON.stringify({ providers: { [provider]: { pin: "a", lastUsed: "b" } } }) };
 		},
 		theme: () => new Proxy({}, { get: (_target, key) => key === "accent" ? "#aa88ff" : "#111111" }),
@@ -109,7 +109,7 @@ test.each([false, true])("quota separates the focused session account from routi
 	click(`use-${provider}-b`);
 	expect(view.selection[provider].pending).toBe(true);
 	await drain();
-	expect(selectionCommands[0]).toEqual(["/repo/bin/omo-mods.ts", "usage", "pin", provider, "b"]);
+	expect(selectionCommands[0]).toEqual(["/repo/bin/agent-mods.ts", "usage", "pin", provider, "b"]);
 	nodes.length = 0;
 	text.length = 0;
 	walk(view.render(cx));
@@ -122,7 +122,7 @@ test.each([false, true])("quota separates the focused session account from routi
 	nodes.length = 0;
 	walk(view.render(cx));
 	expect(nodes.some(n => n.props.id === `auto-${provider}`)).toBe(false);
-	expect(selectionCommands[1]).toEqual(["/repo/bin/omo-mods.ts", "usage", "auto", provider]);
+	expect(selectionCommands[1]).toEqual(["/repo/bin/agent-mods.ts", "usage", "auto", provider]);
 	fail = true;
 	click(`use-${provider}-a`);
 	await drain();

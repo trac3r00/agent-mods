@@ -217,7 +217,7 @@ export function listenForKeys(onKey: (key: string) => void): (() => void) | unde
 	};
 }
 
-const USAGE = "omo-mods upgrade [version|latest|beta|installed|reviewed] [--no-wait | --force | --when-idle] [--allow-unreviewed]";
+const USAGE = "agent-mods upgrade [version|latest|beta|installed|reviewed] [--no-wait | --force | --when-idle] [--allow-unreviewed]";
 
 /** --when-idle runs unattended in the background: it polls gently and gives up after a day rather than lingering. */
 const IDLE_POLL_MS = 15_000;
@@ -265,7 +265,7 @@ export async function upgradeOmo(argv: readonly string[], deps: UpgradeDeps): Pr
 		return a.localeCompare(b, "en", { numeric: true });
 	}).at(-1) : spec === "installed" ? deps.current().version : await deps.resolveVersion(spec);
 	if (target === undefined) {
-		deps.write("No reviewed OmO releases are available in this omo-mods checkout. Nothing was changed.\n");
+		deps.write("No reviewed OmO releases are available in this agent-mods checkout. Nothing was changed.\n");
 		return 2;
 	}
 	const reviewed = deps.reviewedVersions.includes(target);
@@ -273,7 +273,7 @@ export async function upgradeOmo(argv: readonly string[], deps: UpgradeDeps): Pr
 	const pollMs = whenIdle ? IDLE_POLL_MS : 2_000;
 	const giveUpAt = whenIdle ? Date.now() + IDLE_DEADLINE_MS : Number.POSITIVE_INFINITY;
 	if (!applyRepair && !allowUnreviewed) {
-		deps.write(`omo-ai ${target} has no reviewed repair recipe yet (reviewed: ${deps.reviewedVersions.join(", ")}). Nothing was changed: on ${target} the Codex/Claude account fixes would not be active.\nRun omo-mods upgrade reviewed for the newest reviewed build, or omo-mods upgrade ${target} --allow-unreviewed to install stock OmO without runtime repairs.\n`);
+		deps.write(`omo-ai ${target} has no reviewed repair recipe yet (reviewed: ${deps.reviewedVersions.join(", ")}). Nothing was changed: on ${target} the Codex/Claude account fixes would not be active.\nRun agent-mods upgrade reviewed for the newest reviewed build, or agent-mods upgrade ${target} --allow-unreviewed to install stock OmO without runtime repairs.\n`);
 		return 2;
 	}
 	const current = deps.current();
@@ -324,7 +324,7 @@ export async function upgradeOmo(argv: readonly string[], deps: UpgradeDeps): Pr
 		const own = await deps.ownAncestry();
 		const mine = running.filter((line) => own.has(pidOf(line)));
 		if (mine.length > 0) {
-			deps.write(`--force cannot close the OmO session this upgrade runs in; run omo-mods upgrade from a terminal outside OmO:\n  ${mine.join("\n  ")}\n`);
+			deps.write(`--force cannot close the OmO session this upgrade runs in; run agent-mods upgrade from a terminal outside OmO:\n  ${mine.join("\n  ")}\n`);
 			return false;
 		}
 		if (++forceRounds > FORCE_ROUNDS) {
@@ -455,7 +455,7 @@ export function classifyInstall(omo: string, version: string, platform: NodeJS.P
 	if (platform === "win32" && basename(modules) === "node_modules" && existsSync(join(dirname(modules), "omo.cmd"))) {
 		return { version, prefix: dirname(modules), manager: "npm" };
 	}
-	throw new Error(`omo-ai at ${omo} is neither a global bun nor a global npm install; update it yourself (bun add -g omo-ai@latest), then run omo-mods repair apply`);
+	throw new Error(`omo-ai at ${omo} is neither a global bun nor a global npm install; update it yourself (bun add -g omo-ai@latest), then run agent-mods repair apply`);
 }
 
 function installedOmo(): OmoInstall {
@@ -490,7 +490,7 @@ export async function upgradeCommand(argv: readonly string[], overrides: Partial
 		return await upgradeOmo(argv, {
 			reviewedVersions: ACCOUNT_ROUTING_RECIPES.flatMap((recipe) => (recipe.omoVersion ? [recipe.omoVersion] : [])),
 			maintainableVersions: RECIPES.flatMap((recipe) => (recipe.omoVersion ? [recipe.omoVersion] : [])),
-			standalone: () => process.env.OMO_MODS_ENGINE_ROOT ? undefined : standaloneInstall(),
+			standalone: () => process.env.AGENT_MODS_ENGINE_ROOT ? undefined : standaloneInstall(),
 			resolveVersion: publishedVersion,
 			current: installedOmo,
 			consumers: () => detectLiveConsumers(locateRepairEngine()),

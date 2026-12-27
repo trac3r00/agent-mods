@@ -55,7 +55,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 	} catch {
 		exists = false;
 	}
-	const title = `omo-mods ${version}`;
+	const title = `agent-mods ${version}`;
 	if (exists) gh(["release", "edit", tag, "--title", title, "--notes-file", "-"], notes);
 	else gh(["release", "create", tag, "--verify-tag", "--title", title, "--notes-file", "-"], notes);
 	process.stdout.write(`${exists ? "updated" : "created"} GitHub release ${tag}\n`);

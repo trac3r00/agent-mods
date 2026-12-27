@@ -11,7 +11,7 @@ import { registerCommands } from "./commands.js";
 import { plannedEdits, readText } from "./edits.js";
 import { publishChecks } from "./publish.js";
 import { TestDebt } from "./tests.js";
-const CUSTOM_TYPE = "omo-mods.harness";
+const CUSTOM_TYPE = "agent-mods.harness";
 const CHANGES_FILES = new Set(["edit", "write", "apply_patch", "bash", "powershell", "eval", "task"]);
 const CHECK_TIMEOUT_MS = 30_000;
 function baseRefs(cwd) {
@@ -109,7 +109,7 @@ export default function harnessModule(pi, _hub, run = runCheck, core = loadHarne
                     ctx.ui.notify(`Harness → tests still fail after repeated fixes, so the session was not sent back again:\n${report.text}`, "warning");
             }
             else
-                followUp(`omo-mods harness: tests that reach this session's change have not passed:\n\n${report.text}\n\nFix the cause. Do not skip, loosen or delete a test to pass. If one also fails without this change, show that and leave it.${report.unfinished ? ` For one that did not finish, find out whether it hangs or is only slow: ${harnessCommand("test --timeout 600")}` : ""}`);
+                followUp(`agent-mods harness: tests that reach this session's change have not passed:\n\n${report.text}\n\nFix the cause. Do not skip, loosen or delete a test to pass. If one also fails without this change, show that and leave it.${report.unfinished ? ` For one that did not finish, find out whether it hangs or is only slow: ${harnessCommand("test --timeout 600")}` : ""}`);
         }
         catch (error) {
             health.recordError("harness: tests", error);
@@ -215,7 +215,7 @@ export default function harnessModule(pi, _hub, run = runCheck, core = loadHarne
             const edits = plannedEdits(event.toolName, event.input, ctx.cwd);
             if (!guided && edits.some(({ path }) => lib.isTest(slashPath(relative(projectRoot(path, lib.CONFIG_FILE, ctx.cwd), path))))) {
                 guided = true;
-                notes.push(`omo-mods harness: first test edit in this session. For a reported bug, follow ${dogfoodPage()}: replay the report itself, then vary what could have mattered.${active && ctx.isProjectTrusted?.() ? " The tests this change reaches run by themselves when the turn ends." : ""}`);
+                notes.push(`agent-mods harness: first test edit in this session. For a reported bug, follow ${dogfoodPage()}: replay the report itself, then vary what could have mattered.${active && ctx.isProjectTrusted?.() ? " The tests this change reaches run by themselves when the turn ends." : ""}`);
             }
             for (const { path, before: snapshot } of edits) {
                 const was = before.get(path) ?? "";
@@ -223,14 +223,14 @@ export default function harnessModule(pi, _hub, run = runCheck, core = loadHarne
                 const root = projectRoot(path, lib.CONFIG_FILE, ctx.cwd);
                 const removed = /\.[cm]?[jt]sx?$/.test(path) ? lib.removedExports(was, now) : [];
                 if (removed.length)
-                    notes.push(`omo-mods harness: ${slashPath(relative(root, path))} no longer exports ${removed.join(", ")}. Check every user with lsp_find_references (or \`sg run -p '${removed[0]}'\`) before moving on.`);
+                    notes.push(`agent-mods harness: ${slashPath(relative(root, path))} no longer exports ${removed.join(", ")}. Check every user with lsp_find_references (or \`sg run -p '${removed[0]}'\`) before moving on.`);
                 const found = await project(path, ctx.cwd);
                 if (!found)
                     continue;
                 const warned = found.lib.directionFindings(slashPath(relative(root, path)), (await loadSlopCore()).addedLines(was, now), found.harness, "edit").filter((f) => f.level === "warn" && !known.has(key(f)));
                 for (const f of warned) {
                     known.add(key(f));
-                    notes.push(`omo-mods direction (advisory) ${lib.describeDirection(f)}`);
+                    notes.push(`agent-mods direction (advisory) ${lib.describeDirection(f)}`);
                 }
             }
             return notes.length ? { content: [...event.content, { type: "text", text: `\n\n${notes.join("\n")}` }] } : undefined;
@@ -263,8 +263,8 @@ export default function harnessModule(pi, _hub, run = runCheck, core = loadHarne
             for (const f of repeated)
                 known.add(repeatedKey(f));
             const problems = [
-                ...(fresh.length ? [`omo-mods harness: this session's change goes against the project direction:\n${fresh.map((f) => `- ${lib.describeDirection(f)}`).join("\n")}\nChange it, or ask the user whether the direction changed.`] : []),
-                ...(repeated.length ? [`omo-mods harness: this session exports names the project already has:\n${repeated.map((f) => `- ${f.name} in ${f.path}, also in ${f.others.join(", ")}`).join("\n")}\nExtend, replace or delete the existing one. If it means something else, rename the new one; if both must stay, say why.`] : []),
+                ...(fresh.length ? [`agent-mods harness: this session's change goes against the project direction:\n${fresh.map((f) => `- ${lib.describeDirection(f)}`).join("\n")}\nChange it, or ask the user whether the direction changed.`] : []),
+                ...(repeated.length ? [`agent-mods harness: this session exports names the project already has:\n${repeated.map((f) => `- ${f.name} in ${f.path}, also in ${f.others.join(", ")}`).join("\n")}\nExtend, replace or delete the existing one. If it means something else, rename the new one; if both must stay, say why.`] : []),
             ];
             if (problems.length)
                 return followUp(problems.join("\n\n"));

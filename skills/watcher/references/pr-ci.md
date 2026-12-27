@@ -37,7 +37,7 @@ the diff.
 Runner fix:
 
 ```sh
-omo-mods runner pull <repo> --to <runner>
+agent-mods runner pull <repo> --to <runner>
 ```
 
 The command prints its staging directory under

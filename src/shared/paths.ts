@@ -22,13 +22,15 @@ export function isSessionHost(argv: readonly string[] = process.argv): boolean {
 export const slashPath = (path: string): string => path.split(sep).join("/");
 
 /** This package's name. */
-export const PACKAGE_NAME = "omo-mods";
+export const PACKAGE_NAME = "agent-mods";
+/** The name until 1.5: installs, data folders and stored tokens may still carry it. */
+export const PREVIOUS_NAME = "omo-mods";
 
 export function extensionDataDir(agentDir: string): string {
 	return join(agentDir, PACKAGE_NAME);
 }
 
-/** `~/.local/state/omo-mods` (browser profiles, repair backups). */
+/** `~/.local/state/agent-mods` (browser profiles, repair backups). */
 export function extensionStateDir(): string {
 	return join(homedir(), ".local", "state", PACKAGE_NAME);
 }
@@ -163,7 +165,7 @@ function installedOmoVersion(): string {
 
 // Held on globalThis: a /reload re-imports this module, and an OmO update installed since the process
 // started must not change the answer, because the running engine is still the version it launched with.
-const RUNNING_VERSION = Symbol.for("omo-mods.runningOmoVersion");
+const RUNNING_VERSION = Symbol.for("agent-mods.runningOmoVersion");
 
 /** One compiled OmO binary: its files live beside it, and there is no engine package to import or patch. */
 export interface StandaloneOmo {

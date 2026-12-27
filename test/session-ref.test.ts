@@ -83,7 +83,7 @@ test("distinguishes an unknown session, a closed one, and one that never answers
 	expect((await deliverHere(dir, "silent", "   ", 300)).status).toBe("refused");
 });
 
-test("a remote ref runs omo-mods session deliver through hc exec with the text on stdin, not argv", async () => {
+test("a remote ref runs agent-mods session deliver through hc exec with the text on stdin, not argv", async () => {
 	const calls: Array<{ argv: readonly string[]; input: string }> = [];
 	const run = async (argv: readonly string[], input: string): Promise<RunResult> => {
 		calls.push({ argv, input });
@@ -92,7 +92,7 @@ test("a remote ref runs omo-mods session deliver through hc exec with the text o
 	const text = "it's $HOME `id`";
 	const outcome = await sendToRef("omo://imac/session/s1", text, { dataDir: dataDir(), localHost: "cms-mbp", machines: async () => [{ name: "imac" }], run, timeoutMs: 15_000 });
 	expect(outcome).toMatchObject({ status: "delivered", host: "imac", pane: "t5" });
-	expect(calls).toEqual([{ argv: [hcBin(), "exec", "--on", "imac", "-i", "sh", "-lc", 'exec omo-mods "$@"', "sh", "session", "deliver", "--json", "--timeout", "15", "s1"], input: text }]);
+	expect(calls).toEqual([{ argv: [hcBin(), "exec", "--on", "imac", "-i", "sh", "-lc", 'exec agent-mods "$@"', "sh", "session", "deliver", "--json", "--timeout", "15", "s1"], input: text }]);
 	const runner = await sendToRef("omo://imac/worker/session/s2", "x", { dataDir: dataDir(), localHost: "cms-mbp", machines: async () => [{ name: "imac" }], run, timeoutMs: 15_000 });
 	expect(runner.host).toBe("imac/worker");
 	expect(calls[1]?.argv.slice(-6)).toEqual(["--json", "--timeout", "15", "--runner", "worker", "s2"]);
@@ -101,9 +101,9 @@ test("a remote ref runs omo-mods session deliver through hc exec with the text o
 test("explains remote failures instead of a bare not_found", () => {
 	expect(remoteOutcome("imac", { code: 4, stdout: "", stderr: '{"error":{"kind":"machine_offline","message":"imac is offline"}}' }))
 		.toMatchObject({ status: "unreachable", message: expect.stringContaining("imac is offline") });
-	expect(remoteOutcome("imac", { code: 127, stdout: "", stderr: "sh: omo-mods: command not found" }))
-		.toMatchObject({ status: "unreachable", message: expect.stringContaining("no omo-mods CLI") });
-	expect(remoteOutcome("imac", { code: 1, stdout: "omo-mods - add-ons for OmO\n\n  usage: omo-mods ...", stderr: "" }))
+	expect(remoteOutcome("imac", { code: 127, stdout: "", stderr: "sh: agent-mods: command not found" }))
+		.toMatchObject({ status: "unreachable", message: expect.stringContaining("no agent-mods CLI") });
+	expect(remoteOutcome("imac", { code: 1, stdout: "agent-mods - add-ons for OmO\n\n  usage: agent-mods ...", stderr: "" }))
 		.toMatchObject({ status: "refused", message: expect.stringContaining("too old") });
 	expect(remoteOutcome("imac", { code: 5, stdout: '{"status":"not_running","message":"gone","pane":"t1"}', stderr: "" }))
 		.toMatchObject({ status: "not_running", host: "imac" });

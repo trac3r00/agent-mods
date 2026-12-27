@@ -3,7 +3,7 @@
 Work skills for Claude Code, and your OMO sessions in it. Stop in OMO, open Claude Code in the same folder, and
 continue the same conversation.
 
-It is the Claude Code sibling of [omo-mods](https://github.com/trac3r00/omo-mods). Everything it uses is in this
+It is the Claude Code sibling of [agent-mods](https://github.com/trac3r00/agent-mods). Everything it uses is in this
 folder: skills, hooks, the reviewer agent and the transfer code. It has no runtime dependencies.
 
 ## Install
@@ -129,6 +129,6 @@ npm run check    # Bun 1.5+ lint, types, plugin validation, all tests
 ```
 
 `src/omo.ts` reads OMO, `src/convert.ts` turns a session into Claude Code's format, `src/claude.ts` writes it.
-[docs/porting.md](docs/porting.md) has the rules for bringing over another omo-mods skill.
+[docs/porting.md](docs/porting.md) has the rules for bringing over another agent-mods skill.
 
 MIT. See [LICENSE](LICENSE).

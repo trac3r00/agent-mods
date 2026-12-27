@@ -16,7 +16,7 @@ import { processAlive } from "../herdr/runtime.js";
 import { affectedFeatures, probeContract } from "./contract.js";
 import { STANDALONE_REPAIR, standaloneContract, standaloneVersions } from "./standalone.js";
 import { engineVersions, findEngineDir, ordersAccountsNatively } from "./seams.js";
-const STATUS_KEY = "omo-mods.guard";
+const STATUS_KEY = "agent-mods.guard";
 const STARTUP_NOTICE_MS = 1_500;
 const HOTFIX_DELAY_MS = 3_000;
 const run = promisify(execFile);
@@ -50,7 +50,7 @@ export function applyChecks(target, input) {
 }
 export function testedWith() {
     const pkg = readJson(join(extensionPackageRoot(), "package.json"), {});
-    return pkg.omoMods?.testedWith ?? [];
+    return pkg.agentMods?.testedWith ?? [];
 }
 export function guardNotice(versions, failures, tested) {
     if (failures.length === 0)
@@ -58,12 +58,12 @@ export function guardNotice(versions, failures, tested) {
     const label = versions.omo ? `OmO ${versions.omo}` : `engine ${versions.senpi}`;
     const why = tested.includes(versions.senpi) ? "" : " (not yet tested with this build)";
     const off = failures.map((f) => `${f.feature}: ${f.detail}`).join(" · ");
-    return `omo-mods on ${label}${why}: switched off ${off}. Everything else keeps running.`;
+    return `agent-mods on ${label}${why}: switched off ${off}. Everything else keeps running.`;
 }
 /**
  * Only `patched` and `fixed` mean the repaired Codex/Claude account code is what runs. A repair that went
  * wrong is said out loud. `unsupported` - an OmO build with no reviewed recipe, where OmO's stock code runs
- * by design - stays in the status line, /mods health and `omo-mods doctor` instead of a startup warning.
+ * by design - stays in the status line, /mods health and `agent-mods doctor` instead of a startup warning.
  */
 export function repairNotice(repair, nativeRouting = false) {
     if (repair.state === "unsupported")
@@ -71,7 +71,7 @@ export function repairNotice(repair, nativeRouting = false) {
     // Where OmO orders accounts itself, routing does not depend on the recipe; only a broken repair is worth a word.
     if (repair.scope === "account-management" && nativeRouting) {
         return repair.state === "mixed" || repair.state === "recovery-needed"
-            ? `Anthropic account-management mods: ${repair.state}. ${repair.detail} Close OmO and run \`omo-mods repair apply\`.`.replace(/\s+/g, " ")
+            ? `Anthropic account-management mods: ${repair.state}. ${repair.detail} Close OmO and run \`agent-mods repair apply\`.`.replace(/\s+/g, " ")
             : undefined;
     }
     if (repair.scope === "account-management") {
@@ -81,7 +81,7 @@ export function repairNotice(repair, nativeRouting = false) {
         return "Runtime mods are present, but their account-routing coverage is unverified.";
     if (repair.state === "patched" || repair.state === "fixed")
         return undefined;
-    return `Runtime repairs: ${repair.state}. ${repair.detail} The Codex/Claude account fixes are not fully applied to this OmO build. Close OmO and run \`omo-mods upgrade\` in a terminal; it waits for OmO to exit, re-applies the repair and tells you when to restart.`;
+    return `Runtime repairs: ${repair.state}. ${repair.detail} The Codex/Claude account fixes are not fully applied to this OmO build. Close OmO and run \`agent-mods upgrade\` in a terminal; it waits for OmO to exit, re-applies the repair and tells you when to restart.`;
 }
 export function autoRepairNotice(repair, action, nativeRouting = false) {
     if (repair.scope === "account-management" && nativeRouting) {
@@ -99,7 +99,7 @@ export function autoRepairNotice(repair, action, nativeRouting = false) {
         return `Runtime repairs were re-applied automatically after OmO closed (armed ${action.record.armedAt}); the Codex/Claude account fixes are active.`;
     if (action.kind !== "arm" && action.kind !== "armed")
         return undefined;
-    return `Runtime repairs: ${repair.state}. OmO's stock multi-account code runs in this session; the Codex/Claude account fixes are re-applied automatically once every OmO window is closed (nothing is closed for you). Log: ${action.kind === "armed" ? action.record.log : "repair/auto.log in the extension data folder"}. OMO_MODS_AUTO_REPAIR=0 turns this off.`;
+    return `Runtime repairs: ${repair.state}. OmO's stock multi-account code runs in this session; the Codex/Claude account fixes are re-applied automatically once every OmO window is closed (nothing is closed for you). Log: ${action.kind === "armed" ? action.record.log : "repair/auto.log in the extension data folder"}. AGENT_MODS_AUTO_REPAIR=0 turns this off.`;
 }
 /** Arms, reports or leaves alone the automatic re-apply; undefined falls back to the manual repair notice. */
 function autoRepair(repair, engineDir, dataDir) {
@@ -112,8 +112,8 @@ function autoRepair(repair, engineDir, dataDir) {
         clearAutoRepair(dataDir);
     if (action.kind === "arm") {
         const root = extensionPackageRoot();
-        const built = join(root, "dist", "bin", "omo-mods.js");
-        const cli = existsSync(built) ? built : join(root, "bin", "omo-mods.ts");
+        const built = join(root, "dist", "bin", "agent-mods.js");
+        const cli = existsSync(built) ? built : join(root, "bin", "agent-mods.ts");
         try {
             const armed = armAutoRepair({ dataDir, engineRoot: engineDir, command: process.execPath, args: [cli, "upgrade", "installed", "--when-idle"], alive: processAlive });
             return { text: autoRepairNotice(repair, armed ? { kind: "armed", record: armed } : action, ordersAccountsNatively(engineDir)), level: "info" };

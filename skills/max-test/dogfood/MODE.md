@@ -105,7 +105,7 @@ Left out:     <factors dropped, with the reason>
 `node <skill-dir>/../max-build/scripts/harness.mjs test` (max-build is a core
 sibling) runs the tests that reach the change and does not repeat one that already
 passed on exactly the same code. In a trusted project with `.harness.json`,
-omo-mods does this by itself when a turn that changed files ends. The full suite
+agent-mods does this by itself when a turn that changed files ends. The full suite
 still runs once before a merge: imports do not show every dependency.
 
 Invoke in OmO: `$max-test dogfood <report>`. Example: `$max-test dogfood users

@@ -3,7 +3,7 @@
 ## Result
 
 The extension is implemented and the supplied three-rule policy is saved at
-`~/.omo/agent/omo-mods/model-blacklist.json`. Fresh processes exclude 24 Go models
+`~/.omo/agent/agent-mods/model-blacklist.json`. Fresh processes exclude 24 Go models
 and retain these five:
 
 - `opencode-go/deepseek-v4-flash`

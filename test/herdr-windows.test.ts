@@ -34,10 +34,10 @@ test("a Windows remote gets a single native request and an uncertain transport n
 		},
 	});
 	const body = { action: "paste", text: "한 글 & 'quoted' 🚀" };
-	const id = await request("/Users/me/.omo/agent/omo-mods", "desktop", "t7", body);
+	const id = await request("/Users/me/.omo/agent/agent-mods", "desktop", "t7", body);
 	expect(calls.map(c => c.cmd)).toEqual(["sh", "bun.exe"]);
 	expect(calls[1]?.on).toBe("desktop");
-	expect(calls[1]?.args.slice(-3)).toEqual([".omo/agent/omo-mods/dashboard/requests/t7", id, JSON.stringify({ id, ...body })]);
+	expect(calls[1]?.args.slice(-3)).toEqual([".omo/agent/agent-mods/dashboard/requests/t7", id, JSON.stringify({ id, ...body })]);
 	failure = "connection lost";
 	await expect(request("/data", "desktop", "t7", body)).rejects.toThrow("connection lost");
 	expect(calls.map(c => c.cmd)).toEqual(["sh", "bun.exe", "sh"]);
@@ -50,9 +50,9 @@ test.each(panels)("%s writes local Windows requests without sh and strips the vi
 		writeTextFile: async (...args: unknown[]) => { writes.push(args); },
 		exec: async () => ({ code: 1, stderr: "sh not found" }),
 	});
-	const root = "C:\\Users\\한 글\\.omo\\agent\\omo-mods";
+	const root = "C:\\Users\\한 글\\.omo\\agent\\agent-mods";
 	const body = { action: "paste", text: "a & 'b'\n🙂" };
 	const id = await host.request(root, null, "t3", body);
 	expect(writes).toEqual([[`${root}/dashboard/requests/t3/${id}.json`, JSON.stringify({ id, ...body }), null]]);
-	expect(host.relData(root)).toBe(".omo/agent/omo-mods");
+	expect(host.relData(root)).toBe(".omo/agent/agent-mods");
 });

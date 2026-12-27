@@ -1,7 +1,7 @@
 // Plugins: the skills (with the prompt templates, marked and shown as /name) and MCP servers the focused OmO session
 // has. Click a skill to read its SKILL.md below it and add it to OmO's prompt (a real skill invocation, never sent; a
 // prompt pastes its "/name "); reconnect, remove or add MCP
-// servers (the + at the right of the view strip opens the add form; × or Cancel closes it, as does a successful add). Reads what omo-mods publishes per OmO terminal (<data>/dashboard/plugins/<terminal>.json) and asks the
+// servers (the + at the right of the view strip opens the add form; × or Cancel closes it, as does a successful add). Reads what agent-mods publishes per OmO terminal (<data>/dashboard/plugins/<terminal>.json) and asks the
 // session for changes through <data>/dashboard/requests/<terminal>/; the session answers each request in
 // <terminal>.result.json {id, ok, error?, at} (only its latest answer is kept) and the answer shows where it was asked.
 // "All machines" (and any tab without an OmO session) browses every machine Herdr reaches instead: the snapshots of
@@ -33,14 +33,14 @@ const SPINNER = "mods/workspace-chrome/spinner.svg";
 
 // paths.json names the data folder; a read Herdr never answers gives up after LOAD_MS and keeps the usual folder.
 async function dataDir(cx) {
-  const fallback = `${home()}/.omo/agent/omo-mods`;
+  const fallback = `${home()}/.omo/agent/agent-mods`;
   const raw = await Promise.race([readTextFile(`${appHome()}/mods/omo-plugins/paths.json`).catch(() => null), cx.sleep(LOAD_MS).then(() => null)]);
   try { return JSON.parse(raw ?? "{}").dataDir || fallback; } catch { return fallback; }
 }
 
 const safe = (address) => address.replace(/[^\w.-]/g, "_");
 const parseJson = (raw) => { try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
-const relData = (path) => path.replaceAll("\\", "/").replace(/^.*?\/\.omo\/agent\/omo-mods(?=\/|$)/, ".omo/agent/omo-mods");
+const relData = (path) => path.replaceAll("\\", "/").replace(/^.*?\/\.omo\/agent\/agent-mods(?=\/|$)/, ".omo/agent/agent-mods");
 
 function request(dir, on, id, body) {
   const folder = `${on ? relData(dir) : dir}/dashboard/requests/${safe(id)}`;
@@ -48,10 +48,10 @@ function request(dir, on, id, body) {
 }
 
 const readData = (dir, on, rel) => (on
-  ? remoteText(`.omo/agent/omo-mods/${rel}`, on)
+  ? remoteText(`.omo/agent/agent-mods/${rel}`, on)
   : readTextFile(`${dir}/${rel}`)).catch(() => null);
 
-const explain = (error) => (/unknown panel action/i.test(error ?? "") ? "this session's omo-mods build has no such action yet; restart OmO on the current build" : error || "failed");
+const explain = (error) => (/unknown panel action/i.test(error ?? "") ? "this session's agent-mods build has no such action yet; restart OmO on the current build" : error || "failed");
 
 // "KEY=VALUE" or "Name: value" lines into an object; a line that is neither is an error.
 function parsePairs(text, what) {
@@ -124,8 +124,8 @@ function hostNotice(h) {
   if (h.published) return null;
   if (h.waiting) return `Reading plugin snapshots from ${where}…`;
   if (!h.sessions) return `No OmO session is running on ${where}, so nothing there has published its skills and MCP servers.`;
-  return h.on ? `No plugin snapshot from ${h.on} (${n}). Check that omo-mods is installed and enabled on ${h.on}, then start a new OmO session there.`
-    : `No plugin snapshot from the ${n} here. Restart them on the current omo-mods.`;
+  return h.on ? `No plugin snapshot from ${h.on} (${n}). Check that agent-mods is installed and enabled on ${h.on}, then start a new OmO session there.`
+    : `No plugin snapshot from the ${n} here. Restart them on the current agent-mods.`;
 }
 
 // Every machine's skills, prompt templates and MCP servers, merged from what its OmO sessions publish and grouped by
@@ -184,7 +184,7 @@ export default class OmoPlugins extends View {
     this.stale = new Set();
     this.loading = new Map();
     // The usual folder until paths.json is read, so the panel never waits on that read to show a session.
-    this.dir = `${home()}/.omo/agent/omo-mods`;
+    this.dir = `${home()}/.omo/agent/agent-mods`;
     this.open = null;
     this.previews = new Map();
     this.outcomes = new Map();
@@ -391,7 +391,7 @@ export default class OmoPlugins extends View {
           // The latest answers ride along in `recent`, so an answer written just before another is still found.
           const answer = [res, ...(Array.isArray(res?.recent) ? res.recent : [])].find((r) => r?.id === rid && !(p.follow && r.data?.queued));
           if (answer) { this.pending.delete(rid); p.resolve(answer); }
-          else if (now - p.at > (p.deadline ?? ANSWER_MS)) { this.pending.delete(rid); p.resolve({ ok: false, error: p.follow ? "the queued change has not run yet; the session is still busy" : "no answer from the session in 20 s (is it running on the current omo-mods?)" }); }
+          else if (now - p.at > (p.deadline ?? ANSWER_MS)) { this.pending.delete(rid); p.resolve({ ok: false, error: p.follow ? "the queued change has not run yet; the session is still busy" : "no answer from the session in 20 s (is it running on the current agent-mods?)" }); }
         }
       } finally { this.settling = false; }
       cx.notify();
@@ -509,7 +509,7 @@ export default class OmoPlugins extends View {
         .child(div().text_size(12.5).text_color(t.dim).child(report.ssh
           ? "SSH provides status only. The launcher cannot list remote skills or manage the remote session’s MCP servers."
           : found.on ? remoteNotice(address, "plugin snapshot")
-          : "No plugin snapshot is available. Skills and MCP controls require an OmO session publishing its plugins through omo-mods.")));
+          : "No plugin snapshot is available. Skills and MCP controls require an OmO session publishing its plugins through agent-mods.")));
     }
     const addToggle = h_flex().id("mcp-add-toggle").h(26).px(9).gap(4).flex_none().items_center().justify_center().rounded(7).cursor_pointer().text_size(12).font_medium()
       .bg(adding ? t.raised : t.accent).text_color(adding ? t.foreground : t.accent_foreground ?? t.background)
@@ -582,7 +582,7 @@ export default class OmoPlugins extends View {
         .child(svg("mods/workspace-chrome/x.svg").size(11).text_color(t.dim))));
     if (inv) return card.child(header).child(tabs)
       .when(found && !found.plugins, el => el.child(div().px(12).py(6).text_size(12).text_color(t.dim)
-        .child(`${found.address}: no plugin snapshot from omo-mods. Showing available machines.`)))
+        .child(`${found.address}: no plugin snapshot from agent-mods. Showing available machines.`)))
       .child(this.inventoryBody(inv, found, { view, t, mono, q, match, button, miniBtn, filterPill, withOutcome, mcpLook, invMcpStates, activeMcpCount, failedMcpCount, search }, cx));
 
     const skillName = (s) => s.name.replace(/^skill:/, "");

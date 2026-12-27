@@ -10,7 +10,7 @@ or unrecognized, the local ID decides.
 
 With [Intelligence](intelligence.md) enabled, its system profile owns Neon and
 the notes apply to Carbon and Hydrogen only. Intelligence then composes the
-switch prompt, so its name starts with `omo-mods:` instead of the one below.
+switch prompt, so its name starts with `agent-mods:` instead of the one below.
 
 Each note targets a habit reported for that model:
 
@@ -75,9 +75,9 @@ Historical sizes from OmO 5.1.101, before the current note wording (`@code-yeong
 | Model | Prompt source | Core bytes (~tokens) | Total live bytes (~tokens) | Delta vs base | Cache prefix stability | Recommended thinking level |
 | --- | --- | ---: | ---: | ---: | --- | --- |
 | Gemini 4 (baseline, `gemini` off) | `dynamic-prompt` (fallback) | 7,292 (~1,823) | 80,274 (~20,017) | 0 B | Stable (`systemPromptCache: "stable"`) | — |
-| **Gemini 4 Hydrogen** (`gemini` on) | base + `<omo-mods-gemini>` | 7,741 (~1,935) | 80,723 (~20,130) | +449 B (+113 tok, +0.56%) | Stable (`systemPromptCache: "stable"`) | `high` |
-| **Gemini 4 Neon** (`gemini` on) | base + `<omo-mods-gemini>` | 7,836 (~1,959) | 80,818 (~20,153) | +544 B (+136 tok, +0.68%) | Stable (`systemPromptCache: "stable"`) | `medium` (cost) / `high` |
-| **Gemini 4 Carbon** (`gemini` on) | base + `<omo-mods-gemini>` | 7,758 (~1,940) | 80,740 (~20,134) | +466 B (+117 tok, +0.58%) | Stable (`systemPromptCache: "stable"`) | `medium` (`high` for hard verification) |
+| **Gemini 4 Hydrogen** (`gemini` on) | base + `<agent-mods-gemini>` | 7,741 (~1,935) | 80,723 (~20,130) | +449 B (+113 tok, +0.56%) | Stable (`systemPromptCache: "stable"`) | `high` |
+| **Gemini 4 Neon** (`gemini` on) | base + `<agent-mods-gemini>` | 7,836 (~1,959) | 80,818 (~20,153) | +544 B (+136 tok, +0.68%) | Stable (`systemPromptCache: "stable"`) | `medium` (cost) / `high` |
+| **Gemini 4 Carbon** (`gemini` on) | base + `<agent-mods-gemini>` | 7,758 (~1,940) | 80,740 (~20,134) | +466 B (+117 tok, +0.58%) | Stable (`systemPromptCache: "stable"`) | `medium` (`high` for hard verification) |
 | Gemini 4 Argon (OmO native) | `prompt-preset:gemini-4-argon` | 8,749 (~2,187) | 84,022 (~20,955) | +1,457 B core (+364 tok) | Builtin stable | — |
 | Claude Opus 5.5 (OmO native) | `prompt-preset:claude-opus-5-5` | 11,383 (~2,846) | 92,495 (~23,074) | +4,091 B core (+1,023 tok) | Builtin stable | — |
 | Claude Fable 5.2 (OmO native) | `prompt-preset:claude-fable-5-2` | 10,666 (~2,667) | — | +3,374 B core (+844 tok) | Builtin stable | — |
@@ -89,7 +89,7 @@ Historical sizes from OmO 5.1.101, before the current note wording (`@code-yeong
 ### Caching & quota notes
 
 - **Prefix cache preservation**: Non-builtin extensions default to `systemPromptCache: "volatile"` in OmO's `emitBeforeAgentStart`, which truncates `systemPromptStablePrefix` before the edit and leaves later blocks outside the cached prefix on split-block providers. `gemini`, `handoff`, and `artifacts` all declare `systemPromptCache: "stable"` so the entire static prompt remains cache-eligible across turns.
-- **Where tokens actually go**: In a live Gemini 4 session (`~20.8k` total tokens before MCP tools), tool schemas account for `~12.1k` tokens (58%), the skill catalog `~4.5k` tokens (21.5%), and the base prompt `~2.3k` tokens (11%). The `<omo-mods-gemini>` note is only `113–136` tokens (`0.56%–0.68%`).
+- **Where tokens actually go**: In a live Gemini 4 session (`~20.8k` total tokens before MCP tools), tool schemas account for `~12.1k` tokens (58%), the skill catalog `~4.5k` tokens (21.5%), and the base prompt `~2.3k` tokens (11%). The `<agent-mods-gemini>` note is only `113–136` tokens (`0.56%–0.68%`).
 - **Highest-leverage quota savings**:
   1. Set `defaultThinkingLevel: "medium"` on `cpa/gemini-4-carbon` and `cpa/gemini-4-neon` (thinking tokens dominate output quota far more than the 113–136 token note).
   2. Trim unused MCP servers / skills when running tight-quota Gemini sessions (saves thousands of input tokens per uncached turn).

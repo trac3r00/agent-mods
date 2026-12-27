@@ -32,7 +32,7 @@ export function workspaceLocation() {
 /** @param {string} address @param {string} data */
 export function remoteNotice(address, data) {
   const machine = machineOf(address);
-  return `No ${data} available from ${address}. Check that omo-mods is installed and enabled on ${machine}, then start a new OmO session there.`;
+  return `No ${data} available from ${address}. Check that agent-mods is installed and enabled on ${machine}, then start a new OmO session there.`;
 }
 
 const nativeReads = new Set();
@@ -41,7 +41,7 @@ const nativeReads = new Set();
 // directly for dashboard JSON, without launching a process on the runner.
 /** @param {string} path @param {string} on */
 export async function remoteText(path, on) {
-  if (typeof core !== "undefined" && typeof core.hc === "function" && path.startsWith(".omo/agent/omo-mods/dashboard/") && path.endsWith(".json")) {
+  if (typeof core !== "undefined" && typeof core.hc === "function" && path.startsWith(".omo/agent/agent-mods/dashboard/") && path.endsWith(".json")) {
     const r = await core.hc(["file", "read", "--on", on, "--", path]);
     if (r.code === 0) return r.stdout;
     if (!/unrecognized subcommand|unknown command|unsupported operation|unknown method|file too large|exceeds .*limit/i.test(r.stderr)) return null;

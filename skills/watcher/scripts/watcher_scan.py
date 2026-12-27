@@ -10,7 +10,7 @@ so the same code path runs in fixtures and on a real Mac, Linux or Windows host:
   WATCHER_CIM_FIXTURE     file with Win32_Process JSON, read the way Windows is
   WATCHER_CWD_FIXTURE     JSON object {pid: cwd} instead of lsof//proc
   WATCHER_HERDR_JSON      file with `herdr agent list --json` output
-  WATCHER_RUNNERS_JSON    file with `omo-mods runner status --json` output
+  WATCHER_RUNNERS_JSON    file with `agent-mods runner status --json` output
   WATCHER_NOW_MS          fixed clock in milliseconds (tests)
   WATCHER_STALLED_MINUTES stalled threshold (default 20)
 
@@ -98,7 +98,7 @@ OMO_PROCESS = re.compile(
 )
 NOT_A_SESSION = re.compile(
     r"(?:--print\b|--mode\s+rpc\b|host-supervisor|dashboard\b|lsp-daemon|"
-    r"proxy\s+start|omo-mods\s+runner|omo-runner\s+list|worktree\s+launch|omo-mods\.js|"
+    r"proxy\s+start|agent-mods\s+runner|omo-runner\s+list|worktree\s+launch|agent-mods\.js|"
     r"session_finder|watcher_scan|\bgrep\b|\brg\b)"
 )
 DESTRUCTIVE = re.compile(
@@ -399,12 +399,12 @@ def runner_status() -> tuple[list[dict[str, Any]], str | None]:
             return _runner_rows(json.loads(Path(fixture).read_text(encoding="utf-8"))), None
         except (OSError, ValueError) as error:
             return [], f"runner fixture unreadable: {error}"
-    binary = shutil.which("omo-mods")
+    binary = shutil.which("agent-mods")
     if not binary:
-        return [], "omo-mods not on PATH (set WATCHER_RUNNERS_JSON to reuse a saved status)"
+        return [], "agent-mods not on PATH (set WATCHER_RUNNERS_JSON to reuse a saved status)"
     code, out, err = run([binary, "runner", "status", "--json"], timeout=60)
     if not out.strip():
-        return [], f"omo-mods runner status failed: {(err or str(code)).strip()[:160]}"
+        return [], f"agent-mods runner status failed: {(err or str(code)).strip()[:160]}"
     try:
         return _runner_rows(json.loads(out)), None
     except ValueError as error:

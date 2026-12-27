@@ -218,7 +218,7 @@ async function readAttachedPages(pages: readonly ConsolePage[]): Promise<string[
 	if (typeof loaded.loadOmowright !== "function") throw new Error("omo-ai browser skill loader is unavailable");
 	const { omowright } = await loaded.loadOmowright();
 	if (!omowright || typeof omowright.connectBrowserSkill !== "function") throw new Error("omo-ai browser skill is unavailable");
-	const session = await omowright.connectBrowserSkill({ name: "omo-mods-console", focused: false });
+	const session = await omowright.connectBrowserSkill({ name: "agent-mods-console", focused: false });
 	try {
 		const texts: string[] = [];
 		for (const page of pages) {

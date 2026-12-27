@@ -106,7 +106,7 @@ export function registerIntelligence(pi, profiles, load = nativePresets, notes) 
         // Selection handlers return whole prompts, not a pipeline. Turn hooks chain normally.
         return {
             systemPrompt: live === undefined && id === "common" && notes ? notes(systemPrompt, model, options) : systemPrompt,
-            systemPromptName: `omo-mods:${id}`,
+            systemPromptName: `agent-mods:${id}`,
         };
     }
     pi.on("model_select", (event, ctx) => render(event.model, event.systemPromptOptions, ctx?.isProjectTrusted?.() === true));

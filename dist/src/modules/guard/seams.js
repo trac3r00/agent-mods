@@ -8,7 +8,7 @@ export const SEAMS = CONTRACT.filter((item) => item.kind === "seam");
 export function probeSeams(engineDir) {
     return evaluateContract(engineDir, SEAMS);
 }
-/** Bundled engines (senpi 2026.11.30+) ship no dist/core; omo-mods routes accounts there through the credential's own order. */
+/** Bundled engines (senpi 2026.11.30+) ship no dist/core; agent-mods routes accounts there through the credential's own order. */
 export function ordersAccountsNatively(engineDir) {
     return !existsSync(join(engineDir, "dist", "core", "model-runtime.js")) && existsSync(join(engineDir, "dist", "bundle", "chunks", "session-worker.js"));
 }

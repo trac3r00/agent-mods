@@ -196,7 +196,7 @@ test("artifact policy appends its sentinel once without losing existing context"
 	const original = "SYSTEM_SENTINEL";
 	const prompt = temporaryArtifactPrompt(original);
 	expect(prompt.startsWith(original)).toBe(true);
-	expect(prompt.match(/<omo-mods-temporary-artifacts>/g)).toHaveLength(1);
+	expect(prompt.match(/<agent-mods-temporary-artifacts>/g)).toHaveLength(1);
 	expect(temporaryArtifactPrompt(prompt)).toBe(prompt);
 });
 
@@ -207,7 +207,7 @@ test("gemini notes attach once to Gemini 4 Carbon, Neon and Hydrogen under any p
 		expect(geminiVariant({ id })).toBe(variant);
 		const prompt = geminiPrompt(original, { id });
 		expect(prompt.startsWith(original)).toBe(true);
-		expect(prompt.match(/<omo-mods-gemini>/g)).toHaveLength(1);
+		expect(prompt.match(/<agent-mods-gemini>/g)).toHaveLength(1);
 		expect(geminiPrompt(prompt, { id })).toBe(prompt);
 	}
 	expect(geminiVariant({ id: "proxy-alias", upstreamModelId: "gemini-4-neon" })).toBe("neon");
@@ -265,12 +265,12 @@ async function runStatic(systemPrompt: string, systemPromptOptions: Record<strin
 }
 
 const count = (text: string, part: string) => text.split(part).length - 1;
-const blocks = (prompt: string) => [...prompt.matchAll(/<(omo-mods-(?:gemini|temporary-artifacts))>\n[\s\S]*?<\/\1>/g)].map((match) => match[0]);
+const blocks = (prompt: string) => [...prompt.matchAll(/<(agent-mods-(?:gemini|temporary-artifacts))>\n[\s\S]*?<\/\1>/g)].map((match) => match[0]);
 
 test.each(["marker", "full block"])("a quoted %s in context or appended text does not suppress the real policies", async (kind) => {
 	const real = blocks(await runStatic("CORE", {}));
 	expect(real).toHaveLength(2);
-	const quote = kind === "marker" ? "<omo-mods-gemini> <omo-mods-temporary-artifacts>" : real.join("\n\n");
+	const quote = kind === "marker" ? "<agent-mods-gemini> <agent-mods-temporary-artifacts>" : real.join("\n\n");
 	const context = `Doc:\n${quote}`;
 	for (const [user, options] of [[context, { contextFiles: [{ path: "/AGENTS.md", content: context }] }], [quote, { appendSystemPrompt: quote }]] as const) {
 		const input = `CORE\n\n${user}\n\nTAIL`;
@@ -298,7 +298,7 @@ test("handoff rewrites only the native template, never custom, forced or user-su
 		expect(handoff(template, override)).toBeUndefined();
 		const forced = await runStatic(template, override);
 		expect(forced.startsWith(template)).toBe(true);
-		expect(forced).toContain("<omo-mods-temporary-artifacts>");
+		expect(forced).toContain("<agent-mods-temporary-artifacts>");
 	}
 	const context = `Example:\n${template}`;
 	const append = `${template}\nAPPEND`;
@@ -326,8 +326,8 @@ test("static prompt modules (gemini, handoff, artifacts) declare systemPromptCac
 		current = res!.systemPrompt!;
 		stableLength = current.length;
 	}
-	expect(current).toContain("<omo-mods-gemini>");
-	expect(current).toContain("<omo-mods-temporary-artifacts>");
+	expect(current).toContain("<agent-mods-gemini>");
+	expect(current).toContain("<agent-mods-temporary-artifacts>");
 	expect(current).not.toContain("> Ask: [the user's original request]");
 	expect(stableLength).toBe(current.length);
 

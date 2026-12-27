@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 const MAX_BUFFER = 64 * 1024 * 1024;
-export const BUNDLE_ROOT = "omo-mods-setup";
+export const BUNDLE_ROOT = "agent-mods-setup";
 
 export function walkBundle(dir: string, base: string = dir): string[] {
 	return readdirSync(dir, { withFileTypes: true })
@@ -23,7 +23,7 @@ export async function openBundle(data: Buffer | string): Promise<{ root: string;
 	if (typeof data === "string" && statSync(data).isDirectory()) {
 		return { root: existsSync(join(data, "manifest.json")) ? data : join(data, BUNDLE_ROOT), cleanup: () => undefined };
 	}
-	const tmp = mkdtempSync(join(tmpdir(), "omo-mods-import-"));
+	const tmp = mkdtempSync(join(tmpdir(), "agent-mods-import-"));
 	const cleanup = (): void => rmSync(tmp, { recursive: true, force: true });
 	try {
 		let file: string;

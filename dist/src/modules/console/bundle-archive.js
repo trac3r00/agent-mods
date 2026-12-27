@@ -5,7 +5,7 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 const run = promisify(execFile);
 const MAX_BUFFER = 64 * 1024 * 1024;
-export const BUNDLE_ROOT = "omo-mods-setup";
+export const BUNDLE_ROOT = "agent-mods-setup";
 export function walkBundle(dir, base = dir) {
     return readdirSync(dir, { withFileTypes: true })
         .flatMap((entry) => (entry.isDirectory() ? walkBundle(join(dir, entry.name), base) : [relative(base, join(dir, entry.name)).split("\\").join("/")]))
@@ -19,7 +19,7 @@ export async function openBundle(data) {
     if (typeof data === "string" && statSync(data).isDirectory()) {
         return { root: existsSync(join(data, "manifest.json")) ? data : join(data, BUNDLE_ROOT), cleanup: () => undefined };
     }
-    const tmp = mkdtempSync(join(tmpdir(), "omo-mods-import-"));
+    const tmp = mkdtempSync(join(tmpdir(), "agent-mods-import-"));
     const cleanup = () => rmSync(tmp, { recursive: true, force: true });
     try {
         let file;

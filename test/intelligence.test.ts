@@ -91,9 +91,9 @@ test("common and per-model Markdown replace only their own layers on reload", ()
 	writeFileSync(join(dir, "intelligence/gemini-4-neon.md"), "Neon only");
 	writeFileSync(join(dir, "intelligence/claude-sonnet-5-6.md"), "Sonnet override");
 	const next = loadProfiles(dir);
-	expect(next.get("claude-sonnet-5-6")).toContain("\n공통 지침\n\nSonnet override\n</omo-mods-intelligence>");
+	expect(next.get("claude-sonnet-5-6")).toContain("\n공통 지침\n\nSonnet override\n</agent-mods-intelligence>");
 	expect(next.get("claude-opus-5-6")).not.toContain("Sonnet override");
-	expect(next.get("gemini-4-neon")).toContain("\n공통 지침\n\nNeon only\n</omo-mods-intelligence>");
+	expect(next.get("gemini-4-neon")).toContain("\n공통 지침\n\nNeon only\n</agent-mods-intelligence>");
 	expect(next.get("claude-opus-5-5")).not.toContain("Neon only");
 	expect(next.get("gpt-6.3-astra")).toContain("공통 지침");
 	writeFileSync(join(dir, "intelligence/common.md"), "\n");
@@ -198,7 +198,7 @@ test("session hints follow selected tools without restoring a replaced core", as
 		for (const name of ["model_select", "before_agent_start"]) {
 			const result = await run(name, event);
 			const replaced = await custom(name, event);
-			const hints = result?.systemPrompt.split("</omo-mods-intelligence>")[1]?.split("\n\n")[0];
+			const hints = result?.systemPrompt.split("</agent-mods-intelligence>")[1]?.split("\n\n")[0];
 			expect(hints?.includes("tool.monitor")).toBe(selectedTools.includes("eval"));
 			expect(hints?.includes("apply_patch")).toBe(selectedTools.includes("apply_patch"));
 			expect(hints).not.toContain("kill_bash");
@@ -260,7 +260,7 @@ test("live OmO renderer preserves the suffix across preview, fallback, revert an
 		const model = { id };
 		const event = { model, systemPromptOptions: options, systemPrompt: previous, source };
 		const switched = await run("model_select", event);
-		expect(switched?.systemPromptName).toBe(`omo-mods:${id}`);
+		expect(switched?.systemPromptName).toBe(`agent-mods:${id}`);
 		expect(switched?.systemPrompt.split("USER_APPEND")).toHaveLength(2);
 		const name = native.resolvePresetName({ modelID: id, providerID: "fixture" });
 		let core = "";
@@ -281,7 +281,7 @@ test("live OmO renderer preserves the suffix across preview, fallback, revert an
 			expect(result?.systemPrompt.split(snippet)).toHaveLength(2);
 		}
 		expect(result?.systemPrompt.split("PROJECT_RULE")).toHaveLength(2);
-		expect(result?.systemPrompt.split("<omo-mods-intelligence ")).toHaveLength(2);
+		expect(result?.systemPrompt.split("<agent-mods-intelligence ")).toHaveLength(2);
 		expect(await run("before_agent_start", { ...turn, preview: true })).toEqual(result);
 		previous = result?.systemPrompt ?? "";
 		expect(await run("before_agent_start", { ...turn, systemPrompt: previous })).toBeUndefined();
@@ -298,7 +298,7 @@ test("untuned models get only the shared layer on selection and on the next turn
 		for (const hook of ["model_select", "before_agent_start"]) {
 			const result = await run(hook, event);
 			expect(result?.systemPrompt.startsWith(`${common}\n`)).toBe(true);
-			expect(result?.systemPrompt.split("<omo-mods-intelligence ")).toHaveLength(2);
+			expect(result?.systemPrompt.split("<agent-mods-intelligence ")).toHaveLength(2);
 			expect(result?.systemPrompt.split("PROJECT_RULE")).toHaveLength(2);
 			expect(await run(hook, { ...event, systemPromptOptions: { ...options, customPrompt: "role" } })).toBeUndefined();
 		}
@@ -329,7 +329,7 @@ test("a recognized upstream decides the layer and the single Gemini note over an
 	const variants = ["gemini-4-neon", "gemini-4-carbon", "gemini-4-hydrogen"];
 	const notes = (prompt: string) => {
 		const owner = variants.find((id) => prompt.includes(geminiPrompt("", { id }).trim())) ?? "none";
-		return `${owner} x${prompt.split("<omo-mods-gemini>").length - 1}`;
+		return `${owner} x${prompt.split("<agent-mods-gemini>").length - 1}`;
 	};
 	const actual: string[] = [];
 	const expected: string[] = [];
@@ -349,10 +349,10 @@ test("a recognized upstream decides the layer and the single Gemini note over an
 			const selected = await intelligence("model_select", event);
 			const supplemented = (await supplement("before_agent_start", event))?.systemPrompt ?? event.systemPrompt;
 			const turn = (await intelligence("before_agent_start", { ...event, systemPrompt: supplemented }))?.systemPrompt ?? supplemented;
-			const turnLayer = /<omo-mods-intelligence [^>]*model="([^"]+)"/.exec(turn)?.[1];
+			const turnLayer = /<agent-mods-intelligence [^>]*model="([^"]+)"/.exec(turn)?.[1];
 			actual.push(`${pair} select: ${selected?.systemPromptName} ${notes(selected?.systemPrompt ?? "")}`, `${pair} turn: ${turnLayer} ${notes(turn)}`);
 			const supplementNote = layer === "common" ? `${upstream} x1` : "none x0";
-			expected.push(`${pair} select: omo-mods:${layer} ${supplementNote}`, `${pair} turn: ${layer} ${supplementNote}`);
+			expected.push(`${pair} select: agent-mods:${layer} ${supplementNote}`, `${pair} turn: ${layer} ${supplementNote}`);
 
 			const gemini = variants.includes(upstream) ? upstream : undefined;
 			const aloneSelected = await standalone("model_select", event);

@@ -2,7 +2,7 @@ import type { ExtensionAPI } from "@code-yeongyu/senpi";
 import { existsSync, readdirSync, unlinkSync, watch } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import { hcMachines, type HcMachine, loginShell, runOmoMods, runProcess, type Runner, type RunResult, shortHost } from "../../shared/process.ts";
+import { hcMachines, type HcMachine, loginShell, runAgentMods, runProcess, type Runner, type RunResult, shortHost } from "../../shared/process.ts";
 import { safeInterval } from "../../shared/timers.ts";
 import { isRecord, readJson, writeJsonAtomic } from "../../shared/data.ts";
 import { configPath, findRunner, readRunnerConfig, sshTarget } from "../runner/config.ts";
@@ -100,7 +100,7 @@ export async function deliverHere(dataDir: string, sessionId: string, text: stri
 	if (text.length > MAX_PANEL_TEXT) return { status: "refused", message: `Message is ${text.length} characters; the limit is ${MAX_PANEL_TEXT}` };
 	const found = pickPane(dataDir, sessionId);
 	if (!found) {
-		return { status: "not_found", message: `No OmO session ${sessionId} on this host: no omo-mods panel snapshot names it (the session must run in Herdr or on a runner with omo-mods enabled)` };
+		return { status: "not_found", message: `No OmO session ${sessionId} on this host: no agent-mods panel snapshot names it (the session must run in Herdr or on a runner with agent-mods enabled)` };
 	}
 	const { pane } = found;
 	if (!found.running) return { status: "not_running", pane, message: `Session ${sessionId} last ran in pane ${pane} but is not running now (its request channel is closed)` };
@@ -119,14 +119,14 @@ export async function deliverHere(dataDir: string, sessionId: string, text: stri
 	}
 	if (!result.ok) {
 		const error = result.error ?? "refused";
-		const hint = /unknown panel action/i.test(error) ? "; its omo-mods build predates session send, so restart OmO there on the current build" : "";
+		const hint = /unknown panel action/i.test(error) ? "; its agent-mods build predates session send, so restart OmO there on the current build" : "";
 		return { status: "refused", pane, message: `Session ${sessionId} refused the message: ${error}${hint}` };
 	}
 	const queued = isRecord(result.data) && result.data.queued === true;
 	return { status: "delivered", pane, queued, message: `Delivered to session ${sessionId} in pane ${pane}${queued ? " (queued as a follow-up: the session is busy)" : ""}` };
 }
 
-/** `omo-mods session deliver` arguments; the text goes on stdin and the id is validated, so nothing reaches a shell unquoted. */
+/** `agent-mods session deliver` arguments; the text goes on stdin and the id is validated, so nothing reaches a shell unquoted. */
 const deliverArgs = (id: string, timeoutMs: number, runner?: string): string[] =>
 	["session", "deliver", "--json", "--timeout", String(Math.ceil(timeoutMs / 1000)), ...(runner ? ["--runner", runner] : []), id];
 const quote = (text: string): string => `'${text.replace(/'/g, "'\\''")}'`;
@@ -146,11 +146,11 @@ export function remoteOutcome(where: string, r: RunResult): SendOutcome {
 			return { status: "unreachable", host: where, message: `Host ${where} is unreachable: ${hc.error.message}` };
 		}
 	} catch { /* not an hc error */ }
-	if (/omo-mods: (?:command )?not found|omo-mods: No such file/i.test(said)) {
-		return { status: "unreachable", host: where, message: `Host ${where} answered but has no omo-mods CLI on its login PATH; install omo-mods there` };
+	if (/agent-mods: (?:command )?not found|agent-mods: No such file/i.test(said)) {
+		return { status: "unreachable", host: where, message: `Host ${where} answered but has no agent-mods CLI on its login PATH; install agent-mods there` };
 	}
-	if (/usage: omo-mods|omo-mods - add-ons for OmO/.test(said)) {
-		return { status: "refused", host: where, message: `omo-mods on ${where} is too old for session send; update it there (omo-mods update)` };
+	if (/usage: agent-mods|agent-mods - add-ons for OmO/.test(said)) {
+		return { status: "refused", host: where, message: `agent-mods on ${where} is too old for session send; update it there (agent-mods update)` };
 	}
 	const detail = said.trim().split("\n").slice(-3).join(" ").slice(0, 400) || `exit ${r.code}`;
 	return { status: "unreachable", host: where, message: `Could not reach ${where}: ${detail}` };
@@ -187,7 +187,7 @@ export async function sendToRef(refText: string, text: string, deps: SendDeps): 
 			: await deliverHere(deps.dataDir, ref.id, text, timeoutMs);
 		return { ...outcome, host: label };
 	}
-	const r = await runOmoMods(route.machine, deliverArgs(ref.id, timeoutMs, route.runner), text, timeoutMs + 30_000, run);
+	const r = await runAgentMods(route.machine, deliverArgs(ref.id, timeoutMs, route.runner), text, timeoutMs + 30_000, run);
 	return { ...remoteOutcome(route.machine, r), host: label };
 }
 

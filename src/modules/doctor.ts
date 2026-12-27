@@ -48,7 +48,7 @@ export async function collectDoctor(deps: StatusDeps): Promise<DoctorReport> {
 	};
 }
 
-const USAGE = "omo-mods doctor [--json] [--offline] [--engine-root PATH] | doctor --fleet [--json] | doctor --host-facts --json";
+const USAGE = "agent-mods doctor [--json] [--offline] [--engine-root PATH] | doctor --fleet [--json] | doctor --host-facts --json";
 
 /** Available without loading the dashboard or importing the installed engine's runtime. */
 export async function doctorCommand(argv: readonly string[], overrides: Partial<StatusDeps> = {}): Promise<number> {

@@ -141,7 +141,7 @@ test.each([
 		},
 	}];
 	const ctx = { agentDir, cwd: "/fixture", sessionManager: { getSessionId: () => "s1", getBranch: async () => entries }, ui: { notify: () => undefined } };
-	const store = new LearningStore(join(agentDir, "omo-mods/learning/proposals.json"));
+	const store = new LearningStore(join(agentDir, "agent-mods/learning/proposals.json"));
 	await learningCommand(`record ${outcome} entry-1 | FIXTURE_RESULT | task | lesson`, ctx);
 	expect(await store.read()).toHaveLength(accepted ? 1 : 0);
 	if (accepted) {
@@ -195,8 +195,8 @@ test("/review serves the project file and delivers submitted comments to the ses
 	let handler: ((args: string, ctx: ReviewCommandContext) => Promise<void>) | undefined;
 	let shutdown: (() => Promise<void>) | undefined;
 	const messages: string[] = [], notices: string[] = [];
-	const noOpen = process.env.OMO_MODS_NO_OPEN;
-	process.env.OMO_MODS_NO_OPEN = "1";
+	const noOpen = process.env.AGENT_MODS_NO_OPEN;
+	process.env.AGENT_MODS_NO_OPEN = "1";
 	try {
 		reviewModule({
 			registerCommand: (name, options) => { if (name === "review") handler = options.handler; },
@@ -218,8 +218,8 @@ test("/review serves the project file and delivers submitted comments to the ses
 		await shutdown?.();
 		await expect(fetch(new URL("/api/document", url))).rejects.toThrow();
 	} finally {
-		if (noOpen === undefined) delete process.env.OMO_MODS_NO_OPEN;
-		else process.env.OMO_MODS_NO_OPEN = noOpen;
+		if (noOpen === undefined) delete process.env.AGENT_MODS_NO_OPEN;
+		else process.env.AGENT_MODS_NO_OPEN = noOpen;
 	}
 });
 

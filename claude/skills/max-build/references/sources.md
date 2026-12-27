@@ -1,7 +1,7 @@
 # Sources
 
 This skill was written for the OmO agent and ported to Claude Code from
-omo-mods. The entries below record where its methods came from; OmO skill and
+agent-mods. The entries below record where its methods came from; OmO skill and
 tool names in them are history, not things to call.
 
 Port: `omo-features.md` and `code-mode.md` were replaced by

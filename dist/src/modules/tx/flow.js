@@ -108,5 +108,5 @@ export function correction(event, policy) {
     const content = policy.flow === "advise"
         ? `Present the implementation choice via ${policy.question}, recommended option first. Do not implement or repeat the report.`
         : `If assigned work remains, do the next authorized step and verify it. Do not repeat the report. If complete, stop. ${decision(policy.question)}`;
-    return { continue: true, entries: [{ type: "custom_message", customType: "omo-mods.tx-follow-through", display: false, content }] };
+    return { continue: true, entries: [{ type: "custom_message", customType: "agent-mods.tx-follow-through", display: false, content }] };
 }

@@ -63,7 +63,7 @@ posixTest("an omo started by a pane script is OmO again, not Bun", () => {
 	const seen = join(home, "seen");
 	writeFileSync(join(home, "omo"), `#!/bin/sh\necho "[$BUN_BE_BUN]" > '${seen}'\n`);
 	chmodSync(join(home, "omo"), 0o755);
-	Bun.spawnSync([execPath, join(import.meta.dir, "../bin/omo-mods.ts"), "setup"], {
+	Bun.spawnSync([execPath, join(import.meta.dir, "../bin/agent-mods.ts"), "setup"], {
 		env: { HOME: home, PATH: `${home}:/usr/bin:/bin`, OMO_CODING_AGENT_DIR: join(home, "agent"), BUN_BE_BUN: "1" },
 	});
 	expect(readFileSync(seen, "utf8").trim()).toBe("[]");
@@ -122,7 +122,7 @@ test("a standalone OmO that cannot start has no engine version instead of failin
 
 posixTest("a warning about a tested standalone OmO does not call the build untested", async () => {
 	const failures = [{ feature: "aside" as const, ok: false, detail: "gone" }];
-	expect(guardNotice(await standaloneVersions(standalone(), true), failures as never, [ENGINE])).toStartWith("omo-mods on OmO 5.1.184: switched off");
+	expect(guardNotice(await standaloneVersions(standalone(), true), failures as never, [ENGINE])).toStartWith("agent-mods on OmO 5.1.184: switched off");
 	expect(guardNotice(await standaloneVersions(standalone(), true), failures as never, [])).toContain("not yet tested");
 });
 
@@ -146,7 +146,7 @@ posixTest("outside a session, the version shown is the standalone OmO that PATH 
 
 posixTest("status describes the standalone OmO and never asks for an engine package", async () => {
 	const root = box();
-	writeFileSync(join(root, "package.json"), JSON.stringify({ version: "1.5.0", omoMods: { testedWith: [] } }));
+	writeFileSync(join(root, "package.json"), JSON.stringify({ version: "1.5.0", agentMods: { testedWith: [] } }));
 	const report = await collectStatus({ root, agentDir: root, standalone: () => standalone(), engineRoot: () => { throw new Error("asked for an engine package"); } });
 	expect(report.omo).toMatchObject({ version: "5.1.184", engine: ENGINE, standalone: true });
 	expect(renderStatus(report).join("\n")).toContain("OmO 5.1.184  (engine senpi 2026.12.22-7)");
@@ -174,7 +174,7 @@ posixTest("repair commands leave an older install alone when `omo` starts a comp
 	writeFileSync(join(older, "package.json"), JSON.stringify({ name: "omo-ai", version: "5.1.164", dependencies: { "@code-yeongyu/senpi": "2026.12.19-12" } }));
 	writeFileSync(join(engine, "package.json"), JSON.stringify({ name: "@code-yeongyu/senpi", version: "2026.12.19-12" }));
 	const repair = (args: string[], env: Record<string, string> = {}) => {
-		const run = Bun.spawnSync([execPath, join(import.meta.dir, "../bin/omo-mods.ts"), "repair", ...args], { env: { HOME: home, PATH: `${omo.root}:/usr/bin:/bin`, ...env } });
+		const run = Bun.spawnSync([execPath, join(import.meta.dir, "../bin/agent-mods.ts"), "repair", ...args], { env: { HOME: home, PATH: `${omo.root}:/usr/bin:/bin`, ...env } });
 		return { code: run.exitCode, text: `${run.stdout}${run.stderr}` };
 	};
 	for (const [action, code] of [["status", 0], ["apply", 1], ["recover", 1], ["revert", 1]] as const) {
@@ -183,7 +183,7 @@ posixTest("repair commands leave an older install alone when `omo` starts a comp
 		expect(text).toContain("OmO 5.1.184 is one compiled binary");
 		expect(text).not.toContain(older);
 	}
-	for (const named of [repair(["status", "--engine-root", engine]), repair(["status"], { OMO_MODS_ENGINE_ROOT: engine })]) {
+	for (const named of [repair(["status", "--engine-root", engine]), repair(["status"], { AGENT_MODS_ENGINE_ROOT: engine })]) {
 		expect(named.code).toBe(2);
 		expect(named.text).toContain(`unsupported: ${engine}`);
 	}
@@ -194,9 +194,9 @@ test("the runner list counts standalone sessions but not that binary's services,
 	const isSession = new Function(`${body}return isSession;`)() as (args: string) => boolean;
 	const omo = "/home/bop/.omo/binary-runtime/5.1.184/omo";
 	const cli = "/home/bop/.bun/bin/bun /home/bop/x/senpi/dist/bundle/cli.js";
-	for (const args of [omo, `${omo} --senpi-osc7577-token-fd=5`, `${omo} --session /home/bop/a.jsonl`, `${omo} explain bin/omo-mods.ts`, cli, `${cli} --session a`]) expect([args, isSession(args)]).toEqual([args, true]);
+	for (const args of [omo, `${omo} --senpi-osc7577-token-fd=5`, `${omo} --session /home/bop/a.jsonl`, `${omo} explain bin/agent-mods.ts`, cli, `${cli} --session a`]) expect([args, isSession(args)]).toEqual([args, true]);
 	for (const args of [`${omo} -p hello`, `${omo} --no-extensions -p hello`, `${omo} --print hi`, `${omo} --mode rpc --multi-session`, `${omo} --internal-rpc-host-supervisor --socket x`,
-		`${omo} host ensure`, `${omo} /home/bop/omo-mods/bin/omo-mods.ts runner switch`, `${omo} /Users/bop/my mods/bin/omo-mods.ts timer --watch`, `${cli} --mode rpc`, `python3 -u /home/bop/.omo/binary-runtime/5.1.184/node_modules/x/prelude.py`, "vim omo"]) {
+		`${omo} host ensure`, `${omo} /home/bop/agent-mods/bin/agent-mods.ts runner switch`, `${omo} /Users/bop/my mods/bin/agent-mods.ts timer --watch`, `${cli} --mode rpc`, `python3 -u /home/bop/.omo/binary-runtime/5.1.184/node_modules/x/prelude.py`, "vim omo"]) {
 		expect([args, isSession(args)]).toEqual([args, false]);
 	}
 });

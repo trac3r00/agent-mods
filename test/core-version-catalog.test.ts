@@ -52,13 +52,13 @@ test("generation from a package fixture writes the files and detects drift after
 	mkdirSync(join(dir, "docs"));
 	cpSync(join(repo, "compat"), join(dir, "compat"), { recursive: true });
 	writeFileSync(join(dir, "README.md"), readFileSync(join(repo, "README.md")));
-	const manifest = JSON.parse(readFileSync(join(repo, "package.json"), "utf8")) as { omoMods: { testedWith: string[] } };
-	manifest.omoMods.testedWith = ["2026.10.10-6"];
+	const manifest = JSON.parse(readFileSync(join(repo, "package.json"), "utf8")) as { agentMods: { testedWith: string[] } };
+	manifest.agentMods.testedWith = ["2026.10.10-6"];
 	writeFileSync(join(dir, "package.json"), JSON.stringify(manifest));
 	expect(writeVersionCatalog(dir).sort()).toEqual(["README.md", "docs/compatibility.md"]);
 	expect(staleFiles(dir)).toEqual([]);
 	expect(readFileSync(join(dir, "README.md"), "utf8")).toContain("OmO%20tested-5.1.24-");
-	manifest.omoMods.testedWith.push("2026.12.9");
+	manifest.agentMods.testedWith.push("2026.12.9");
 	writeFileSync(join(dir, "package.json"), JSON.stringify(manifest));
 	expect(staleFiles(dir).sort()).toEqual(["README.md", "docs/compatibility.md"]);
 });

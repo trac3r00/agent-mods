@@ -28,17 +28,17 @@ function verify(tree) {
 	for (const entry of pkg.pi.extensions) {
 		if (!lstatSync(join(tree, entry)).isFile()) throw new Error(`invalid extension: ${entry}`);
 	}
-	const cli = join(tree, "dist/bin/omo-mods.js");
-	if (join(tree, pkg.bin["omo-mods"]) !== cli) throw new Error("CLI entry does not match install.sh");
+	const cli = join(tree, "dist/bin/agent-mods.js");
+	if (join(tree, pkg.bin["agent-mods"]) !== cli) throw new Error("CLI entry does not match install.sh");
 	chmodSync(cli, 0o755);
 	const version = execFileSync(process.execPath, [cli, "--version"], { cwd: tree, encoding: "utf8", timeout: 15_000 });
-	if (version.trim() !== `omo-mods ${pkg.version}`) throw new Error(`CLI version does not match ${pkg.version}`);
+	if (version.trim() !== `agent-mods ${pkg.version}`) throw new Error(`CLI version does not match ${pkg.version}`);
 }
 
 function build(output) {
 	const git = (...args) => execFileSync("git", ["--git-dir=.git", "--work-tree=.", ...args], { cwd: root, encoding: "utf8" });
 	const revision = git("rev-parse", "--verify", "HEAD^{commit}").trim();
-	const scratch = mkdtempSync(join(dirname(output), ".omo-mods-build-"));
+	const scratch = mkdtempSync(join(dirname(output), ".agent-mods-build-"));
 	try {
 		const source = join(scratch, "source");
 		const tree = join(scratch, "tree");
@@ -55,7 +55,7 @@ function build(output) {
 		for (const name of [...runtime, "dist"]) renameSync(join(source, name), join(tree, name));
 		verify(tree);
 		renameSync(tree, output);
-		process.stdout.write(`omo-mods ${revision} -> ${output}\n`);
+		process.stdout.write(`agent-mods ${revision} -> ${output}\n`);
 	} finally {
 		rmSync(scratch, { recursive: true, force: true });
 	}

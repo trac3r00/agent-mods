@@ -64,7 +64,7 @@ export default function usageModule(pi: ExtensionAPI, hub: Hub): void {
 	const rt = new UsageRuntime();
 	registerTaskRouting(pi, rt);
 	const run = createUsageActions(rt);
-	// Per session: the API switch omo-mods made, so it can switch back once ChatGPT or Claude quota returns.
+	// Per session: the API switch agent-mods made, so it can switch back once ChatGPT or Claude quota returns.
 	// setSessionModel, not setModel: an automatic switch must not become the global default model.
 	const apiFallback = new ApiFallbackRouter<NonNullable<ExtensionContext["model"]>>((model) => pi.setSessionModel(model));
 	pi.on("model_select", (_event, ctx) => apiFallback.noteModelSelected(ctx.sessionManager.getSessionId()));

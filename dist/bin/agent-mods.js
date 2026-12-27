@@ -5,7 +5,7 @@ delete process.env.BUN_BE_BUN; // slop-ok: Bun's own flag, set by scriptCommand;
 // Repair, version and status must remain usable even when the normal dashboard/runtime imports are broken.
 if (process.argv[2] === "--version" || process.argv[2] === "-v" || process.argv[2] === "version") {
     const { packageVersion } = await import("../src/modules/status.js");
-    process.stdout.write(`omo-mods ${packageVersion()}\n`);
+    process.stdout.write(`agent-mods ${packageVersion()}\n`);
 }
 else if (process.argv[2] === "status") {
     const { statusCommand } = await import("../src/modules/status.js");
@@ -96,7 +96,7 @@ async function setupBundleCommand(command, args) {
         }
         const source = args.find((arg) => !arg.startsWith("-"));
         if (!source) {
-            process.stdout.write("usage: omo-mods import-setup <FILE|DIR> [--dry-run] [--with-credentials]\n");
+            process.stdout.write("usage: agent-mods import-setup <FILE|DIR> [--dry-run] [--with-credentials]\n");
             return 1;
         }
         const dryRun = args.includes("--dry-run");
@@ -132,39 +132,39 @@ async function dashboardMain() {
         import("../src/modules/dashboard/teardown.js"),
     ]);
     function printHelp() {
-        process.stdout.write(`omo-mods - add-ons for OmO
+        process.stdout.write(`agent-mods - add-ons for OmO
 
-  omo-mods --version                                    Print this extension's version
-  omo-mods status [--json] [--offline]                  Version, OmO registration, update check, installed OmO and its repair state; exit 1 if something needs attention
-  omo-mods doctor [--json] [--engine-root PATH]         Read-only registration, repair and engine-contract diagnostics, including unreviewed builds
-  omo-mods skills health [--json]                       Read-only skill check: active vs shadowed copies and routing references to skills that are not installed
-  omo-mods doctor --fleet [--json]                      Compare OmO, omo-mods, hotfixes, PATH and Herdr reporters across every machine hc reaches
-  omo-mods web [usage|skills|activity|setup]            Open the dashboard in your browser (chat needs a running OmO: /mods chat)
-  omo-mods usage [status|json]                          Usage, quota and token stats from stored data
-  omo-mods usage pin <provider> <name> | auto <provider>  Select a subscription account or resume automatic routing
-  omo-mods usage pins --json                            Live subscription pins and account names (no secrets)
-  omo-mods usage snapshot [--write path]                Versioned machine-readable snapshot; exit 0 ok, 3 stale, 4 all exhausted, 5 spend cap reached
-  omo-mods activity [--watch]                           Background tasks and Herdr agents
-  omo-mods dashboard agent --owner PANE               A subagent or background job's live tab view
-  omo-mods timer [--watch]                              The running OmO timer
-  omo-mods herdr doctor|recover|watch                   Check a Herdr window for a freeze, end a frozen one, or watch continuously
-  omo-mods herdr install                                Install the OmO, Quota and Agents panels and the omo-main layout into Herdr.app
-  omo-mods herdr link-handler install|uninstall|status   Register or remove the omo-open file handler
-  omo-mods runner status|run|resume|push|pull|switch|setup  Heavy work on remote omo-runner hosts; switch = pane over every runner session (omo-mods runner help)
-  omo-mods session send <omo://ref> [text|-] [--json]   Message the session a Session Ref names over its SSH/Herdr route (no OmO account relay); session resolve <ref> shows the route
-  omo-mods sync preview|fetch|once|watch|status|apply-settings   Share selected OmO project context via a private hub (see docs/sync.md)
-  omo-mods setup                                        Register this npm install with OmO (once, after npm i -g omo-mods)
-  omo-mods update [--ref BRANCH|TAG]                     Update omo-mods through the public installer (not OmO itself)
-  omo-mods export-setup [-o FILE] [--with-credentials]  Pack your models, roles, providers and skills into one .tar.gz for another machine (secrets redacted unless --with-credentials)
-  omo-mods import-setup <FILE|DIR> [--dry-run] [--with-credentials]  Apply such a bundle: backs up what it changes, never overwrites your skills or providers
-  omo-mods upgrade [version|latest|beta|installed|reviewed] [--no-wait|--force|--when-idle] [--allow-unreviewed]  Update OmO and apply reviewed repairs; explicit --allow-unreviewed permits stock OmO without repairs
-  omo-mods repair status|apply|recover|revert [--engine-root PATH]   Offline runtime repairs (stop OmO first)
-  omo-mods hotfix status [--json] [--engine-root PATH]    Inspect engine fixes and runtime copies without applying changes
-  omo-mods hotfix apply|revert [--engine-root PATH]       Manage engine fixes; applied automatically at session start and after OmO updates
-  omo-mods slack chats|unread|open [CHAT]|read|draft|send|clear|status-set|status-clear|dnd|login|logout|status [--json] Slack API + desktop control; sends/status/DND changes need approval
-  omo-mods discord chats|read|draft|send|clear|login|logout|status [--json]   Discord: bot API, desktop app as fallback; sends only an approved draft
-  omo-mods proxy start|stop|status --provider opencode-go [--port N]  OpenCode Go gateway with bounded pre-output retries
-  omo-mods aside-mcp                                    Read-only MCP server Aside starts itself (set up with /aside mcp install)
+  agent-mods --version                                    Print this extension's version
+  agent-mods status [--json] [--offline]                  Version, OmO registration, update check, installed OmO and its repair state; exit 1 if something needs attention
+  agent-mods doctor [--json] [--engine-root PATH]         Read-only registration, repair and engine-contract diagnostics, including unreviewed builds
+  agent-mods skills health [--json]                       Read-only skill check: active vs shadowed copies and routing references to skills that are not installed
+  agent-mods doctor --fleet [--json]                      Compare OmO, agent-mods, hotfixes, PATH and Herdr reporters across every machine hc reaches
+  agent-mods web [usage|skills|activity|setup]            Open the dashboard in your browser (chat needs a running OmO: /mods chat)
+  agent-mods usage [status|json]                          Usage, quota and token stats from stored data
+  agent-mods usage pin <provider> <name> | auto <provider>  Select a subscription account or resume automatic routing
+  agent-mods usage pins --json                            Live subscription pins and account names (no secrets)
+  agent-mods usage snapshot [--write path]                Versioned machine-readable snapshot; exit 0 ok, 3 stale, 4 all exhausted, 5 spend cap reached
+  agent-mods activity [--watch]                           Background tasks and Herdr agents
+  agent-mods dashboard agent --owner PANE               A subagent or background job's live tab view
+  agent-mods timer [--watch]                              The running OmO timer
+  agent-mods herdr doctor|recover|watch                   Check a Herdr window for a freeze, end a frozen one, or watch continuously
+  agent-mods herdr install                                Install the OmO, Quota and Agents panels and the omo-main layout into Herdr.app
+  agent-mods herdr link-handler install|uninstall|status   Register or remove the omo-open file handler
+  agent-mods runner status|run|resume|push|pull|switch|setup  Heavy work on remote omo-runner hosts; switch = pane over every runner session (agent-mods runner help)
+  agent-mods session send <omo://ref> [text|-] [--json]   Message the session a Session Ref names over its SSH/Herdr route (no OmO account relay); session resolve <ref> shows the route
+  agent-mods sync preview|fetch|once|watch|status|apply-settings   Share selected OmO project context via a private hub (see docs/sync.md)
+  agent-mods setup                                        Register this npm install with OmO (once, after npm i -g agent-mods)
+  agent-mods update [--ref BRANCH|TAG]                     Update agent-mods through the public installer (not OmO itself)
+  agent-mods export-setup [-o FILE] [--with-credentials]  Pack your models, roles, providers and skills into one .tar.gz for another machine (secrets redacted unless --with-credentials)
+  agent-mods import-setup <FILE|DIR> [--dry-run] [--with-credentials]  Apply such a bundle: backs up what it changes, never overwrites your skills or providers
+  agent-mods upgrade [version|latest|beta|installed|reviewed] [--no-wait|--force|--when-idle] [--allow-unreviewed]  Update OmO and apply reviewed repairs; explicit --allow-unreviewed permits stock OmO without repairs
+  agent-mods repair status|apply|recover|revert [--engine-root PATH]   Offline runtime repairs (stop OmO first)
+  agent-mods hotfix status [--json] [--engine-root PATH]    Inspect engine fixes and runtime copies without applying changes
+  agent-mods hotfix apply|revert [--engine-root PATH]       Manage engine fixes; applied automatically at session start and after OmO updates
+  agent-mods slack chats|unread|open [CHAT]|read|draft|send|clear|status-set|status-clear|dnd|login|logout|status [--json] Slack API + desktop control; sends/status/DND changes need approval
+  agent-mods discord chats|read|draft|send|clear|login|logout|status [--json]   Discord: bot API, desktop app as fallback; sends only an approved draft
+  agent-mods proxy start|stop|status --provider opencode-go [--port N]  OpenCode Go gateway with bounded pre-output retries
+  agent-mods aside-mcp                                    Read-only MCP server Aside starts itself (set up with /aside mcp install)
 
 Inside OmO: /mods, /usage, /skills, /activity. Live quota refresh and account routing run inside OmO.\n`);
     }
@@ -411,7 +411,7 @@ Inside OmO: /mods, /usage, /skills, /activity. Live quota refresh and account ro
                 const ownerIndex = argv.indexOf("--owner");
                 const ownerPane = ownerIndex >= 0 ? argv[ownerIndex + 1] : ownPane;
                 if (arg !== "agent" || !ownerPane) {
-                    process.stdout.write("usage: omo-mods dashboard agent --owner <herdr pane id of the OmO session>\n");
+                    process.stdout.write("usage: agent-mods dashboard agent --owner <herdr pane id of the OmO session>\n");
                     return 1;
                 }
                 const { agentPaneRenderer, mtimeCache, PANE_IDLE_MS } = await import("../src/modules/dashboard/watch.js");
@@ -457,7 +457,7 @@ Inside OmO: /mods, /usage, /skills, /activity. Live quota refresh and account ro
                     return 0;
                 }
                 if ((arg === "recover" || arg === "watch") && inHerdrCore()) {
-                    process.stdout.write("Herdr.app (herdr-core) draws its own window; the freeze watchdog only applies to the terminal herdr client. omo-mods herdr doctor checks herdr-core.\n");
+                    process.stdout.write("Herdr.app (herdr-core) draws its own window; the freeze watchdog only applies to the terminal herdr client. agent-mods herdr doctor checks herdr-core.\n");
                     return 0;
                 }
                 if (arg === "recover" || arg === "watch") {
@@ -510,7 +510,7 @@ Inside OmO: /mods, /usage, /skills, /activity. Live quota refresh and account ro
                 }));
                 const url = await hub.open(arg ?? "usage");
                 openInBrowser(url);
-                process.stdout.write(`OmO Mods dashboard: ${url}\n(ctrl+c to stop)\n`);
+                process.stdout.write(`Agent Mods dashboard: ${url}\n(ctrl+c to stop)\n`);
                 setInterval(() => undefined, 60_000);
                 await new Promise((resolve) => process.once("SIGINT", () => resolve()));
                 await hub.close();

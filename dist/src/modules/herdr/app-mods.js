@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { homedir } from "node:os";
 import { basename, dirname, join, posix, relative, sep, win32 } from "node:path";
 import { commandOnPath, extensionPackageRoot } from "../../shared/paths.js";
-/** Panels that read omo-mods' data folder; each gets the folder in a paths.json beside its main.js. */
+/** Panels that read agent-mods' data folder; each gets the folder in a paths.json beside its main.js. */
 const READS_DATA = ["omo-session", "omo-quota", "omo-agents", "omo-sidebar-agents", "omo-plugins", "omo-bots", "omo-agent-view", "omo-runners", "omo-render", "omo-tabs", "omo-machines"];
 /** Modules in omo-session that the installer copies beside every mod file importing them (mods cannot import across folders). */
 const SHARED_FIRST = ["remote.js", "watch.js"];
@@ -21,7 +21,7 @@ function listFiles(dir) {
     return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? listFiles(join(dir, entry.name)) : [join(dir, entry.name)]));
 }
 /**
- * Copies omo-mods' herdr-app layout and panel mods (the package's `herdr-app/` folder) into Herdr.app's home,
+ * Copies agent-mods' herdr-app layout and panel mods (the package's `herdr-app/` folder) into Herdr.app's home,
  * writing only files whose content differs, and returns their paths relative to that home. Herdr.app hot-reloads
  * a mod on every save, so each file lands through a hidden temp file (which Herdr ignores) and a rename. Does
  * nothing when Herdr.app has no home folder yet.
@@ -49,11 +49,11 @@ export function installAppMods(dataDir, options = {}) {
     const windows = platform === "win32";
     const path = windows ? win32 : posix;
     const data = { dataDir: windows ? dataDir.replaceAll("\\", "/") : dataDir };
-    const devCli = join(dirname(source), "bin", "omo-mods.ts");
+    const devCli = join(dirname(source), "bin", "agent-mods.ts");
     const ownBun = path.join(env.BUN_INSTALL || path.join(userHome(env, platform), ".bun"), "bin", windows ? "bun.exe" : "bun");
     const cli = {
         ...data,
-        cliPath: existsSync(devCli) ? path.normalize(devCli) : path.join(dirname(source), "dist", "bin", "omo-mods.js"),
+        cliPath: existsSync(devCli) ? path.normalize(devCli) : path.join(dirname(source), "dist", "bin", "agent-mods.js"),
         bunPath: existsSync(ownBun) ? ownBun : commandOnPath("bun", env, platform) ?? ownBun,
     };
     for (const mod of READS_DATA) {

@@ -177,7 +177,7 @@ test("Slack status confirmation preserves literal text, emoji and expiration in 
 	expect(await messagingCommand("slack", ["status-set", "--json", "--emoji", ":rice:", "--expires", "30m", "--", text], h.io)).toBe(2);
 	expect(h.result()).toMatchObject({
 		confirmation_required: true, text, emoji: ":rice:", expires: "30m",
-		rerun: "omo-mods slack status-set --emoji :rice: --expires 30m --yes -- '--점심 O'\\''Brien $HOME'",
+		rerun: "agent-mods slack status-set --emoji :rice: --expires 30m --yes -- '--점심 O'\\''Brien $HOME'",
 	});
 	expect(h.posts).toEqual([]);
 });
@@ -190,7 +190,7 @@ test("unverified Discord login and unconfirmed Slack administrative actions neve
 	expect(writes).toBe(0);
 	expect(await messagingCommand("slack", ["status-set", "fixture", "--json"], h.io)).toBe(2);
 	expect(h.result()).toMatchObject({ confirmation_required: true });
-	expect(h.result()).toMatchObject({ rerun: "omo-mods slack status-set --expires today --yes -- 'fixture'" });
+	expect(h.result()).toMatchObject({ rerun: "agent-mods slack status-set --expires today --yes -- 'fixture'" });
 	expect(h.posts).toEqual([]);
 });
 test("AX parsing preserves only message descendants and rejects cycles and ambiguous composers", () => {

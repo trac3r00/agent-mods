@@ -9,7 +9,7 @@ import { defaultExec, probeAll, probeRunner, rankRunners, ssh } from "./remote.j
 import { quoteRemotePath } from "../../shared/shell.js";
 import { pullRepo, pushRepo, quote } from "./sync.js";
 import { switcherPane } from "./switch.js";
-export const RUNNER_HELP = `omo-mods runner - heavy OmO work on remote runners (config: ${configPath(extensionDataDir(resolveAgentDir()))})
+export const RUNNER_HELP = `agent-mods runner - heavy OmO work on remote runners (config: ${configPath(extensionDataDir(resolveAgentDir()))})
   runner policy                                Show the execution-only worker chain and coordinator responsibilities
   runner status [--json]                       Each runner: reachable, load, memory, omo version, live sessions and their workflow
   runner run <repo> <prompt...> [--to NAME] [--name LABEL]
@@ -67,7 +67,7 @@ async function choose(config, to, exec) {
     }
     const runners = config.runners.filter((r) => !r.computeVia);
     if (runners.length === 0)
-        throw new Error("no runners configured; run `omo-mods runner setup add NAME ...` or read skills/orchestrations/references/runners.md");
+        throw new Error("no runners configured; run `agent-mods runner setup add NAME ...` or read skills/orchestrations/references/runners.md");
     const ranked = rankRunners(await probeAll(runners, exec));
     const best = ranked[0];
     if (!best || !best.up)
@@ -110,7 +110,7 @@ export async function runnerCommand(argv, deps = {}) {
                 const name = flag(rest, "--name");
                 const result = await runOnRunner({ repo, prompt, runner, ...(name ? { name } : {}), exec, log: out, spaces: spacesPath(dataDir) });
                 out(`started on ${runner.name} in ${result.core ? "hc terminal" : "Herdr pane"} ${result.paneId} (space "${result.label}")`);
-                out(`watch: ${result.core ? `hc read ${result.paneId}` : `herdr pane read ${result.paneId}`} | tail -20   automatic collection; recovery: omo-mods runner pull ${quote(result.cwd)} --to ${runner.name} --job ${result.jobId}`);
+                out(`watch: ${result.core ? `hc read ${result.paneId}` : `herdr pane read ${result.paneId}`} | tail -20   automatic collection; recovery: agent-mods runner pull ${quote(result.cwd)} --to ${runner.name} --job ${result.jobId}`);
                 return 0;
             }
             case "resume": {
@@ -122,7 +122,7 @@ export async function runnerCommand(argv, deps = {}) {
                 const runner = await choose(config, flag(rest, "--to"), exec);
                 const result = await resumeOnRunner({ repo, sessionFile, runner, exec, log: out, spaces: spacesPath(dataDir) });
                 out(`resumed on ${runner.name} in ${result.core ? "hc terminal" : "Herdr pane"} ${result.paneId} (space "${result.label}")`);
-                out(`automatic collection on exit; recovery: omo-mods runner pull ${quote(result.cwd)} --to ${runner.name} --job ${result.jobId}`);
+                out(`automatic collection on exit; recovery: agent-mods runner pull ${quote(result.cwd)} --to ${runner.name} --job ${result.jobId}`);
                 return 0;
             }
             case "push": {
@@ -170,7 +170,7 @@ export async function runnerCommand(argv, deps = {}) {
                     },
                 });
                 if (!deps.watch)
-                    throw new Error("switch needs a terminal pane (run inside Herdr: omo-mods runner switch)");
+                    throw new Error("switch needs a terminal pane (run inside Herdr: agent-mods runner switch)");
                 await deps.watch(pane);
                 return 0;
             }
@@ -191,7 +191,7 @@ async function setup(argv, config, path, exec, out) {
     if (action === "provider") {
         const provider = rest[0];
         if (provider !== "pve" && provider !== "ssh") {
-            out("usage: omo-mods runner setup provider pve|ssh");
+            out("usage: agent-mods runner setup provider pve|ssh");
             return 2;
         }
         writeRunnerConfig(path, { ...config, provider: provider });
@@ -201,7 +201,7 @@ async function setup(argv, config, path, exec, out) {
     if (action === "add") {
         const [name, ...pairs] = rest;
         if (!name) {
-            out("usage: omo-mods runner setup add NAME [host=H] [ip=IP] [user=U] [vmid=N] [cores=N] [memGb=N] [omo=PATH] [srcDir=PATH] [computeVia=ALIAS]");
+            out("usage: agent-mods runner setup add NAME [host=H] [ip=IP] [user=U] [vmid=N] [cores=N] [memGb=N] [omo=PATH] [srcDir=PATH] [computeVia=ALIAS]");
             return 2;
         }
         const entry = { name };
@@ -222,7 +222,7 @@ async function setup(argv, config, path, exec, out) {
     if (action === "remove") {
         const name = rest[0];
         if (!name) {
-            out("usage: omo-mods runner setup remove NAME");
+            out("usage: agent-mods runner setup remove NAME");
             return 2;
         }
         writeRunnerConfig(path, { ...config, runners: config.runners.filter((r) => r.name !== name) });
@@ -267,6 +267,6 @@ ${runnerCheck} 2>&1 || echo "runner policy missing prerequisites"`, exec, { time
         out(`wrote defaults to ${path}`);
         return 0;
     }
-    out("usage: omo-mods runner setup provider|add|remove|show|check|init");
+    out("usage: agent-mods runner setup provider|add|remove|show|check|init");
     return 2;
 }

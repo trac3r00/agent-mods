@@ -12,7 +12,7 @@ const box = useTempDir("dashboard-automations-");
 const NOW = new Date(2026, 10, 2, 9, 0, 0).getTime();
 function scope(): AutomationScope {
 	const agentDir = box();
-	return { agentDir, dataDir: join(agentDir, "omo-mods"), sessionId: "main", pane: "pane/unsafe" };
+	return { agentDir, dataDir: join(agentDir, "agent-mods"), sessionId: "main", pane: "pane/unsafe" };
 }
 
 test.each([

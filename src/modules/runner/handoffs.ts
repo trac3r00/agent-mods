@@ -8,7 +8,7 @@ import { jobDirectory } from "./jobs.ts";
 import { listPanes, readSpaces, type HerdrPane, type SpaceRecord, spacesPath } from "./launch.ts";
 import { expandSessionPath, probeAll, type RemoteSession, type RunnerStatus, type TodoCount } from "./remote.ts";
 
-/** Work handed off to an omo-runner from this machine (`omo-mods runner run|resume`), as the Agents pane lists it. */
+/** Work handed off to an omo-runner from this machine (`agent-mods runner run|resume`), as the Agents pane lists it. */
 export interface RunnerHandoff {
 	runner: string;
 	repo: string;

@@ -3,7 +3,7 @@
 //   bun scripts/compat.ts [latest|installed|<omo-ai version>]
 // Installs the candidate into a throwaway folder (never the real install), points
 // .host/senpi at it, runs typecheck + tests + seam probes + API diff, then restores
-// the link. A pass records the engine build in package.json (omoMods.testedWith).
+// the link. A pass records the engine build in package.json (agentMods.testedWith).
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -109,9 +109,9 @@ function runChecks(engineDir: string, fullCheck: boolean): { checks: Check[]; me
 
 function recordPass(senpi: string, members: string[]): void {
 	const pkgPath = join(root, "package.json");
-	const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { omoMods?: { testedWith?: string[] } };
-	const tested = [...new Set([...(pkg.omoMods?.testedWith ?? []), senpi])].slice(-10);
-	pkg.omoMods = { ...pkg.omoMods, testedWith: tested };
+	const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { agentMods?: { testedWith?: string[] } };
+	const tested = [...new Set([...(pkg.agentMods?.testedWith ?? []), senpi])].slice(-10);
+	pkg.agentMods = { ...pkg.agentMods, testedWith: tested };
 	writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
 	writeFileSync(join(compatDir, "baseline.json"), `${JSON.stringify({ members }, null, 2)}\n`);
 	writeVersionCatalog(root);

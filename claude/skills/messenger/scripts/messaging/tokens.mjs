@@ -17,7 +17,7 @@ export function parseToken(service, input) {
 	}
 }
 const SERVICE = "claude-mods.messaging";
-const OMO_SERVICE = "omo-mods.messaging";
+const OMO_SERVICE = "agent-mods.messaging";
 const copyCommand = (read, service) => `${read} | ${CLI} ${service} login`;
 
 /** Windows and Linux: the vaultwarden skill's secret store. */
@@ -45,7 +45,7 @@ export class FileTokens {
 	async remove(service) {
 		await this.store((store) => store.remove(service));
 	}
-	/** The user's command to copy a token omo-mods left in the desktop keyring; its files under ~/.omo are never opened. */
+	/** The user's command to copy a token agent-mods left in the desktop keyring; its files under ~/.omo are never opened. */
 	async omoCopyCommand(service) {
 		if (this.platform !== "linux") return undefined;
 		const args = ["lookup", "service", OMO_SERVICE, "account", service];
@@ -86,9 +86,9 @@ export class Keychain {
 		const result = await this.run({ command: "/usr/bin/security", args: ["delete-generic-password", "-s", `${SERVICE}.${service}`, "-a", "claude-mods"] });
 		if (result.code !== 0 && result.code !== 44) throw new MessagingError("keychain", "Cannot remove the token from Keychain. Unlock it and try again.");
 	}
-	/** The user's command to copy a token omo-mods stored; this only checks that the item exists (no -w). */
+	/** The user's command to copy a token agent-mods stored; this only checks that the item exists (no -w). */
 	async omoCopyCommand(service) {
-		const args = ["find-generic-password", "-s", `${OMO_SERVICE}.${service}`, "-a", "omo-mods"];
+		const args = ["find-generic-password", "-s", `${OMO_SERVICE}.${service}`, "-a", "agent-mods"];
 		const found = await this.run({ command: "/usr/bin/security", args });
 		return found.code === 0 ? copyCommand(`security ${args.join(" ")} -w`, service) : undefined;
 	}

@@ -25,7 +25,7 @@ every login. Give one login a stale reading and the other a fresh exhausted
 one. If swapping their order changes the decision, replay both orders against
 the real router. Compare model and implementation over the bounded inputs.
 
-Use the project's verification command (`bun scripts/formal.ts` in omo-mods)
+Use the project's verification command (`bun scripts/formal.ts` in agent-mods)
 or a trusted TLA-ts CLI with `-noGenerateSpecTE path/to/model.tla.ts`.
 The Intelligence hook reports mapped changes at run end, not before your
 answer. Don't claim a pending run. For a new invariant, weaken a guard in

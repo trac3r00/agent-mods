@@ -3,7 +3,7 @@ import { delay } from "./http.js";
 import { startGoProxyServer } from "./go-server.js";
 import { GO_PROXY_APIS } from "./go-routing.js";
 import { clearProxyState, proxyAlive, proxyBuild, readProxyState, writeProxyState } from "./state.js";
-const USAGE = "usage: omo-mods proxy start|stop|status --provider opencode-go [--agent-dir PATH] [--port N] [--foreground]";
+const USAGE = "usage: agent-mods proxy start|stop|status --provider opencode-go [--agent-dir PATH] [--port N] [--foreground]";
 const LABEL = "proxy (opencode-go)";
 const WAIT_MS = 5_000;
 const POLL_MS = 100;

@@ -146,5 +146,5 @@ export async function withSlotsLock(dataDir, ownerPane, work, waitMs = 5_000) {
     }
 }
 export function agentPaneCommand(ownerPane) {
-    return scriptCommand(join(extensionPackageRoot(), "bin", "omo-mods.ts"), "dashboard", "agent", "--owner", ownerPane, "--agent-dir", resolveAgentDir());
+    return scriptCommand(join(extensionPackageRoot(), "bin", "agent-mods.ts"), "dashboard", "agent", "--owner", ownerPane, "--agent-dir", resolveAgentDir());
 }

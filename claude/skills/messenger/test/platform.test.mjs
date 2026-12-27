@@ -39,11 +39,11 @@ test("a chat token reads back here, is not readable in its file, and is gone aft
 	assert.deepEqual(existsSync(folder) ? readdirSync(folder) : [], []);
 });
 
-test("a token left by omo-mods is offered as a command and never read or stored", async (t) => {
+test("a token left by agent-mods is offered as a command and never read or stored", async (t) => {
 	const calls = [];
 	const keychain = new Keychain(async (req) => {
 		calls.push(req);
-		return { code: req.args.includes("omo-mods.messaging.slack") ? 0 : 44, stdout: "" };
+		return { code: req.args.includes("agent-mods.messaging.slack") ? 0 : 44, stdout: "" };
 	});
 	const output = [];
 	const notices = [];
@@ -54,9 +54,9 @@ test("a token left by omo-mods is offered as a command and never read or stored"
 	assert.equal(await messagingCommand("slack", ["status", "--json"], io), 0);
 	assert.deepEqual(JSON.parse(output[0]), { path: "accessibility", installed: false, note: "fixture" });
 	assert.equal(notices.length, 1);
-	assert.ok(notices[0].endsWith(`security find-generic-password -s omo-mods.messaging.slack -a omo-mods -w | ${CLI} slack login`));
+	assert.ok(notices[0].endsWith(`security find-generic-password -s agent-mods.messaging.slack -a agent-mods -w | ${CLI} slack login`));
 	assert.ok(calls.every((call) => call.args[0] === "find-generic-password"));
-	const old = calls.find((call) => call.args.includes("omo-mods.messaging.slack"));
+	const old = calls.find((call) => call.args.includes("agent-mods.messaging.slack"));
 	assert.ok(!old.args.includes("-w"));
 	assert.equal(await messagingCommand("discord", ["status", "--json"], io), 0);
 	assert.equal(notices.length, 1);
@@ -66,7 +66,7 @@ test("the Linux copy command never carries the token, and other platforms offer 
 	const dir = scratch(t);
 	const found = async () => ({ code: 0, stdout: "c2VjcmV0" });
 	const offered = await new FileTokens(dir, "linux", found).omoCopyCommand("discord");
-	assert.equal(offered, `secret-tool lookup service omo-mods.messaging account discord | base64 -d | ${CLI} discord login`);
+	assert.equal(offered, `secret-tool lookup service agent-mods.messaging account discord | base64 -d | ${CLI} discord login`);
 	assert.equal(await new FileTokens(dir, "linux", async () => { throw new Error("not installed"); }).omoCopyCommand("discord"), undefined);
 	assert.equal(await new FileTokens(dir, "win32", found).omoCopyCommand("discord"), undefined);
 });

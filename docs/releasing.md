@@ -1,9 +1,9 @@
-# Releasing omo-mods
+# Releasing agent-mods
 
 A release is a version commit and a `vX.Y.Z` tag on GitHub. Users install and update from the git
 checkout with `install.sh`, or on Windows from GitHub's zip with `install.ps1` (or `/mods update`); nothing is published to npm. The runtime-repair recipes
 embed short excerpts of `omo-ai` and Senpi code (see `src/modules/repair/recipes/PROVENANCE.md`). Their terms are in
-[THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md), which ships with every copy; omo-mods stays free of charge because of them.
+[THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md), which ships with every copy; agent-mods stays free of charge because of them.
 
 ## Build a local release tree
 
@@ -11,8 +11,8 @@ After [developer setup](../CONTRIBUTING.md#set-up), commit the source you want t
 checkout, with Git and `tar` on PATH, choose a **new** directory under an existing parent:
 
 ```sh
-npm run release:tree -- ../omo-mods-runtime
-node ../omo-mods-runtime/dist/bin/omo-mods.js --version
+npm run release:tree -- ../agent-mods-runtime
+node ../agent-mods-runtime/dist/bin/agent-mods.js --version
 ```
 
 The command prints the source commit and output path. It builds **HEAD**, not the index or working
@@ -31,7 +31,7 @@ production dependencies. Running the builder does not install, register, tag or 
 **Migration boundary:** a source-only commit can build this tree, but is **not** yet a valid
 `install.sh --ref` target. Keep rebuilding and committing `dist/` on installable branches and tags.
 The installer expects the CLI before it installs production dependencies; it does not compile
-TypeScript. `omo-mods update` and `/mods update` still update Git checkouts, not an extracted
+TypeScript. `agent-mods update` and `/mods update` still update Git checkouts, not an extracted
 directory. Do not point them at this output. Retiring tracked `dist/` requires an installable
 generated Git ref or a coordinated installer and updater change, plus a change to the local
 `dist/` parity gate and release cut. This command changes none of those paths.
@@ -39,7 +39,7 @@ generated Git ref or a coordinated installer and updater change, plus a change t
 ## Versioning
 
 Releases are batched. A new OmO version triggers a conformance check, not automatically an
-omo-mods version bump; cut a release only when extension code or a reviewed repair recipe changes.
+agent-mods version bump; cut a release only when extension code or a reviewed repair recipe changes.
 
 | Change since the last tag | Version | When |
 | --- | --- | --- |
@@ -82,7 +82,7 @@ on the installed engine having been repaired. The local CI (`npm run ci`) also f
 `bun scripts/compat.ts latest`: it installs the latest OmO into a throwaway folder, applies its reviewed
 repair recipe, and runs the seam probes, API diff, typecheck and tests against it. Missing recipes fail
 explicitly even though the tests still run. A pass records the engine in `package.json`
-(`omoMods.testedWith`) and rewrites `compat/reports/<omo version>.json`; commit those with the release.
+(`agentMods.testedWith`) and rewrites `compat/reports/<omo version>.json`; commit those with the release.
 
 ## Cutting a release
 
@@ -94,12 +94,12 @@ explicitly even though the tests still run. A pass records the engine in `packag
 3. Bump `version` in `package.json`, then run `npm run check` (this rebuilds `dist/`, which is
    committed so the installed CLI runs on plain Node).
 4. Commit: `chore(release): x.y.z`.
-5. Tag the release commit: `git tag -a vx.y.z -m "omo-mods x.y.z"`.
+5. Tag the release commit: `git tag -a vx.y.z -m "agent-mods x.y.z"`.
 6. Push `main` and the tag: `git push origin main vx.y.z`. The tag push runs
    `.github/workflows/release.yml`, which publishes the GitHub Release with the version's
    `CHANGELOG.md` section as its notes.
-7. Check it: `gh release view vx.y.z`, then on a machine: `sh install.sh && omo-mods status` (or the README
-   one-liner `curl -fsSL https://raw.githubusercontent.com/trac3r00/omo-mods/main/install.sh | sh -s -- --ref vx.y.z`). To
+7. Check it: `gh release view vx.y.z`, then on a machine: `sh install.sh && agent-mods status` (or the README
+   one-liner `curl -fsSL https://raw.githubusercontent.com/trac3r00/agent-mods/main/install.sh | sh -s -- --ref vx.y.z`). To
    publish or refresh a release by hand (for example after fixing its notes), run
    `node scripts/release-notes.mjs x.y.z --publish`; without `--publish` the script only prints the notes.
 

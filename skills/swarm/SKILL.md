@@ -10,7 +10,7 @@ metadata:
 # Swarm
 
 You are the lead. You make every decision; small models only carry out steps
-you could already write down. In omo-mods' first trial, two broad audits given
+you could already write down. In agent-mods' first trial, two broad audits given
 to a small model came back with no confirmed finding, so breadth is your job.
 
 `<skill-dir>` is this folder. Keep the run in `.omo/swarm/<slug>/`.

@@ -3,7 +3,7 @@
 export const runnerProbe = String.raw`
 const fs = require("node:fs"), path = require("node:path"), os = require("node:os");
 const home = os.homedir(), agent = path.join(home, ".omo/agent");
-const modules = path.join(home, ".omo/mods/omo-mods/dist/src/modules");
+const modules = path.join(home, ".omo/mods/agent-mods/dist/src/modules");
 const { id, file, previous, action, socket } = JSON.parse(process.argv[1]);
 const read = name => { try { return JSON.parse(fs.readFileSync(name, "utf8")); } catch {} };
 async function project(state, pid) {
@@ -21,7 +21,7 @@ async function project(state, pid) {
     todos = view.todos;
     requests = view.usage.turns;
   }
-  const watchdog = readWatchdogState(agent + "/omo-mods", id);
+  const watchdog = readWatchdogState(agent + "/agent-mods", id);
   const { model, thinkingLevel, contextUsage: ctx, usageTotals: usage, cwd, sessionName } = state;
   let omoVersion;
   if (Number.isSafeInteger(pid) && process.platform === "linux") {

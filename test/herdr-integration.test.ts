@@ -9,7 +9,7 @@ import { coreFrontend, osc7501 } from "../src/shared/herdr-core.ts";
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
-const scratch = (): string => { const dir = mkdtempSync(join(tmpdir(), "omo-mods-herdr-int-")); dirs.push(dir); return dir; };
+const scratch = (): string => { const dir = mkdtempSync(join(tmpdir(), "agent-mods-herdr-int-")); dirs.push(dir); return dir; };
 
 type Call = { method: string; params: Record<string, unknown> };
 const recorder = () => {

@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { skillTreeHash } from "../src/modules/manager/skill-import.ts";
 import { referencedSkills, type SkillFinding, type SkillHealth } from "../src/modules/manager/skill-health.ts";
 
-const CLI = resolve(import.meta.dir, "..", "bin", "omo-mods.ts");
+const CLI = resolve(import.meta.dir, "..", "bin", "agent-mods.ts");
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
@@ -26,9 +26,9 @@ function skill(root: string, name: string, description: string, version = "1.0.0
 
 function recordBundled(f: Fixture, dirs: string[]): void {
 	const imports: Record<string, unknown> = {};
-	for (const dir of dirs) imports[dir] = { source: "omo-mods (bundled)", importedAt: 1, hash: skillTreeHash(dir) };
-	mkdirSync(join(f.agentDir, "omo-mods", "manager"), { recursive: true });
-	writeFileSync(join(f.agentDir, "omo-mods", "manager", "imports.json"), JSON.stringify(imports));
+	for (const dir of dirs) imports[dir] = { source: "agent-mods (bundled)", importedAt: 1, hash: skillTreeHash(dir) };
+	mkdirSync(join(f.agentDir, "agent-mods", "manager"), { recursive: true });
+	writeFileSync(join(f.agentDir, "agent-mods", "manager", "imports.json"), JSON.stringify(imports));
 }
 
 function health(f: Fixture, ...args: string[]) {
@@ -73,7 +73,7 @@ test("shadowed copies and routes to retired skills are reported with the owner's
 	const retired = find("broken-reference", "herdr");
 	expect(retired).toMatchObject({ level: "problem", owner: "bundled" });
 	expect(retired?.detail).toContain('"session-finder"');
-	expect(retired?.fix).toContain("omo-mods update");
+	expect(retired?.fix).toContain("agent-mods update");
 
 	const gone = find("broken-reference", "edited");
 	expect(gone).toMatchObject({ level: "problem", owner: "edited-bundled" });
@@ -99,8 +99,8 @@ test("a route to a disabled skill names the disabled state; unknown arguments ar
 	const f = fixture();
 	skill(f.native, "git", "Local git. Use for commits.");
 	skill(f.custom, "herdr", "Drive Herdr. Use when driving panes. Not for logs (watcher).");
-	mkdirSync(join(f.agentDir, "omo-mods", "manager", "disabled", "custom"), { recursive: true });
-	skill(join(f.agentDir, "omo-mods", "manager", "disabled", "custom"), "watcher", "Watch. Use for watching.");
+	mkdirSync(join(f.agentDir, "agent-mods", "manager", "disabled", "custom"), { recursive: true });
+	skill(join(f.agentDir, "agent-mods", "manager", "disabled", "custom"), "watcher", "Watch. Use for watching.");
 	const report = JSON.parse(health(f, "--json").out) as SkillHealth;
 	expect(report.findings.map((x) => [x.skill, x.detail.includes("is disabled"), x.fix])).toEqual([["herdr", true, "Enable watcher in /skills."]]);
 	expect(health(f, "--fix").code).toBe(2);

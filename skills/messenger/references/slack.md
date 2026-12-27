@@ -1,6 +1,6 @@
 # Slack Messenger
 
-Use `omo-mods slack`. Primary: official Slack Web API. Setup: create a Slack app, install it in the workspace, and supply its `xoxp` user token or `xoxb` bot token to `omo-mods slack login` on stdin. Never put tokens in command arguments, files, transcripts or logs. In an interactive zsh terminal: `read -rs 'TOKEN?Token: '; printf '%s' "$TOKEN" | omo-mods slack login; unset TOKEN`. Tokens live only in the macOS Keychain, a file encrypted for the account on Windows, or the Linux keyring (else a private file). `status` shows the selected path; `logout` removes the local token.
+Use `agent-mods slack`. Primary: official Slack Web API. Setup: create a Slack app, install it in the workspace, and supply its `xoxp` user token or `xoxb` bot token to `agent-mods slack login` on stdin. Never put tokens in command arguments, files, transcripts or logs. In an interactive zsh terminal: `read -rs 'TOKEN?Token: '; printf '%s' "$TOKEN" | agent-mods slack login; unset TOKEN`. Tokens live only in the macOS Keychain, a file encrypted for the account on Windows, or the Linux keyring (else a private file). `status` shows the selected path; `logout` removes the local token.
 
 Request `channels:read`, `groups:read`, `im:read`, `mpim:read`, corresponding `*:history` scopes, `users:read`, and `chat:write` where that token type supports them. Desktop controls additionally use `users.profile:write`, `dnd:read`, and `dnd:write`. Invite a bot to the channels it needs. Scope changes require reinstalling the Slack app.
 
@@ -10,16 +10,16 @@ Without a token, on macOS only, the fallback reads the signed-in Slack desktop a
 
 | The user says | Run |
 | --- | --- |
-| "anything new in Slack?" | `omo-mods slack chats` (known unread counts first; marks nothing read) |
-| "read the team channel" | `omo-mods slack read "<chat>" -n 80` |
-| "reply to the team..." | `omo-mods slack draft "<chat>" "<text>"`, then show the exact chat ID and text |
-| "send it" about that draft | `omo-mods slack send "<exact printed chat ID>" "<exact same text>" --yes` |
-| "never mind" | `omo-mods slack clear "<chat>"` |
-| "open the team channel in Slack" | `omo-mods slack open "<chat>"` (needs API login to resolve a named chat) |
-| "set my Slack status to..." | `omo-mods slack status-set "text" --emoji :wave: --expires 1h` prints a preview and exits 2 without changing anything (`--expires`: `Nm`, `Nh`, `today` (default) or `never`). After explicit approval, rerun the exact command with `--yes` |
-| "clear my Slack status" | `omo-mods slack status-clear` previews; after approval, `status-clear --yes` |
-| "turn on DND for 30 minutes" | `omo-mods slack dnd on 30 --yes` after explicit approval; `dnd status` reads, `dnd off --yes` ends it |
-| "which channels are unread?" | `omo-mods slack unread` (unknown counts are kept separate) |
+| "anything new in Slack?" | `agent-mods slack chats` (known unread counts first; marks nothing read) |
+| "read the team channel" | `agent-mods slack read "<chat>" -n 80` |
+| "reply to the team..." | `agent-mods slack draft "<chat>" "<text>"`, then show the exact chat ID and text |
+| "send it" about that draft | `agent-mods slack send "<exact printed chat ID>" "<exact same text>" --yes` |
+| "never mind" | `agent-mods slack clear "<chat>"` |
+| "open the team channel in Slack" | `agent-mods slack open "<chat>"` (needs API login to resolve a named chat) |
+| "set my Slack status to..." | `agent-mods slack status-set "text" --emoji :wave: --expires 1h` prints a preview and exits 2 without changing anything (`--expires`: `Nm`, `Nh`, `today` (default) or `never`). After explicit approval, rerun the exact command with `--yes` |
+| "clear my Slack status" | `agent-mods slack status-clear` previews; after approval, `status-clear --yes` |
+| "turn on DND for 30 minutes" | `agent-mods slack dnd on 30 --yes` after explicit approval; `dnd status` reads, `dnd off --yes` ends it |
+| "which channels are unread?" | `agent-mods slack unread` (unknown counts are kept separate) |
 
 Add `--json` for processing. Names may be partial for read/draft/clear; ambiguous names require a channel ID. Send requires the exact ID printed by draft. Use `--` before literal text starting with `--` (put flags before it).
 

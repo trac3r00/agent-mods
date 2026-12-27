@@ -21,11 +21,11 @@ function fixture(mode: "stale" | "source-only" | "mismatch") {
 	};
 	// Compile a tiny package with the real build config, not the entire application a second time in CI.
 	put("package.json", JSON.stringify({
-		name: "omo-mods", version: "1.2.3", type: "module", scripts: { build: "tsc -p tsconfig.build.json" },
-		bin: { "omo-mods": "./dist/bin/omo-mods.js" }, pi: { extensions: ["./src/index.ts"] },
+		name: "agent-mods", version: "1.2.3", type: "module", scripts: { build: "tsc -p tsconfig.build.json" },
+		bin: { "agent-mods": "./dist/bin/agent-mods.js" }, pi: { extensions: ["./src/index.ts"] },
 	}));
 	put("tsconfig.json", JSON.stringify({ compilerOptions: { module: "NodeNext", types: [] } }));
-	put("bin/omo-mods.ts", 'import { version } from "../src/index.ts"; console.log("omo-mods", version);');
+	put("bin/agent-mods.ts", 'import { version } from "../src/index.ts"; console.log("agent-mods", version);');
 	put("src/index.ts", `export const version: string = "${mode === "mismatch" ? "0.0.0" : "1.2.3"}";`);
 	put("skills/example/SKILL.md", "fixture skill");
 	put("herdr-app/layouts/example.json", "{}");
@@ -34,7 +34,7 @@ function fixture(mode: "stale" | "source-only" | "mismatch") {
 	mkdirSync(join(repo, "scripts"));
 	copyFileSync(join(root, "scripts/release-tree.mjs"), join(repo, "scripts/release-tree.mjs"));
 	if (mode === "stale") {
-		put("dist/bin/omo-mods.js", "throw new Error('stale');");
+		put("dist/bin/agent-mods.js", "throw new Error('stale');");
 		put("dist/obsolete", "obsolete");
 	}
 	git("add", "--", ...readdirSync(repo).filter((name) => name !== ".git"));
@@ -49,21 +49,21 @@ test.each(["source-only", "stale"] as const)("the %s snapshot produces a working
 	const { repo, output, env, git, put, build } = fixture(mode);
 	put("src/local.json", "private");
 	put("skills/example/.env", "private");
-	put("bin/omo-mods.ts", "throw new Error('staged');");
-	git("add", "bin/omo-mods.ts");
+	put("bin/agent-mods.ts", "throw new Error('staged');");
+	git("add", "bin/agent-mods.ts");
 	put("package.json", "{}");
 
 	const result = build();
 	expect(result.status, result.stdout + result.stderr).toBe(0);
-	const cli = join(output, "dist/bin/omo-mods.js");
-	expect(execFileSync("node", [cli, "--version"], { env, encoding: "utf8" })).toBe("omo-mods 1.2.3\n");
+	const cli = join(output, "dist/bin/agent-mods.js");
+	expect(execFileSync("node", [cli, "--version"], { env, encoding: "utf8" })).toBe("agent-mods 1.2.3\n");
 	for (const path of ["src/index.ts", "skills/example/SKILL.md", "herdr-app/layouts/example.json", "install.sh", "install.ps1", "bun.lock"]) {
 		expect(readFileSync(join(output, path))).toEqual(readFileSync(join(repo, path)));
 	}
 	for (const path of [".git", ".host", "node_modules", "scripts", "dist/obsolete", "src/local.json", "dist/src/local.json", "skills/example/.env"]) {
 		expect(existsSync(join(output, path)), path).toBe(false);
 	}
-	if (mode === "stale") expect(readFileSync(join(repo, "dist/bin/omo-mods.js"), "utf8")).toBe("throw new Error('stale');");
+	if (mode === "stale") expect(readFileSync(join(repo, "dist/bin/agent-mods.js"), "utf8")).toBe("throw new Error('stale');");
 	else expect(existsSync(join(repo, "dist"))).toBe(false);
 }, 30_000);
 
@@ -73,7 +73,7 @@ test("a mismatched CLI leaves no partial release or scratch tree", () => {
 	expect(result.status).toBe(1);
 	expect(result.stderr).toContain("CLI version does not match");
 	expect(existsSync(output)).toBe(false);
-	expect(readdirSync(home).filter((name) => name.startsWith(".omo-mods-build-"))).toEqual([]);
+	expect(readdirSync(home).filter((name) => name.startsWith(".agent-mods-build-"))).toEqual([]);
 }, 30_000);
 
 test("the builder refuses an output link to the developer checkout", () => {

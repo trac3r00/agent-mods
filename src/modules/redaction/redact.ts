@@ -118,7 +118,7 @@ export class KnownSecrets {
 }
 
 const MAX_DEPTH = 100;
-const TOO_DEEP = "[omo-mods: nested too deeply to check for secrets]";
+const TOO_DEEP = "[agent-mods: nested too deeply to check for secrets]";
 
 export class Redactor {
 	readonly markers = new Set<string>();

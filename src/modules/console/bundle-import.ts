@@ -13,7 +13,7 @@ export async function importSetup(data: Buffer | string, o: { agentDir: string; 
 		if (!isRecord(manifest) || manifest.format !== 1) throw new Error("Unsupported setup bundle: manifest.json is missing or its format is not 1");
 		const actions: string[] = [];
 		const dryRun = o.dryRun === true;
-		const backupRoot = join(o.home, ".omo", "backups", `omo-mods-setup-${stamp(o.now ?? new Date(), true)}`);
+		const backupRoot = join(o.home, ".omo", "backups", `agent-mods-setup-${stamp(o.now ?? new Date(), true)}`);
 		let backedUp = false;
 		const backup = (target: string, rel: string): void => {
 			if (dryRun || !existsSync(target)) return;

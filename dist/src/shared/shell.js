@@ -14,7 +14,7 @@ export function powershellQuote(text) {
     return `'${text.replace(/['\u2018-\u201b]/g, "$&$&")}'`;
 }
 /**
- * The program that runs omo-mods' own shell scripts. Windows gets the Git Bash OmO uses; `bash` on its PATH is
+ * The program that runs agent-mods' own shell scripts. Windows gets the Git Bash OmO uses; `bash` on its PATH is
  * usually WSL, a separate Linux system that has neither this OmO nor these paths.
  */
 export function posixShell(name, env = process.env, platform = process.platform) {

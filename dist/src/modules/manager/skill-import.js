@@ -8,8 +8,8 @@ import { extensionPackageRoot } from "../../shared/paths.js";
 import { findSkillDirs, NAME_PATTERN, parseFrontmatter } from "./skill-discovery.js";
 import { excludedSkills, readGroupManifest } from "./skill-groups.js";
 const run = promisify(execFile);
-const BUNDLED_SOURCE = "omo-mods (bundled)";
-/** Records written before the extension was renamed from omo-extension to omo-mods. */
+const BUNDLED_SOURCE = "agent-mods (bundled)";
+/** Records written before the extension was renamed from omo-extension to agent-mods. */
 const LEGACY_BUNDLED_SOURCE = "omo-extension (bundled)";
 export function isBundledSource(source) {
     return source === BUNDLED_SOURCE || source === LEGACY_BUNDLED_SOURCE;
@@ -23,7 +23,7 @@ async function fetchSource(source, cwd) {
             throw new Error(`no such path: ${full}`);
         return { dir: full, cleanup: () => undefined };
     }
-    const tmp = mkdtempSync(join(tmpdir(), "omo-mods-skill-"));
+    const tmp = mkdtempSync(join(tmpdir(), "agent-mods-skill-"));
     const cleanup = () => rmSync(tmp, { recursive: true, force: true });
     try {
         if (/^https?:\/\/.+\/SKILL\.md$/i.test(trimmed) || /^https?:\/\/raw\./i.test(trimmed)) {
@@ -177,15 +177,15 @@ export function skillTreeHash(dir, memo) {
     memo?.set(dir, stamp, digest);
     return digest;
 }
-/** parseFrontmatter drops indented keys, so the nested `metadata: { omo-mods: overrides-native }` flag is read here. */
+/** parseFrontmatter drops indented keys, so the nested `metadata: { agent-mods: overrides-native }` flag is read here. */
 function declaresNativeOverride(skillText) {
     const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(skillText)?.[1];
     if (!block)
         return false;
-    if (/^metadata:\s*\{[^}]*\bomo-mods:\s*["']?overrides-native["']?\s*[,}]/m.test(block))
+    if (/^metadata:\s*\{[^}]*\bagent-mods:\s*["']?overrides-native["']?\s*[,}]/m.test(block))
         return true;
     const nested = /^metadata:[ \t]*\r?\n((?:[ \t]+\S.*(?:\r?\n|$))+)/m.exec(block)?.[1];
-    return nested !== undefined && /^[ \t]+omo-mods:\s*["']?overrides-native["']?\s*$/m.test(nested);
+    return nested !== undefined && /^[ \t]+agent-mods:\s*["']?overrides-native["']?\s*$/m.test(nested);
 }
 function bundledSkills(packageRoot, memo) {
     const root = join(packageRoot, "skills");
@@ -223,7 +223,7 @@ function replaceWithShipped(manager, bundled, target, imports) {
 }
 /**
  * Installs missing bundled skills and refreshes unedited ones. A bundled skill never shadows a same-named
- * skill, except one declaring `omo-mods: overrides-native`, which only yields to copies the user owns.
+ * skill, except one declaring `agent-mods: overrides-native`, which only yields to copies the user owns.
  * Skills in groups the user turned off are not installed, and unedited copies of them are parked in the
  * disabled folder; a copy the user disabled stays disabled.
  */

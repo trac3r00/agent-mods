@@ -238,7 +238,7 @@ export async function recoverClient(event: FreezeEvent, deps: RecoveryDeps): Pro
 /**
  * A client blocked writing a frame to its terminal is waiting on the terminal emulator to read, which it does again
  * once that window is drawn or unthrottled. The watchdog leaves such a window open and notifies; only an explicit
- * `omo-mods herdr recover` ends it.
+ * `agent-mods herdr recover` ends it.
  */
 export function keepsWindowOpen(event: FreezeEvent, manual: boolean): boolean {
 	return event.cause === "terminal-output" && !manual;

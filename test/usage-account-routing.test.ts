@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { UsageStore } from "../src/modules/usage/store.ts";
 
 const engineRoot = realpathSync(join(import.meta.dir, "../.host/senpi"));
-const cli = fileURLToPath(new URL("../bin/omo-mods.ts", import.meta.url));
+const cli = fileURLToPath(new URL("../bin/agent-mods.ts", import.meta.url));
 
 test.each(["anthropic-subscription", "chatgpt-subscription"])("standalone pin/auto/pins preserve credentials and routing for %s", async (provider) => {
 	const dir = mkdtempSync(join(tmpdir(), "omo-account-routing-"));
@@ -20,7 +20,7 @@ test.each(["anthropic-subscription", "chatgpt-subscription"])("standalone pin/au
 	store.saveRouting({ pins: { [provider]: { name: "a", setAt: 1 } }, manualOverride: {}, cooled: { [provider]: { a: 123 } } });
 	const run = async (...args: string[]) => {
 		const child = Bun.spawn([process.execPath, cli, "usage", ...args], {
-			env: { ...process.env, OMO_CODING_AGENT_DIR: dir, OMO_MODS_ENGINE_ROOT: engineRoot },
+			env: { ...process.env, OMO_CODING_AGENT_DIR: dir, AGENT_MODS_ENGINE_ROOT: engineRoot },
 			stdin: "ignore", stdout: "pipe", stderr: "pipe",
 		});
 		try {

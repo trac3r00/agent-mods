@@ -12,13 +12,13 @@ export const runProcess = (argv, input, timeoutMs) => new Promise((resolve) => {
     child.stdin.on("error", () => { });
     child.stdin.end(input);
 });
-/** `omo-mods <args>` on the PATH of a POSIX host's login shell; the arguments never pass through the shell's parser. */
-export const loginShell = (args) => ["sh", "-lc", 'exec omo-mods "$@"', "sh", ...args];
+/** `agent-mods <args>` on the PATH of a POSIX host's login shell; the arguments never pass through the shell's parser. */
+export const loginShell = (args) => ["sh", "-lc", 'exec agent-mods "$@"', "sh", ...args];
 /**
- * Runs `omo-mods <args>` on a machine `hc` reaches. Windows is recognised by hc's answer that it has no `sh`: nothing has
- * started then, so running it again through cmd.exe cannot repeat an effect. A missing omo-mods reads the same on every system.
+ * Runs `agent-mods <args>` on a machine `hc` reaches. Windows is recognised by hc's answer that it has no `sh`: nothing has
+ * started then, so running it again through cmd.exe cannot repeat an effect. A missing agent-mods reads the same on every system.
  */
-export async function runOmoMods(machine, args, input, timeoutMs, run = runProcess) {
+export async function runAgentMods(machine, args, input, timeoutMs, run = runProcess) {
     const on = [hcBin(), "exec", "--on", machine, ...(input ? ["-i"] : [])];
     const posix = await run([...on, ...loginShell(args)], input, timeoutMs);
     if (posix.code === 0 || !posix.stderr.includes("cannot start sh: program not found"))
@@ -26,8 +26,8 @@ export async function runOmoMods(machine, args, input, timeoutMs, run = runProce
     const unsafe = args.find((arg) => !/^[\w.@:-]+$/.test(arg));
     if (unsafe !== undefined)
         return { code: 2, stdout: "", stderr: `${JSON.stringify(unsafe)} cannot be passed to a Windows machine` };
-    const windows = await run([...on, "cmd.exe", "/d", "/c", "(where", "/q", "omo-mods", "||", "exit", "127)", "&&", "omo-mods", ...args], input, timeoutMs);
-    return windows.code === 127 && !windows.stderr.trim() ? { ...windows, stderr: "omo-mods: not found" } : windows;
+    const windows = await run([...on, "cmd.exe", "/d", "/c", "(where", "/q", "agent-mods", "||", "exit", "127)", "&&", "agent-mods", ...args], input, timeoutMs);
+    return windows.code === 127 && !windows.stderr.trim() ? { ...windows, stderr: "agent-mods: not found" } : windows;
 }
 export const shortHost = (name) => name.trim().toLowerCase().replace(/\.local$/, "");
 /** `hc machine ls`; undefined when hc is missing or answers something else. */

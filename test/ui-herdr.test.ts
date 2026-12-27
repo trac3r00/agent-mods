@@ -160,7 +160,7 @@ function fakeOmo(ui: Record<string, unknown> = {}) {
 			emit: (name: string, data: unknown) => { for (const h of bus.get(name) ?? []) h(data); },
 		},
 	};
-	const cwd = mkdtempSync(join(tmpdir(), "omo-mods-herdr-core-"));
+	const cwd = mkdtempSync(join(tmpdir(), "agent-mods-herdr-core-"));
 	dirs.push(cwd);
 	const ctx = { mode: "tui", cwd, ui, isIdle: () => true, sessionManager: { getSessionId: () => "herdr-core-fixture-session" } };
 	const fire = async (name: string, event: unknown = {}) => { for (const h of handlers.get(name) ?? []) await h(event, ctx); };
