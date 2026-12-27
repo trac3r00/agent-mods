@@ -1,0 +1,19 @@
+{
+  "sources": [
+    "esp32/components/omo/omo_chat_gateway.c",
+    "esp32/components/omo/omo_chat.h",
+    "esp32/components/omo/omo_chat_gateway.h",
+    "esp32/components/omo/omo_state.h",
+    "esp32/components/omo/omo_voice_proto.c",
+    "esp32/components/omo/omo_voice_proto.h",
+    "esp32/main/noise_credit.h",
+    "esp32/main/noise_failure_record.h",
+    "esp32/main/noise_socket_snapshot.h",
+    "esp32/main/noise_terminal_trace.h",
+    "esp32/main/voice.c",
+    "esp32/managed_components/espressif__cjson/cJSON/cJSON.c",
+    "esp32/managed_components/espressif__cjson/cJSON/cJSON.h"
+  ],
+  "model": "formal/products/bop-gadget-sdk/contract.tla.ts",
+  "property": "AcceptedTurnDelivery"
+}

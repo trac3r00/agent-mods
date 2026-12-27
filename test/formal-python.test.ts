@@ -85,7 +85,7 @@ case "$2" in
 esac
 `, { mode: 0o700 });
 	const child = Bun.spawn([process.execPath, join(import.meta.dir, "../scripts/formal.ts"), "--changed", "counter.py"], {
-		cwd: root, env: { ...process.env, OMO_TLA_PY_BIN: optIn ?? binary, OMO_TLA_BIN: binary, TLA2TOOLS_JAR: join(root, "local.jar") },
+		cwd: root, env: { ...process.env, OMO_TLA_STATE_DIR: join(root, "state"), OMO_TLA_PY_BIN: optIn ?? binary, OMO_TLA_BIN: binary, TLA2TOOLS_JAR: join(root, "local.jar") },
 		stdout: "pipe", stderr: "pipe",
 	});
 	const [out, err, exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);

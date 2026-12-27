@@ -12,7 +12,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadModels, selectedModels } from "../src/modules/intelligence/formal.ts";
+import { isRunnerSource, loadModels, selectedModels } from "../src/modules/intelligence/formal.ts";
 import { linkedEngineNote } from "./standalone-engine.ts";
 import { BUN_TEST, nodeBinary, skillTestFiles } from "./suites.ts";
 
@@ -76,8 +76,7 @@ const distBeforeBuild = distSnapshot(join(root, "dist"));
 
 // The skill suites depend only on skills/ (skills are standalone) and on how this runner starts them.
 const changed = process.argv.includes("--changed") ? changedPaths() : undefined;
-const formal = selectedModels(loadModels(root), changed?.some((file) =>
-	/^(scripts\/(ci|formal(-update)?)\.ts|src\/modules\/intelligence\/(formal(-hook|-tools|-python)?|unified-tla)\.ts)$/.test(file)) ? undefined : changed);
+const formal = selectedModels(loadModels(root), changed?.some(isRunnerSource) ? undefined : changed);
 const skipSkills = changed !== undefined && !changed.some((path) => /^(skills\/|scripts\/(?:ci|suites)\.ts$|package\.json$)/.test(path));
 const node = nodeBinary();
 

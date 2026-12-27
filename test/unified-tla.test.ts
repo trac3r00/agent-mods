@@ -106,7 +106,7 @@ test("traces", () => {
 });`);
 	const run = async (...flags: string[]) => {
 		const child = Bun.spawn([process.execPath, join(import.meta.dir, "../scripts/formal.ts"), ...flags], {
-			cwd: root, env: { ...process.env, OMO_TLA_BIN: join(root, "checker") }, stderr: "pipe", stdout: "pipe",
+			cwd: root, env: { ...process.env, OMO_TLA_STATE_DIR: join(root, "state"), OMO_TLA_BIN: join(root, "checker") }, stderr: "pipe", stdout: "pipe",
 		});
 		const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
 		return { text: out + err, code };

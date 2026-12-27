@@ -1,15 +1,21 @@
-import { execFile } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { stripVTControlCharacters } from "node:util";
 import { isRecord } from "../../shared/data.ts";
 import { slashPath } from "../../shared/paths.ts";
 import { installation } from "./formal-tools.ts";
-import { checkPython, pythonExpectation, type PythonExpectation, type Execution } from "./formal-python.ts";
+import { checkPython, pythonExpectation, type PythonExpectation } from "./formal-python.ts";
+import { plainText, runFormalProcess } from "./formal-process.ts";
+import { parseReplay, replayInputs, type Replay } from "./formal-replay.ts";
+import { traceSteps } from "./formal-trace.ts";
 
 export const MANIFEST = "formal/models.json";
+/**
+ * Native replays by model. Loaders released before typed replays reject anything but a Bun test path in the
+ * manifest, so the manifest names a Bun test that starts the same native replay, and this file says which one.
+ */
+export const REPLAYS = "formal/replays.json";
 export type Models = ReadonlyMap<string, readonly string[]>;
 
 export function projectPath(value: unknown): value is string {
@@ -22,12 +28,27 @@ export interface Contract {
 	readonly python?: PythonExpectation;
 	readonly property?: string;
 	readonly combines: readonly string[];
-	readonly replay?: string;
+	readonly replay?: Replay;
+}
+
+function nativeReplays(root: string, models: Readonly<Record<string, unknown>>): ReadonlyMap<string, Replay> {
+	const file = join(root, REPLAYS);
+	if (!existsSync(file)) return new Map();
+	const value: unknown = JSON.parse(readFileSync(file, "utf8"));
+	if (!isRecord(value)) throw new Error(`Expected native replays by model in ${REPLAYS}`);
+	return new Map(Object.entries(value).map(([model, raw]) => {
+		const entry = Object.hasOwn(models, model) ? models[model] : undefined;
+		if (!isRecord(entry) || typeof entry.replay !== "string") throw new Error(`${REPLAYS}: ${model} needs a Bun test as its replay in ${MANIFEST}`);
+		const replay = parseReplay(raw, model);
+		if (replay.runner === "bun") throw new Error(`${REPLAYS}: ${model} must name a native runner`);
+		return [model, replay];
+	}));
 }
 
 export function loadPlan(root: string) {
 	const value: unknown = JSON.parse(readFileSync(join(root, MANIFEST), "utf8"));
 	if (!isRecord(value) || !Object.keys(value).length) throw new Error(`Expected model mappings in ${MANIFEST}`);
+	const natives = nativeReplays(root, value);
 	const models = new Map<string, readonly string[]>();
 	const contracts = new Map<string, Contract>();
 	const visiting = new Set<string>();
@@ -43,16 +64,19 @@ export function loadPlan(root: string) {
 			&& !(key === "actions" && adapter.name === "tla-py"))) {
 			throw new Error(`Invalid or missing contract: ${model}`);
 		}
-		const { sources, property, combines = [], replay } = entry;
+		const { sources, property, combines = [] } = entry;
 		if (!Array.isArray(sources) || !sources.length || !sources.every(projectPath)
 			|| (property !== undefined && (typeof property !== "string" || !/^[\w.-]+$/.test(property)))
 			|| !Array.isArray(combines) || !combines.every(projectPath)
-			|| (combines.length && (!property || new Set(combines).size < 2))
-			|| (replay !== undefined && (!projectPath(replay) || !/\.test\.[jt]sx?$/.test(replay)))) {
+			|| (combines.length && (!property || new Set(combines).size < 2))) {
 			throw new Error(`Invalid contract fields for ${model} in ${MANIFEST}`);
 		}
-		const inputs = new Set<string>([...sources, ...adapter.companions(model)]);
-		if (replay) inputs.add(replay);
+		const mapped = entry.replay === undefined ? undefined : parseReplay(entry.replay, model);
+		const native = natives.get(model);
+		const replay = native ?? mapped;
+		const inputs = new Set<string>([
+			...sources, ...adapter.companions(model), ...(mapped ? replayInputs(mapped) : []), ...(native ? [REPLAYS, ...replayInputs(native)] : []),
+		]);
 		for (const part of combines) {
 			inputs.add(part);
 			for (const input of visit(part)) inputs.add(input);
@@ -66,6 +90,11 @@ export function loadPlan(root: string) {
 	};
 	for (const model of Object.keys(value)) visit(model);
 	return { models, contracts };
+}
+
+/** Sources of the checker itself: a change here can affect every model. */
+export function isRunnerSource(file: string): boolean {
+	return /^(?:scripts\/(?:ci|formal[\w-]*)|src\/modules\/intelligence\/(?:formal[\w-]*|unified-tla))\.ts$/.test(file);
 }
 
 export function loadModels(root: string): Models {
@@ -91,6 +120,8 @@ export interface CheckOptions {
 export type CheckResult = {
 	readonly status: "bounded" | "conformant" | "violation" | "inconclusive";
 	readonly detail: string;
+	/** The actions of a counterexample in order, complete even when detail is shortened. */
+	readonly steps?: readonly string[];
 };
 
 function verdict(code: number | string | undefined, output: string): CheckResult {
@@ -102,7 +133,7 @@ function verdict(code: number | string | undefined, output: string): CheckResult
 	}
 	const trace = output.indexOf("Error:");
 	if (typeof code === "number" && code >= 10 && code <= 14 && trace >= 0 && /^State 1:/m.test(output)) {
-		return { status: "violation", detail: output.slice(trace, trace + 4000) };
+		return { status: "violation", detail: output.slice(trace, trace + 4000), steps: traceSteps(output.slice(trace)) };
 	}
 	return { status: "inconclusive", detail: `exit ${code ?? "unknown"}; ${output.slice(0, 600) || "no completion evidence"}` };
 }
@@ -219,30 +250,20 @@ export async function checkModel(model: string, options: CheckOptions): Promise<
 		return adapter.run(file, options, async (args, env) => {
 			const remaining = timeoutMs ? Math.ceil(deadline - performance.now()) : 0;
 			if (signal?.aborted || (timeoutMs && remaining <= 0)) throw new Error("verification cancelled or timed out");
-			return execute({ executable, args, env, root, signal, timeoutMs: remaining });
+			return runFormalProcess({ executable, args, env: checkerEnv(env), cwd: root, signal, timeoutMs: remaining });
 		});
 	}
 	const binary = options.candidate ? undefined : options.binary ?? process.env[variable];
 	if (binary !== undefined && !isAbsolute(binary)) throw new Error(`${variable} must be an absolute executable path`);
 	const { executable, args, nodePath } = adapter.command(file, files, binary, options.candidate);
 	const env = nodePath ? { NODE_PATH: nodePath } : {};
-	const result = await execute({ executable, args, env, root, signal, timeoutMs });
+	const result = await runFormalProcess({ executable, args, env: checkerEnv(env), cwd: root, signal, timeoutMs });
 	if (result.code === "ENOENT") return { status: "inconclusive", detail: `checker missing; set ${variable} to an absolute executable path` };
-	if (result.failure) return { status: "inconclusive", detail: result.failure };
-	const checked = adapter.parse(result.code, stripVTControlCharacters(`${result.stdout}\n${result.stderr}`).trim());
+	if (result.failure) return { status: "inconclusive", detail: result.failure === "cancelled" ? "cancelled" : `checker stopped: ${result.failure}` };
+	const checked = adapter.parse(result.code, plainText(result));
 	return (checked.status === "bounded" && adapter.gap?.(readFileSync(file, "utf8"))) || checked;
 }
 
-function execute({ executable, args, env, root, signal, timeoutMs }: CheckOptions & {
-	readonly executable: string; readonly args: string[]; readonly env: NodeJS.ProcessEnv;
-}): Promise<Execution> {
-	return new Promise((done) => {
-		execFile(executable, args, {
-			cwd: root, env: { PATH: process.env.PATH, HOME: homedir(), TMPDIR: process.env.TMPDIR, ...env },
-			signal, timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: 256 * 1024, encoding: "utf8",
-		}, (error, stdout, stderr) => {
-			const failure = signal?.aborted ? "cancelled" : error?.killed ? "checker timed out or exceeded its output limit" : undefined;
-			done({ code: error ? error.code : 0, stdout, stderr, failure });
-		});
-	});
+function checkerEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+	return { PATH: process.env.PATH, HOME: homedir(), TMPDIR: process.env.TMPDIR, ...env };
 }

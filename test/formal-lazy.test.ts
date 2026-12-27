@@ -52,7 +52,7 @@ async function loaded(options: {
 		[process.execPath, "-e", script],
 		{
 			cwd: join(import.meta.dir, ".."),
-			env: { ...process.env, OMO_TLA_BIN: join(root, "missing-tla-ts") },
+			env: { ...process.env, OMO_TLA_STATE_DIR: join(root, "state"), OMO_TLA_BIN: join(root, "missing-tla-ts") },
 			stdout: "pipe",
 			stderr: "pipe",
 		},

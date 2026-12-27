@@ -1,4 +1,10 @@
 {
+  "formal/apple.tla.ts": [
+    "skills/max-test/scripts/apple.mjs",
+    "skills/max-test/scripts/apple-safari.mjs",
+    "skills/max-test/test/apple.test.mjs",
+    "skills/max-test/test/apple-safari.test.mjs"
+  ],
   "formal/premise.tla.ts": [
     "src/modules/intelligence/premise.ts",
     "test/intelligence-premise.test.ts"
@@ -40,5 +46,120 @@
       "test/usage-pool.test.ts"
     ],
     "replay": "test/formal-subscription.test.ts"
+  },
+  "formal/wave1/async-generation.tla.ts": {
+    "property": "AsyncGeneration",
+    "sources": [
+      "src/modules/intelligence/unified-tla.ts",
+      "src/modules/intelligence/formal-hook.ts",
+      "formal/wave1/replay.ts"
+    ],
+    "replay": "test/formal-wave1.test.ts"
+  },
+  "formal/wave1/sqlite-recovery.tla.ts": {
+    "property": "SqliteRecovery",
+    "sources": [
+      "src/modules/sync/hub.py",
+      "formal/wave1/replay.ts"
+    ],
+    "replay": "test/formal-wave1.test.ts"
+  },
+  "formal/wave1/ownership.tla.ts": {
+    "property": "AgentOwnership",
+    "sources": [
+      "src/modules/intelligence/formal.ts",
+      "formal/wave1/replay.ts"
+    ],
+    "replay": "test/formal-wave1.test.ts"
+  },
+  "formal/wave3/next-partial-success.tla.ts": {
+    "property": "PartialSuccess",
+    "sources": [
+      "formal/wave3/harness.ts",
+      "src/modules/intelligence/formal-trace.ts"
+    ],
+    "replay": "test/formal-wave3-next.test.ts"
+  },
+  "formal/wave3/extension-port.tla.ts": {
+    "property": "PortLifecycle",
+    "sources": [
+      "formal/wave3/harness.ts",
+      "src/modules/intelligence/formal-trace.ts"
+    ],
+    "replay": "test/formal-wave3-extension.test.ts"
+  },
+  "formal/wave3/tauri-ipc.tla.ts": {
+    "property": "LatestReplyAndDrain",
+    "sources": [
+      "formal/wave3/harness.ts",
+      "src/modules/intelligence/formal-trace.ts"
+    ],
+    "replay": "test/formal-wave3-tauri.test.ts"
+  },
+  "formal/wave3/esp-turn-queue.tla.ts": {
+    "property": "TerminalDelivery",
+    "sources": [
+      "formal/wave3/harness.ts",
+      "src/modules/intelligence/formal-trace.ts"
+    ],
+    "replay": "test/formal-wave3-esp.test.ts"
+  },
+  "formal/wave2/request.tla.ts": {
+    "property": "RequestSlot",
+    "sources": [
+      "formal/wave2/rust/src/request.rs",
+      "formal/wave2/rust/src/lib.rs",
+      "formal/wave2/rust/Cargo.toml",
+      "formal/wave2/rust/Cargo.lock",
+      "formal/wave2/rust/tests/request.rs",
+      "formal/wave2/rust/tests/common/mod.rs",
+      "formal/wave2/counterexamples.tsv",
+      "formal/wave2/swift/Sources/Contracts/RequestSlot.swift",
+      "formal/wave2/swift/Package.swift",
+      "formal/wave2/swift/Tests/ContractTests/RequestTests.swift",
+      "formal/wave2/swift/Tests/ContractTests/Schedules.swift",
+      "formal/replays.json"
+    ],
+    "replay": "test/formal-native-request.test.ts"
+  },
+  "formal/wave2/view.tla.ts": {
+    "property": "LatestLoad",
+    "sources": [
+      "formal/wave2/swift/Sources/Contracts/LatestLoad.swift",
+      "formal/wave2/swift/Package.swift",
+      "formal/wave2/swift/Tests/ContractTests/ViewTests.swift",
+      "formal/wave2/swift/Tests/ContractTests/Schedules.swift",
+      "formal/wave2/counterexamples.tsv",
+      "formal/replays.json"
+    ],
+    "replay": "test/formal-native-view.test.ts"
+  },
+  "formal/wave2/stream.tla.ts": {
+    "property": "DurableStream",
+    "sources": [
+      "formal/wave2/rust/src/stream.rs",
+      "formal/wave2/rust/src/lib.rs",
+      "formal/wave2/rust/Cargo.toml",
+      "formal/wave2/rust/Cargo.lock",
+      "formal/wave2/rust/tests/stream.rs",
+      "formal/wave2/rust/tests/common/mod.rs",
+      "formal/wave2/counterexamples.tsv",
+      "formal/replays.json"
+    ],
+    "replay": "test/formal-native-stream.test.ts"
+  },
+  "formal/wave2/ipc.tla.ts": {
+    "property": "IdempotentCall",
+    "sources": [
+      "formal/wave2/rust/src/ipc.rs",
+      "formal/wave2/rust/src/lib.rs",
+      "formal/wave2/rust/Cargo.toml",
+      "formal/wave2/rust/Cargo.lock",
+      "formal/wave2/rust/tests/ipc.rs",
+      "formal/wave2/rust/tests/common/mod.rs",
+      "formal/wave2/counterexamples.tsv",
+      "formal/replays.json"
+    ],
+    "replay": "test/formal-native-ipc.test.ts"
   }
 }
