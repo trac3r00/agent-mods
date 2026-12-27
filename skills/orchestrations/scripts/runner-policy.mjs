@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 
 const chain = [
+  { id: "claude-sonnet-5-6", effort: "medium" },
   { id: "gpt-6-luna-fast", effort: "medium" },
-  { id: "claude-sonnet-5-5", effort: "medium" },
-  { id: "opencode-go/deepseek-v4.1-flash", effort: "high" },
+  { id: "grok-4.7-build-fast", effort: "high" },
 ];
 const selectors = chain.map(({ id, effort }) => `cpa/${id}:${effort}`);
 export const runnerModel = selectors[0];

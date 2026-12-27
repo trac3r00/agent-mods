@@ -91,6 +91,8 @@ private npm registry; the public npm package stopped at 0.3.0.
 
 ### Changed
 
+- Runner jobs now use Sonnet 5.6 Medium, then Luna Fast Medium, then Grok 4.7 Build Fast High. DeepSeek Flash is out of the chain.
+  Each runner must list all three CPA models before you update, or its jobs stop as BLOCKED.
 - `harness.mjs test` stops its tests when it is killed or its terminal closes. Hanging tests used to keep running for days.
 - The TLA-ts checker is `tla@0.0.24`; run `bun run unified-TLA --update tla-ts`. That version runs an `async` export as one
   step and passes models with a race across `await`, so unified-TLA calls a clean search of such a model `inconclusive`.

@@ -11,7 +11,7 @@ import { runnerCheck, runnerInstructions, runnerScope } from "../scripts/runner-
 const posixTest = process.platform === "win32" ? test.skip : test;
 
 const script = fileURLToPath(new URL("../scripts/orch.mjs", import.meta.url));
-const fixedModel = "cpa/gpt-6-luna-fast:medium";
+const fixedModel = "cpa/claude-sonnet-5-6:medium";
 
 function scratch(t) {
   const root = mkdtempSync(join(tmpdir(), "orchestrations-test-"));
@@ -549,7 +549,7 @@ for (const bare of [false, true]) {
     const w = runnerWorld(t, { bare });
     const launched = w.call("launch", "--run", w.run, "--job", "edit", "--where", "runner", "--to", "r1", "--category", "runner", "--cwd", w.repo);
     assert.equal(launched.code, 0, launched.err);
-    assert.match(launched.out, /^LAUNCHED edit on r1 as orch-edit on cpa\/gpt-6-luna-fast:medium/);
+    assert.match(launched.out, /^LAUNCHED edit on r1 as orch-edit on cpa\/claude-sonnet-5-6:medium/);
     const record = JSON.parse(readFileSync(join(w.run, "edit", "launch.json"), "utf8"));
     assert.deepEqual([record.category, record.model], ["runner", fixedModel]);
     const work = join(w.remote, "work");
@@ -605,7 +605,7 @@ posixTest("the runner sandbox exposes only scoped CPA models and the referenced 
   mkdirSync(join(real, ".cpa"));
   writeFileSync(join(real, ".cpa", "key"), "k");
   mkdirSync(join(real, ".ssh"));
-  const ids = ["gpt-6-luna-fast", "claude-sonnet-5-5", "opencode-go/deepseek-v4.1-flash"];
+  const ids = ["claude-sonnet-5-6", "gpt-6-luna-fast", "grok-4.7-build-fast"];
   const cpa = {
     baseUrl: "https://fixture.invalid/v1", api: "openai-responses", apiKey: { $file: "~/.cpa/key" },
     models: [...ids, "decoy"].map((id) => ({ id })),

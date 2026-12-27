@@ -87,7 +87,7 @@ exit "\${FAKE_EXIT:-0}"`);
 		other: { models: [{ id: "unrelated" }] },
 		cpa: {
 			api: "openai-responses", baseUrl: "https://fixture.invalid/v1", apiKey: { $file: "~/.cpa/key" },
-			models: ["claude-opus-5-5", "claude-sonnet-5-5", "opencode-go/deepseek-v4.1-flash", "gpt-6-luna-fast"].map(id => ({ id })),
+			models: ["claude-opus-5-5", "claude-sonnet-5-6", "grok-4.7-build-fast", "gpt-6-luna-fast"].map(id => ({ id })),
 		},
 	} }));
 	writeFileSync(join(home, ".omo/agent/mcp.json"), '{"mcpServers":{"private":{"enabled":true}}}');
@@ -150,7 +150,7 @@ posixTest("consecutive jobs auto-collect success and failure before removing onl
 		expect(readFileSync(join(result, "output.log"), "utf8")).toContain("worker evidence");
 		const extract = (archive: string, path: string) => execFileSync("tar", ["-xOzf", join(result, archive), path], { encoding: "utf8" });
 		const flags = extract("untracked.tgz", "flags");
-		const ids = ["gpt-6-luna-fast", "claude-sonnet-5-5", "opencode-go/deepseek-v4.1-flash"];
+		const ids = ["claude-sonnet-5-6", "gpt-6-luna-fast", "grok-4.7-build-fast"];
 		const inventory = JSON.parse(extract("untracked.tgz", "inventory"));
 		expect(inventory.disabledProviders).toEqual(["anthropic", "openai"]);
 		expect(Object.keys(inventory.providers)).toEqual(["cpa"]);
@@ -160,11 +160,11 @@ posixTest("consecutive jobs auto-collect success and failure before removing onl
 		const policy = JSON.parse(extract("untracked.tgz", "policy"));
 		expect(policy.terminal).toEqual({ timeoutAction: "kill" });
 		expect(policy.retry.fallbackChains).toEqual({
-			"cpa/gpt-6-luna-fast": ["cpa/claude-sonnet-5-5:medium", "cpa/opencode-go/deepseek-v4.1-flash:high"],
-			"cpa/claude-sonnet-5-5": ["cpa/opencode-go/deepseek-v4.1-flash:high"],
-			"cpa/opencode-go/deepseek-v4.1-flash": [],
+			"cpa/claude-sonnet-5-6": ["cpa/gpt-6-luna-fast:medium", "cpa/grok-4.7-build-fast:high"],
+			"cpa/gpt-6-luna-fast": ["cpa/grok-4.7-build-fast:high"],
+			"cpa/grok-4.7-build-fast": [],
 		});
-		expect(flags).toContain("--model\ncpa/gpt-6-luna-fast:medium\n");
+		expect(flags).toContain("--model\ncpa/claude-sonnet-5-6:medium\n");
 		expect(flags).toContain("--no-nested-agents");
 		expect(flags).toContain("--omo-senpi-task-disabled");
 		expect(flags).toContain("--tools\nread,grep,find,ls,edit,write,bash\n");
@@ -255,10 +255,10 @@ posixTest("resume stages only the named history and companion files, then dispos
 	const archive = join(f.dataDir, "runner/jobs", job.jobId, "result/untracked.tgz");
 	const flags = execFileSync("tar", ["-xOzf", archive, "flags"], { encoding: "utf8" });
 	expect(flags).toContain("--rebind\n");
-	expect(flags).toContain("--model\ncpa/gpt-6-luna-fast:medium\n");
+	expect(flags).toContain("--model\ncpa/claude-sonnet-5-6:medium\n");
 	expect(flags).toContain("--omo-senpi-task-disabled");
 	const inventory = JSON.parse(execFileSync("tar", ["-xOzf", archive, "inventory"], { encoding: "utf8" }));
-	expect(inventory.providers.cpa.whitelist).toEqual(["gpt-6-luna-fast", "claude-sonnet-5-5", "opencode-go/deepseek-v4.1-flash"]);
+	expect(inventory.providers.cpa.whitelist).toEqual(["claude-sonnet-5-6", "gpt-6-luna-fast", "grok-4.7-build-fast"]);
 	expect(existsSync(join(asLocal(job.remoteDir), "../.."))).toBe(false);
 	expect(existsSync(join(f.home, ".omo/agent/sessions/migrate"))).toBe(false);
 	expect(readFileSync(file, "utf8")).toBe("migrated");
