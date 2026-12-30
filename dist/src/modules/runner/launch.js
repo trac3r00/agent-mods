@@ -57,6 +57,7 @@ export async function openSpace(options) {
     const busy = options.jobId ? `${busyCommand(options.label)}; ` : "";
     const command = options.collect ? `( ${busy}c=0; ${launch} || c=$?; if [ "$c" -eq 255 ]; then echo 'SSH uncertain; job retained' >&2; exit 255; fi; ${options.collect} || exit 1; exit "$c" )` : launch;
     const opened = await openTerminal({ cwd: options.cwd, label: options.label, command, ...(options.focus ? { focus: true } : {}), ...(options.script ? { script: options.script } : {}),
+        oneShot: options.prompt !== undefined,
         labels: { app: "omo-runner", runner: options.runner.name, repo: basename(options.remoteDir ?? options.cwd), ...(options.jobId ? { job: options.jobId } : {}) } }, options.run, options.headless);
     if (options.spaces && options.remoteDir)
         recordSpace(options.spaces, { runner: options.runner.name, remoteDir: options.remoteDir, remote: options.remote,

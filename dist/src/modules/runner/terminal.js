@@ -8,7 +8,7 @@ import { quote } from "./sync.js";
 const hasCore = () => inHerdrCore() || existsSync(hcBin());
 /** Herdr.app and Doriterm both show herdr-core terminals, so runner work uses the legacy multiplexer only without `hc`. */
 export const runnerHerdr = (args) => (hasCore() ? coreRunner() : defaultRunner)(args);
-export const headlessCore = async () => (hasCore() && !(await appWindowReady()) ? defaultCoreExec : undefined);
+export const headlessCore = async (oneShot) => (hasCore() && (oneShot || !(await appWindowReady())) ? defaultCoreExec : undefined);
 export function parseResult(text) {
     const json = JSON.parse(text);
     return isRecord(json) && isRecord(json.result) ? json.result : {};
@@ -19,11 +19,11 @@ export function busyCommand(msg) {
     return `printf %b ${quote(record.replaceAll("\u001b", "\\0033").replaceAll("\u0007", "\\0007"))}`;
 }
 export async function openTerminal(spec, run, headless = headlessCore) {
-    const exec = run ? undefined : await headless();
+    const exec = run ? undefined : await headless(spec.oneShot);
     if (exec) {
         const labels = Object.entries({ ...spec.labels, [SPACE_NAME_LABEL]: spec.label }).flatMap(([key, value]) => ["--label", `${key}=${value}`]);
         try {
-            const created = JSON.parse(await exec("hc", ["run", "--bg", "--json", "--no-parent", "--cwd", spec.cwd, ...labels, "--", posixShell("sh"), "-c", spec.command]));
+            const created = JSON.parse(await exec("hc", ["run", "--bg", "--json", "--no-parent", ...(spec.oneShot ? ["--rm"] : []), "--cwd", spec.cwd, ...labels, "--", posixShell("sh"), "-c", spec.command]));
             if (!isRecord(created) || typeof created.address !== "string")
                 throw new Error("no terminal address in its reply");
             return { paneId: created.address, workspaceId: "", core: true };

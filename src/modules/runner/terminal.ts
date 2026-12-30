@@ -11,6 +11,8 @@ export interface TerminalSpec {
 	label: string;
 	command: string;
 	focus?: boolean;
+	/** Only prompt jobs exit after collection. A resumed session needs its terminal. */
+	readonly oneShot?: boolean;
 	/** Keeps the command here and types only `sh FILE`: a terminal drops what passes 1024 bytes (macOS) before its shell reads the line. */
 	script?: string;
 	labels: Readonly<Record<string, string>>;
@@ -28,8 +30,8 @@ const hasCore = (): boolean => inHerdrCore() || existsSync(hcBin());
 /** Herdr.app and Doriterm both show herdr-core terminals, so runner work uses the legacy multiplexer only without `hc`. */
 export const runnerHerdr: HerdrRunner = (args) => (hasCore() ? coreRunner() : defaultRunner)(args);
 
-export type HeadlessCore = () => Promise<CoreExec | undefined>;
-export const headlessCore: HeadlessCore = async () => (hasCore() && !(await appWindowReady()) ? defaultCoreExec : undefined);
+export type HeadlessCore = (oneShot?: boolean) => Promise<CoreExec | undefined>;
+export const headlessCore: HeadlessCore = async (oneShot) => (hasCore() && (oneShot || !(await appWindowReady())) ? defaultCoreExec : undefined);
 
 export function parseResult(text: string): Record<string, unknown> {
 	const json: unknown = JSON.parse(text);
@@ -43,11 +45,11 @@ export function busyCommand(msg: string): string {
 }
 
 export async function openTerminal(spec: TerminalSpec, run?: HerdrRunner, headless: HeadlessCore = headlessCore): Promise<OpenedTerminal> {
-	const exec = run ? undefined : await headless();
+	const exec = run ? undefined : await headless(spec.oneShot);
 	if (exec) {
 		const labels = Object.entries({ ...spec.labels, [SPACE_NAME_LABEL]: spec.label }).flatMap(([key, value]) => ["--label", `${key}=${value}`]);
 		try {
-			const created: unknown = JSON.parse(await exec("hc", ["run", "--bg", "--json", "--no-parent", "--cwd", spec.cwd, ...labels, "--", posixShell("sh"), "-c", spec.command]));
+			const created: unknown = JSON.parse(await exec("hc", ["run", "--bg", "--json", "--no-parent", ...(spec.oneShot ? ["--rm"] : []), "--cwd", spec.cwd, ...labels, "--", posixShell("sh"), "-c", spec.command]));
 			if (!isRecord(created) || typeof created.address !== "string") throw new Error("no terminal address in its reply");
 			return { paneId: created.address, workspaceId: "", core: true };
 		} catch (cause) {

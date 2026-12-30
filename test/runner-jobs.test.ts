@@ -264,6 +264,19 @@ posixTest("resume stages only the named history and companion files, then dispos
 	expect(readFileSync(file, "utf8")).toBe("migrated");
 });
 
+posixTest("a one-shot job uses a disposable background terminal even with Herdr.app open", async () => {
+	const f = fixture();
+	await withPrograms({
+		HC_BIN_PATH: `printf '%s\\n' "$@" >> "$0.log"; echo '{"address":"t8","state":"live"}'`,
+		HERDR_APP_BIN_PATH: `case "$*" in *space.new*) echo '{"space":"sp1","terminal":"t5"}';; *) echo '{}';; esac`,
+	}, async root => {
+		const job = await runOnRunner({ repo: f.repo, runner: f.runner, exec: f.exec, spaces: spacesPath(f.dataDir), prompt: "work" });
+		expect(job).toMatchObject({ paneId: "t8", workspaceId: "", core: true });
+		const args = readFileSync(join(root, "HC_BIN_PATH.log"), "utf8").split("\n");
+		expect(args.slice(0, args.indexOf("--"))).toEqual(expect.arrayContaining(["run", "--bg", "--rm", "--no-parent", `job=${job.jobId}`]));
+	});
+});
+
 posixTest("without a Herdr window a job runs in one busy hc terminal and still collects its result", async () => {
 	const f = fixture();
 	const calls: Array<readonly string[]> = [];
