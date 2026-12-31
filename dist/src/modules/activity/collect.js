@@ -171,13 +171,17 @@ export function taskDirs(cwd = process.cwd()) {
     return [...new Set(roots.map((root) => join(root, "tasks")))];
 }
 const taskRecords = new Map();
-export function collectTasks(now, dirs = taskDirs()) {
+export function expiredTaskRecord(task, now) {
+    const finished = task.state === "done" || task.state === "failed" || task.state === "cancelled" || task.state === "interrupted";
+    return finished && now - task.updatedAt > RECENT_DONE_MS;
+}
+export function collectTasks(now, dirs = taskDirs(), nodeOwners) {
     const tasks = new Map();
     const roots = typeof dirs === "string" ? [dirs] : dirs;
     const seen = new Set();
     for (const dir of roots) {
         if (!existsSync(dir)) {
-            addWorkflowTasks(tasks, dir, now);
+            addWorkflowTasks(tasks, dir, now, nodeOwners);
             continue;
         }
         for (const name of readdirSync(dir)) {
@@ -194,10 +198,7 @@ export function collectTasks(now, dirs = taskDirs()) {
                     taskRecords.set(path, record);
                 }
                 const task = taskFromRecord(record.raw, stat.mtimeMs, now);
-                if (!task || tasks.has(task.id))
-                    continue;
-                const finished = task.state === "done" || task.state === "failed" || task.state === "cancelled" || task.state === "interrupted";
-                if (finished && now - task.updatedAt > RECENT_DONE_MS)
+                if (!task || tasks.has(task.id) || expiredTaskRecord(task, now))
                     continue;
                 tasks.set(task.id, task);
             }
@@ -205,7 +206,7 @@ export function collectTasks(now, dirs = taskDirs()) {
                 // A task file mid-write is picked up on the next refresh.
             }
         }
-        addWorkflowTasks(tasks, dir, now);
+        addWorkflowTasks(tasks, dir, now, nodeOwners);
     }
     for (const path of taskRecords.keys())
         if (roots.includes(dirname(path)) && !seen.has(path))

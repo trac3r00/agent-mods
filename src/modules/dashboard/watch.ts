@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { collectTasks, sessionTasks, taskDirs, taskFromRecord } from "../activity/collect.ts";
+import { collectTasks, expiredTaskRecord, sessionTasks, taskDirs, taskFromRecord } from "../activity/collect.ts";
 import { type SessionListing, SessionLocator } from "../activity/detail.ts";
 import { processAlive } from "../herdr/runtime.ts";
 import { type HerdrRunner, defaultRunner, Herdr } from "../../shared/herdr.ts";
@@ -97,6 +97,19 @@ export class Subagents {
 		return this.options.taskDir ? [this.options.taskDir] : taskDirs(cwd);
 	}
 
+	private recorded(taskId: string, roots: readonly string[], now: number): SubagentView | undefined {
+		for (const root of roots) {
+			const path = join(root, `${taskId}.json`);
+			if (!existsSync(path)) continue;
+			try {
+				return taskFromRecord(JSON.parse(readFileSync(path, "utf8")), statSync(path).mtimeMs, now);
+			} catch {
+				return undefined;
+			}
+		}
+		return undefined;
+	}
+
 	/**
 	 * Subagents log under senpi-task/children/<task>/sessions/<task>/ beside their task store. OmO 5 names the
 	 * child session in the record only once the task ends, so while it runs the newest log there is the live one
@@ -146,20 +159,27 @@ export class Subagents {
 	one(taskId: string, now: number, cwd?: string): SubagentView | undefined {
 		this.prune([taskId]);
 		const roots = this.roots(cwd);
-		const workflow = collectTasks(now, roots).find((task) => task.id === taskId && task.dagRunId);
-		if (workflow) return this.enrich(workflow, roots);
-		for (const root of roots) {
-			const path = join(root, `${taskId}.json`);
-			if (!existsSync(path)) continue;
-			try {
-				const task = taskFromRecord(JSON.parse(readFileSync(path, "utf8")), statSync(path).mtimeMs, now);
-				return task ? this.enrich(task, roots) : undefined;
-			} catch {
-				// A record mid-write is read again on the next frame.
-				return undefined;
+		const record = this.recorded(taskId, roots, now);
+		const recorded = record?.id === taskId ? record : undefined;
+		const expired = recorded && expiredTaskRecord(recorded, now);
+		if (!recorded || recorded.dagRunId || taskId.startsWith("dag:") || expired) {
+			const nodeOwners = expired && recorded.dagRunId && recorded.dagNodeId ? new Map<string, string | undefined>() : undefined;
+			const tasks = collectTasks(now, roots, nodeOwners);
+			const workflow = tasks.find((task) => task.id === taskId && task.dagRunId);
+			if (workflow) return this.enrich(workflow, roots);
+			if (nodeOwners && recorded) {
+				const node = tasks.find(task => nodeOwners.has(task.id) &&
+					(nodeOwners.get(task.id) ?? taskId) === taskId && task.dagRunId === recorded.dagRunId &&
+					task.dagNodeId === recorded.dagNodeId && task.sessions[0] && recorded.sessions.includes(task.sessions[0]) &&
+					(task.state === "running" || task.state === "queued"));
+				if (node) return this.enrich(node, roots);
 			}
 		}
-		return undefined;
+		try {
+			return recorded ? this.enrich(recorded, roots) : undefined;
+		} catch {
+			return undefined;
+		}
 	}
 }
 

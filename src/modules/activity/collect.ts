@@ -219,13 +219,18 @@ export function taskDirs(cwd: string = process.cwd()): string[] {
 
 const taskRecords = new Map<string, { stamp: string; raw: unknown }>();
 
-export function collectTasks(now: number, dirs: string | readonly string[] = taskDirs()): TaskActivity[] {
+export function expiredTaskRecord(task: TaskActivity, now: number): boolean {
+	const finished = task.state === "done" || task.state === "failed" || task.state === "cancelled" || task.state === "interrupted";
+	return finished && now - task.updatedAt > RECENT_DONE_MS;
+}
+
+export function collectTasks(now: number, dirs: string | readonly string[] = taskDirs(), nodeOwners?: Map<string, string | undefined>): TaskActivity[] {
 	const tasks = new Map<string, TaskActivity>();
 	const roots = typeof dirs === "string" ? [dirs] : dirs;
 	const seen = new Set<string>();
 	for (const dir of roots) {
 		if (!existsSync(dir)) {
-			addWorkflowTasks(tasks, dir, now);
+			addWorkflowTasks(tasks, dir, now, nodeOwners);
 			continue;
 		}
 		for (const name of readdirSync(dir)) {
@@ -241,15 +246,13 @@ export function collectTasks(now: number, dirs: string | readonly string[] = tas
 					taskRecords.set(path, record);
 				}
 				const task = taskFromRecord(record.raw, stat.mtimeMs, now);
-				if (!task || tasks.has(task.id)) continue;
-				const finished = task.state === "done" || task.state === "failed" || task.state === "cancelled" || task.state === "interrupted";
-				if (finished && now - task.updatedAt > RECENT_DONE_MS) continue;
+				if (!task || tasks.has(task.id) || expiredTaskRecord(task, now)) continue;
 				tasks.set(task.id, task);
 			} catch {
 				// A task file mid-write is picked up on the next refresh.
 			}
 		}
-		addWorkflowTasks(tasks, dir, now);
+		addWorkflowTasks(tasks, dir, now, nodeOwners);
 	}
 	for (const path of taskRecords.keys()) if (roots.includes(dirname(path)) && !seen.has(path)) taskRecords.delete(path);
 	const order: Record<TaskState, number> = { running: 0, queued: 1, failed: 2, interrupted: 3, done: 4, cancelled: 5, stale: 6 };
