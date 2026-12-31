@@ -1,18 +1,14 @@
-import { existsSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { isRecord } from "../../shared/data.ts";
+import { readCheckpoints } from "./checkpoints.ts";
 import type { TaskActivity, TaskState } from "./collect.ts";
-import { isRecord, readJson } from "../../shared/data.ts";
 
 /** Merge native DAG nodes, including routes that failed before a child task existed. */
 export function addWorkflowTasks(tasks: Map<string, TaskActivity>, taskDir: string, now: number): void {
-	const runs = join(dirname(taskDir), "dag", "runs");
-	if (!existsSync(runs)) return;
-	for (const file of readdirSync(runs).filter((name) => name.endsWith(".json"))) {
-		const path = join(runs, file);
-		const raw = readJson<unknown>(path, undefined);
-		if (!isRecord(raw) || raw.schemaVersion !== 1 || typeof raw.runId !== "string" || typeof raw.parentSessionId !== "string" || !Array.isArray(raw.nodes)) continue;
+	for (const { mtimeMs, raw } of readCheckpoints(join(dirname(taskDir), "dag", "runs"))) {
+		if (typeof raw.runId !== "string" || typeof raw.parentSessionId !== "string") continue;
 		const updated = typeof raw.updatedAt === "string" ? Date.parse(raw.updatedAt) : Number.NaN;
-		const updatedAt = Number.isFinite(updated) ? updated : statSync(path).mtimeMs;
+		const updatedAt = Number.isFinite(updated) ? updated : mtimeMs;
 		if (raw.status !== "running" && raw.status !== "paused" && now - updatedAt > 2 * 3_600_000) continue;
 		for (const node of raw.nodes) {
 			if (!isRecord(node) || typeof node.id !== "string") continue;

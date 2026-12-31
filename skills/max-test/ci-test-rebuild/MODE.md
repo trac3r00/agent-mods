@@ -1,5 +1,9 @@
 # CI Test Rebuild (local, Bun)
 
+For an audit alone, follow [audit.md](references/audit.md) and stop there.
+For an authorized rebuild, use its regression history and critical path to
+choose what to measure. The audit does not authorize changes to tests or CI.
+
 Make the check loop local, targeted and fast, then prove it with numbers.
 Everything runs on the developer's machine with Bun builtins; no cloud runner,
 no GitHub Actions, no new dependency. Delete more than you add. A faster green

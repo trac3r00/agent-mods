@@ -3,7 +3,7 @@ name: finish-pr
 description: "Open, babysit, modernize or take over a PR; clean approved worktrees. Use for finishing PRs, 'full send' or 'full stop'. Not for history search (git)."
 compatibility: "Instruction-only. Use the host GitHub SDK for publication and check monitoring."
 metadata:
-  version: "0.6.0"
+  version: "0.7.0"
   status: "unbenchmarked"
 ---
 
@@ -11,6 +11,11 @@ metadata:
 
 Stop at the last action the user authorized. `$finish-pr cleanup` follows
 the separate worktree procedure below.
+
+For a request to triage an issue or PR **queue**, use
+[triage.md](references/triage.md) instead of the publication steps below.
+`$finish-pr triage <repo>` prepares recommendations only. It is not cleanup,
+an instruction to finish every PR, or a standing watch.
 
 | User said | Allowed | Not allowed |
 | --- | --- | --- |

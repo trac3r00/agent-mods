@@ -5,6 +5,10 @@ times. This mode turns a rough idea into a request that steers away from that an
 where it is wrong, because it carries what only this person and project know. It writes the request.
 It does not start the work.
 
+For a repository maintenance prompt, pick the matching example from
+[maintenance.md](maintenance.md). Adapt the scope, evidence and stop point
+below. Do not run the example, inspect private history or invoke another skill.
+
 ## Collect before asking
 
 1. `node <skill-dir>/scripts/harness.mjs existing "<idea in English words>"` lists

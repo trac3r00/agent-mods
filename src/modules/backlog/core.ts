@@ -1,4 +1,4 @@
-import { forecastAccount, type HistoryRow } from "../usage/forecast.ts";
+import { forecastLookup, type HistoryRow } from "../usage/forecast.ts";
 import type { AccountUsage } from "../usage/types.ts";
 import { isRecord, readJson, writeJsonAtomic } from "../../shared/data.ts";
 
@@ -66,10 +66,11 @@ export interface Opportunity {
 }
 
 export function findOpportunity(accounts: readonly AccountUsage[], history: readonly HistoryRow[], now: number, minUnusedPercent: number): Opportunity | undefined {
+	const forecastFor = forecastLookup(history, now);
 	const found = accounts
 		.filter((account) => account.source === "subscription" && !account.error)
 		.flatMap((account) => {
-			const forecast = forecastAccount(account, history, now);
+			const forecast = forecastFor(account);
 			return forecast?.unusedAtReset !== undefined && forecast.unusedAtReset >= minUnusedPercent
 				? [{ provider: account.provider, label: account.label, windowLabel: forecast.windowLabel, unusedPercent: forecast.unusedAtReset, ...(forecast.resetsAt !== undefined ? { resetsAt: forecast.resetsAt } : {}) }]
 				: [];

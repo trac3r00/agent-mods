@@ -2,7 +2,7 @@
 name: max-test
 description: "Run, write or harden tests. Use for test suites, reported bugs, regressions, invariants, fuzzing or slow CI. Not for user-journey QA (max-qa)."
 metadata:
-  version: "1.5.0"
+  version: "1.6.0"
   status: "1.0 bugs tied baseline; new selection behavior not yet compared"
 ---
 
@@ -24,6 +24,7 @@ by the result requested. Honor a named mode within the user's limits.
 | Regressions from bug history or implicit invariants | [bugs](bugs/MODE.md): replay each fix against the old behavior. Prove the invariant or shrink the counterexample. |
 | Known or new bugs in an npm dependency | [upstream](bugs/references/upstream.md): look the dependencies up in the TLA-ts bug index, then find, audit or prepare a report. |
 | Generated inputs for a parser or state machine | [fdd](fdd/MODE.md): shrink failing inputs into regression cases. |
+| Audit test value, flakes or CI time and cost | [Evidence review](ci-test-rebuild/references/audit.md). Report only; no rebuild, test removal or CI dispatch. |
 | Faster JS/TS tests or CI | [ci-test-rebuild](ci-test-rebuild/MODE.md): compare the same checks before and after and run its failure probes. |
 
 Finding the cause of one live crash belongs to `debugging`, product speed to `max-fast`, real

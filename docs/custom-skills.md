@@ -25,11 +25,11 @@ dash means the skill has no bench yet.
 
 | Skill | Version | Mode | What it does | Bench |
 | --- | --- | --- | --- | --- |
-| [`max-build`](../skills/max-build/SKILL.md) | 2.13.0 | auto | Traces a request to the code or source that controls the result, implements the change and verifies the user’s operation. Modes: `prompt` (Q's work prompt; `preview` only prints it; `ask` turns a rough idea into a sharper request) and `master` (rework an existing project from past prompts), `harness` (check a change against `.harness.json`, tests and first-day questions). | routing + executed |
+| [`max-build`](../skills/max-build/SKILL.md) | 2.14.0 | auto | Traces a request to the code or source that controls the result, implements the change and verifies the user’s operation. Modes: `prompt` (Q's work prompt; `preview` only prints it; `ask` tailors a request, including [maintenance prompts](../skills/max-build/references/maintenance.md)) and `master` (rework an existing project from past prompts), `harness` (check a change against `.harness.json`, tests and first-day questions). | routing + executed |
 | [`max-qa`](../skills/max-qa/SKILL.md) | 2.3.0 | auto | Inspects by default. `council` and `sol loop` have models from other providers review a change in rounds. Modes: `dft` (dogfooding), `loe` (acceptance criteria), `preflight` (release script), `checklist` (gaps and authorized repairs), `anti-bs` (answer audit). | routing + executed (all 5 modes; `council` is calibrated, no agent run yet) |
-| [`max-test`](../skills/max-test/SKILL.md) | 1.5.0 | auto | Runs existing tests without edits or checks new tests against realistic faults. Looks npm dependencies up in the TLA-ts bug index. Modes: `dogfood` (replay a reported problem, then vary its circumstances), `fdd` (generated inputs), `bugs` (property tests for fixed bugs), `ci-test-rebuild` (slow tests and CI). | routing + executed (`dogfood` is calibrated, no agent run yet) |
-| [`max-fast`](../skills/max-fast/SKILL.md) | 1.3.0 | auto | Measures the operation the user cares about. Diagnosis stops at the bottleneck. Mode `stretch` compares speed or size changes against locked behavior. | routing + executed (`stretch`) |
-| [`max-eval`](../skills/max-eval/SKILL.md) | 1.3.0 | explicit | `build` measures a baseline, `tune` improves against an existing evaluation, and an improvement goal combines them. [Offline evaluator](../skills/max-eval/references/protocol.md) checks split leakage, budgets, paired gains and sealed confirmation. | executed bench available (decision only) |
+| [`max-test`](../skills/max-test/SKILL.md) | 1.6.0 | auto | Runs existing tests without edits, audits test value and CI cost, or checks new tests against realistic faults. Looks npm dependencies up in the TLA-ts bug index. Modes: `dogfood` (replay a reported problem, then vary its circumstances), `fdd` (generated inputs), `bugs` (property tests for fixed bugs), `ci-test-rebuild` (slow tests and CI). | routing + executed (`dogfood` is calibrated, no agent run yet) |
+| [`max-fast`](../skills/max-fast/SKILL.md) | 1.4.0 | auto | Measures the operation the user cares about. Diagnosis includes resource bottlenecks, cost and overlapping tool waits. Mode `stretch` compares speed or size changes against locked behavior. | routing + executed (`stretch`) |
+| [`max-eval`](../skills/max-eval/SKILL.md) | 1.4.0 | explicit | `build` measures a baseline, including replay of recurring session failures. `tune` improves against an existing evaluation, and an improvement goal combines them. [Offline evaluator](../skills/max-eval/references/protocol.md) checks split leakage, budgets, paired gains and sealed confirmation. | executed bench available (decision only) |
 
 ## Planning, delegation and project context
 
@@ -53,7 +53,7 @@ dash means the skill has no bench yet.
 
 | Skill | Version | Mode | What it does | Bench |
 | --- | --- | --- | --- | --- |
-| [`finish-pr`](../skills/finish-pr/SKILL.md) | 0.6.0 | auto | `full send` takes a change to a merged PR, `full stop` to one you merge; also babysits, modernizes and takes over PRs. Says whether a change is ready for a commit or PR, commits scoped work, opens or updates a labeled PR, and checks it on its exact head commit. Mode `cleanup` removes only the worktrees and branches you approve (formerly `cleanup-worktrees`). | routing |
+| [`finish-pr`](../skills/finish-pr/SKILL.md) | 0.7.0 | auto | `triage` reviews issue and PR queues without publishing. `full send` takes a change to a merged PR, `full stop` to one you merge; also babysits, modernizes and takes over PRs. Says whether a change is ready for a commit or PR, commits scoped work, opens or updates a labeled PR, and checks it on its exact head commit. Mode `cleanup` removes only the worktrees and branches you approve (formerly `cleanup-worktrees`). | routing |
 
 ## Mac, apps and messaging
 

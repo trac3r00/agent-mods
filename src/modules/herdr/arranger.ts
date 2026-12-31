@@ -5,6 +5,7 @@ import { herdrDir, takeLease } from "./runtime.ts";
 
 const NAME_READ_MS = 30_000;
 const SPLIT_READ_MS = 9_000;
+const LABEL_READS_AT_ONCE = 8;
 
 interface SplitIntent {
 	readonly from: string;
@@ -91,6 +92,7 @@ export class RemotePaneArranger {
 		const now = Date.now();
 		const next: typeof reads = {};
 		let changed = false;
+		const due: Array<{ t: AppTerminal; machine: string; checkSplit: boolean; nameFresh: boolean }> = [];
 		for (const t of all) {
 			const machine = t.terminal.substring(0, t.terminal.lastIndexOf("/"));
 			if (!machine) continue;
@@ -98,22 +100,33 @@ export class RemotePaneArranger {
 			const last = this.noSplitAt.get(t.terminal);
 			const checkSplit = !this.pending && !this.arranged.has(t.terminal);
 			const cached = last !== undefined && now >= last && now - last < SPLIT_READ_MS;
-			const nameFresh = previous && now >= previous.readAt && now - previous.readAt < NAME_READ_MS;
+			const nameFresh = previous !== undefined && now >= previous.readAt && now - previous.readAt < NAME_READ_MS;
 			if (nameFresh) next[t.terminal] = previous;
 			if (nameFresh && (!checkSplit || cached)) continue;
-			const core = parseCoreTerminal(JSON.parse(await this.exec("hc", ["get", t.terminal, "--json"])));
-			if (checkSplit && core?.state === "live") {
-				const split = intent(core.labels, machine);
-				if (split) {
-					this.noSplitAt.delete(t.terminal);
-					intents.set(t.terminal, split);
-				} else this.noSplitAt.set(t.terminal, now);
+			due.push({ t, machine, checkSplit, nameFresh });
+		}
+		for (let start = 0; start < due.length; start += LABEL_READS_AT_ONCE) {
+			const batch = due.slice(start, start + LABEL_READS_AT_ONCE);
+			const replies = await Promise.allSettled(batch.map(async item => ({
+				...item,
+				core: parseCoreTerminal(JSON.parse(await this.exec("hc", ["get", item.t.terminal, "--json"]))),
+			})));
+			for (const reply of replies) {
+				if (reply.status === "rejected") throw reply.reason;
+				const { t, machine, checkSplit, nameFresh, core } = reply.value;
+				if (checkSplit && core?.state === "live") {
+					const split = intent(core.labels, machine);
+					if (split) {
+						this.noSplitAt.delete(t.terminal);
+						intents.set(t.terminal, split);
+					} else this.noSplitAt.set(t.terminal, now);
+				}
+				if (nameFresh) continue;
+				const name = core?.state === "live" ? core.labels[SPACE_NAME_LABEL] : undefined;
+				if (name && name !== reads[t.terminal]?.name && name !== t.spaceName) await this.command("space.rename", { id: t.spaceId, name });
+				next[t.terminal] = { readAt: now, ...(name ? { name } : {}) };
+				changed = true;
 			}
-			if (nameFresh) continue;
-			const name = core?.state === "live" ? core.labels[SPACE_NAME_LABEL] : undefined;
-			if (name && name !== previous?.name && name !== t.spaceName) await this.command("space.rename", { id: t.spaceId, name });
-			next[t.terminal] = { readAt: now, ...(name ? { name } : {}) };
-			changed = true;
 		}
 		if (changed || Object.keys(next).length !== Object.keys(reads).length) writeJsonAtomic(this.namesPath, next);
 		return intents;

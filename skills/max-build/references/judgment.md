@@ -117,3 +117,29 @@ Reject and strip any of these before calling a task done:
 Each row: decision, options considered, evidence that decided it, reversible or
 not. Keep it in the contract (the ledger file at M/L); surface
 outcome-changing rows in the report.
+
+When a design choice is disputed, try this brief:
+
+> Which project principle decides this? Name the user outcome and the subsystem
+> metric, the cheapest experiment that could overturn your choice, and what
+> you would do if it did. Separate facts from decisions that still need me.
+
+Use the project's terms and existing decisions. For example, faster indexing
+isn't a win if search misses fresh results. Check a newly written record, not
+just the indexer's throughput. Resolve factual questions with a small probe;
+ask about remaining trade-offs together. Don't invent a principle to break a tie.
+
+For a feature spanning layers, turn the answer into a short spec and a first
+slice someone can demonstrate end to end. List what blocks each later slice
+and who decides unresolved trade-offs. Ask **two questions** about the same
+revision: what is missing or extra against the request, and
+what violates a local standard? Cite the evidence separately. A clean style
+review cannot substitute for a missing feature. For repeated corrections,
+try the earliest enforceable check from Phase 3 on a prior bad example and
+a legitimate neighbor before adding another instruction.
+
+Adapted from [Lauren Tan's three questions](https://x.com/poteto/status/2137630422595231887)
+and [enforcement order](https://x.com/poteto/status/2111133080526495985),
+Matt Pocock's [workflow](https://x.com/mattpocockuk/status/2075218406266036236),
+[ticket boundaries](https://github.com/mattpocock/skills/blob/main/skills/engineering/to-tickets/SKILL.md)
+and [review criteria](https://github.com/mattpocock/skills/blob/main/skills/engineering/code-review/SKILL.md).
