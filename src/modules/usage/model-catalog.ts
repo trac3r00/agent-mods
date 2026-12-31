@@ -1,6 +1,21 @@
 import type { UsageStore } from "./store.ts";
 import type { ModelInfo } from "./types.ts";
 
+export function modelWindowLookup(store: UsageStore): (key: string | undefined) => number | undefined {
+	let windows: Map<string, number | undefined> | undefined;
+	return (key) => {
+		if (!key) return undefined;
+		if (!windows) {
+			windows = new Map();
+			for (const model of Object.values(store.models())) {
+				const modelKey = `${model.provider}/${model.id}`;
+				if (!windows.has(modelKey)) windows.set(modelKey, model.contextWindow);
+			}
+		}
+		return windows.get(key);
+	};
+}
+
 export interface ModelRegistryView {
 	getAll(): ReadonlyArray<{ provider: string; id: string; name?: string; contextWindow?: number; reasoning?: boolean }>;
 	getAvailable(): ReadonlyArray<{ provider: string; id: string }>;

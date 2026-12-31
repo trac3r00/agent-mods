@@ -117,7 +117,7 @@ async function dashboardMain() {
         printHelp();
         return requested === undefined || requested === "help" || requested === "--help" ? 0 : 1;
     }
-    const [{ Hub }, { collectActivity }, { ControlRoom, taskRequest }, { SessionLocator }, { renderActivity }, { activitySection }, { readTimer, renderTimer, timerPath }, { createManagers, managerSections }, { Ledger }, { renderDashboard }, { UsageStore }, { buildDashboard, quotaLines }, { Herdr, inHerdrCore, ownPaneId }, { errorLines, Screen }, { FreezeDetector, freezeSummary }, { doctorReport }, { handleFreeze, probeClients, readHerdrConfig, sampleProcess }, { Analytics }, { ExternalUsage }, { publicSnapshot }, { writeJsonAtomic }, { openInBrowser }, { extensionDataDir, resolveAgentDir }, { leaveWhenOwnerGone },] = await Promise.all([
+    const [{ Hub }, { collectActivity }, { ControlRoom, taskRequest }, { SessionLocator }, { renderActivity }, { activitySection }, { readTimer, renderTimer, timerPath }, { createManagers, managerSections }, { Ledger }, { renderDashboard }, { UsageStore }, { buildDashboard, quotaLines }, { Herdr, inHerdrCore, ownPaneId }, { errorLines, Screen }, { FreezeDetector, freezeSummary }, { doctorReport }, { handleFreeze, probeClients, readHerdrConfig, sampleProcess }, { Analytics }, { ExternalUsage }, { publicSnapshot }, { writeJsonAtomic }, { openInBrowser }, { extensionDataDir, resolveAgentDir }, { leaveWhenOwnerGone }, { modelWindowLookup },] = await Promise.all([
         import("../src/hub/hub.js"), import("../src/modules/activity/collect.js"),
         import("../src/modules/activity/control-room.js"), import("../src/modules/activity/detail.js"),
         import("../src/modules/activity/render.js"), import("../src/modules/activity/section.js"),
@@ -130,6 +130,7 @@ async function dashboardMain() {
         import("../src/modules/usage/external.js"), import("../src/modules/usage/insights.js"),
         import("../src/shared/data.js"), import("../src/shared/open.js"), import("../src/shared/paths.js"),
         import("../src/modules/dashboard/teardown.js"),
+        import("../src/modules/usage/model-catalog.js"),
     ]);
     function printHelp() {
         process.stdout.write(`agent-mods - add-ons for OmO
@@ -277,15 +278,6 @@ Inside OmO: /mods, /usage, /skills, /activity. Live quota refresh and account ro
         const room = new ControlRoom();
         const herdr = new Herdr();
         const locator = new SessionLocator(join(agentDir, "sessions"));
-        const live = {
-            locator,
-            contextWindow: (key) => {
-                if (!key)
-                    return undefined;
-                const model = Object.values(store.models()).find((m) => `${m.provider}/${m.id}` === key);
-                return model?.contextWindow;
-            },
-        };
         const visibleTasks = () => (snapshot?.tasks ?? []).filter((task) => task.state !== "stale");
         async function askOwner(action) {
             const { task } = action;
@@ -331,7 +323,7 @@ Inside OmO: /mods, /usage, /skills, /activity. Live quota refresh and account ro
         return {
             render: async (width, frame) => {
                 if (!snapshot || Date.now() - lastCollect >= 2_000) {
-                    snapshot = await collectActivity(Date.now(), live);
+                    snapshot = await collectActivity(Date.now(), { locator, contextWindow: modelWindowLookup(store) });
                     lastCollect = Date.now();
                 }
                 if (Date.now() - lastQuota >= 10_000) {
@@ -416,12 +408,12 @@ Inside OmO: /mods, /usage, /skills, /activity. Live quota refresh and account ro
                 }
                 const { agentPaneRenderer, mtimeCache, PANE_IDLE_MS } = await import("../src/modules/dashboard/watch.js");
                 const { readDashboardConfig } = await import("../src/modules/dashboard/config.js");
-                const models = mtimeCache(() => store.models());
+                const models = mtimeCache(() => modelWindowLookup(store));
                 const options = {
                     dataDir: extensionDataDir(agentDir),
                     ownerPane,
                     sessionsDir: join(agentDir, "sessions"),
-                    contextWindow: (key) => (key ? Object.values(models(store.path("models.json"))).find((m) => `${m.provider}/${m.id}` === key)?.contextWindow : undefined),
+                    contextWindow: (key) => (key ? models(store.path("models.json"))(key) : undefined),
                     rows: () => process.stdout.rows || 40,
                     ...selfPane,
                 };

@@ -115,7 +115,7 @@ const [
 	{ buildDashboard, quotaLines }, { Herdr, inHerdrCore, ownPaneId }, { errorLines, Screen }, { FreezeDetector, freezeSummary },
 	{ doctorReport }, { handleFreeze, probeClients, readHerdrConfig, sampleProcess }, { Analytics },
 	{ ExternalUsage }, { publicSnapshot }, { writeJsonAtomic }, { openInBrowser },
-	{ extensionDataDir, resolveAgentDir }, { leaveWhenOwnerGone },
+	{ extensionDataDir, resolveAgentDir }, { leaveWhenOwnerGone }, { modelWindowLookup },
 ] = await Promise.all([
 	import("../src/hub/hub.ts"), import("../src/modules/activity/collect.ts"),
 	import("../src/modules/activity/control-room.ts"), import("../src/modules/activity/detail.ts"),
@@ -129,6 +129,7 @@ const [
 	import("../src/modules/usage/external.ts"), import("../src/modules/usage/insights.ts"),
 	import("../src/shared/data.ts"), import("../src/shared/open.ts"), import("../src/shared/paths.ts"),
 	import("../src/modules/dashboard/teardown.ts"),
+	import("../src/modules/usage/model-catalog.ts"),
 ]);
 
 function printHelp(): void {
@@ -274,14 +275,6 @@ function controlRoom(store: UsageStore, agentDir: string): { render: (width: num
 	const room = new ControlRoom();
 	const herdr = new Herdr();
 	const locator = new SessionLocator(join(agentDir, "sessions"));
-	const live = {
-		locator,
-		contextWindow: (key: string | undefined): number | undefined => {
-			if (!key) return undefined;
-			const model = Object.values(store.models()).find((m) => `${m.provider}/${m.id}` === key);
-			return model?.contextWindow;
-		},
-	};
 	const visibleTasks = (): TaskActivity[] => (snapshot?.tasks ?? []).filter((task) => task.state !== "stale");
 
 	async function askOwner(action: { kind: "task-stop" | "task-resume"; task: TaskActivity }): Promise<void> {
@@ -325,7 +318,7 @@ function controlRoom(store: UsageStore, agentDir: string): { render: (width: num
 	return {
 		render: async (width, frame) => {
 			if (!snapshot || Date.now() - lastCollect >= 2_000) {
-				snapshot = await collectActivity(Date.now(), live);
+				snapshot = await collectActivity(Date.now(), { locator, contextWindow: modelWindowLookup(store) });
 				lastCollect = Date.now();
 			}
 			if (Date.now() - lastQuota >= 10_000) {
@@ -406,12 +399,12 @@ async function main(command: typeof views[number], argv: string[]): Promise<numb
 			}
 			const { agentPaneRenderer, mtimeCache, PANE_IDLE_MS } = await import("../src/modules/dashboard/watch.ts");
 			const { readDashboardConfig } = await import("../src/modules/dashboard/config.ts");
-			const models = mtimeCache(() => store.models());
+			const models = mtimeCache(() => modelWindowLookup(store));
 			const options = {
 				dataDir: extensionDataDir(agentDir),
 				ownerPane,
 				sessionsDir: join(agentDir, "sessions"),
-				contextWindow: (key: string | undefined) => (key ? Object.values(models(store.path("models.json"))).find((m) => `${m.provider}/${m.id}` === key)?.contextWindow : undefined),
+				contextWindow: (key: string | undefined) => (key ? models(store.path("models.json"))(key) : undefined),
 				rows: () => process.stdout.rows || 40,
 				...selfPane,
 			};

@@ -1,3 +1,19 @@
+export function modelWindowLookup(store) {
+    let windows;
+    return (key) => {
+        if (!key)
+            return undefined;
+        if (!windows) {
+            windows = new Map();
+            for (const model of Object.values(store.models())) {
+                const modelKey = `${model.provider}/${model.id}`;
+                if (!windows.has(modelKey))
+                    windows.set(modelKey, model.contextWindow);
+            }
+        }
+        return windows.get(key);
+    };
+}
 export function updateModelCatalog(store, registry, now) {
     const known = store.models();
     const hasKnownModels = Object.keys(known).length > 0;
