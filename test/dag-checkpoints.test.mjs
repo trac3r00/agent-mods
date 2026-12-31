@@ -76,9 +76,15 @@ test("a same-size rewrite with its modified time restored is noticed", async () 
 	const { atime, mtime } = fs.statSync(path);
 	fs.utimesSync(path, atime, mtime);
 	assert.equal(rosterDags([tasks], "owner", NOW)[0].nodes[0].state, "pending");
-	await new Promise((resolve) => setTimeout(resolve, 20));
-	fs.writeFileSync(path, checkpoint("running"));
-	fs.utimesSync(path, atime, mtime);
+	const changedAt = () => fs.statSync(path, { bigint: true }).ctimeNs;
+	const before = changedAt();
+	const deadline = performance.now() + 2_000;
+	do {
+		assert.ok(performance.now() < deadline, "filesystem did not advance the checkpoint change time");
+		await new Promise(resolve => setImmediate(resolve));
+		fs.writeFileSync(path, checkpoint("running"));
+		fs.utimesSync(path, atime, mtime);
+	} while (changedAt() === before);
 	assert.equal(rosterDags([tasks], "owner", NOW)[0].nodes[0].state, "running");
 });
 
