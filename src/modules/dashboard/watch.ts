@@ -8,6 +8,7 @@ import { agentTabLabel, jobTabLabel } from "./agents.ts";
 import { inboxDir, postMessage as postAgentMessage, takeReceipt } from "./agent-inbox.ts";
 import { isJobKey, jobKey } from "./jobs.ts";
 import { readJobs, readSlots, slotsPath, type AgentSlot, readOwner, type OwnerPointer } from "./config.ts";
+import { rosterDags } from "./dags.ts";
 import { emptyView, SessionLogFollower } from "./log.ts";
 import { agentLabel, renderAgentPane, renderJobPane, type SubagentView } from "./render.ts";
 
@@ -159,10 +160,24 @@ export class Subagents {
 	one(taskId: string, now: number, cwd?: string): SubagentView | undefined {
 		this.prune([taskId]);
 		const roots = this.roots(cwd);
-		const recorded = this.recorded(taskId, roots, now);
-		if (recorded?.id !== taskId || recorded.dagRunId || taskId.startsWith("dag:") || expiredTaskRecord(recorded, now)) {
-			const workflow = collectTasks(now, roots).find((task) => task.id === taskId && task.dagRunId);
+		const record = this.recorded(taskId, roots, now);
+		const recorded = record?.id === taskId ? record : undefined;
+		const expired = recorded && expiredTaskRecord(recorded, now);
+		if (!recorded || recorded.dagRunId || taskId.startsWith("dag:") || expired) {
+			const tasks = collectTasks(now, roots);
+			const workflow = tasks.find((task) => task.id === taskId && task.dagRunId);
 			if (workflow) return this.enrich(workflow, roots);
+			if (expired && recorded.dagRunId && recorded.dagNodeId) {
+				const node = tasks.find(task => task.id === `dag:${recorded.dagRunId}:${recorded.dagNodeId}` &&
+					task.dagRunId === recorded.dagRunId && task.dagNodeId === recorded.dagNodeId &&
+					(task.state === "running" || task.state === "queued"));
+				const parent = node?.sessions[0];
+				if (node && parent && recorded.sessions.includes(parent)) {
+					const run = rosterDags(roots, parent, now).find(dag => dag.id === recorded.dagRunId);
+					const owner = run?.nodes.find(entry => entry.id === recorded.dagNodeId);
+					if (owner && (!owner.taskId || owner.taskId === taskId)) return this.enrich(node, roots);
+				}
+			}
 		}
 		try {
 			return recorded ? this.enrich(recorded, roots) : undefined;

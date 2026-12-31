@@ -96,6 +96,36 @@ test("an expired project record cannot hide a running workflow in the global sto
 	assert.equal(agents.one(id, now, cwd).state, "done");
 });
 
+test("an expired DAG task follows only its own live checkpoint node", t => {
+	const { root, now, options, put } = setup(t);
+	const runs = join(root, "dag", "runs");
+	fs.mkdirSync(runs, { recursive: true });
+	put("st_old", { status: "completed", updated_at: new Date(now - 3 * 3_600_000).toISOString(),
+		owner: { kind: "dag", runId: "run", nodeId: "a" } });
+	const checkpoint = (taskId, parentSessionId) => fs.writeFileSync(join(runs, "run.json"), JSON.stringify({
+		schemaVersion: 1, runId: "run", parentSessionId, status: "running",
+		nodes: [{ id: "a", state: "running", taskId, label: "current step" }],
+	}));
+	const agents = new Subagents(options);
+	checkpoint("st_old", "main");
+	const selected = agents.one("st_old", now);
+	assert.equal(selected.state, "running");
+	assert.equal(selected.summary, "current step");
+	checkpoint("st_replacement", "main");
+	assert.equal(agents.one("st_old", now).state, "done");
+	checkpoint("st_old", "unrelated");
+	assert.equal(agents.one("st_old", now).state, "done");
+});
+
+test("a mismatched filename cannot put another task's output in the selected pane", t => {
+	const { now, options, put } = setup(t);
+	put("st_selected", { task_id: "st_wrong", task_summary: "unrelated" });
+	const agents = new Subagents(options);
+	assert.equal(agents.one("st_selected", now), undefined);
+	put("st_selected", { task_summary: "correct" });
+	assert.equal(agents.one("st_selected", now).summary, "correct");
+});
+
 test("a direct pane recovers on the next frame after a failed metadata read", t => {
 	const { root, now, options, put } = setup(t);
 	put("st_current");
