@@ -455,6 +455,15 @@ test("this project's hosted-CI rule catches trigger forms and ignores a step tha
 	for (const yaml of ["on:\n  workflow_dispatch:", "        with:\n          push: true", "      - run: git push"]) expect(hits(yaml)).toBe(0);
 });
 
+test("/harness start treats a request as data, never as evidence or a new agent turn", async () => {
+	const s = await session({ "src/settings.ts": 'export const label = "설정 내보내기";\n' });
+	await s.command("harness", "start --observed 설정 내보내기");
+	const result = JSON.parse(s.notices.at(-1) ?? "");
+	expect(result.action).toBe("verify");
+	expect(result.candidates[0].path).toBe("src/settings.ts");
+	expect(s.asked).toEqual([]);
+});
+
 test("/harness starts the pass, /harness status only reports, and /swarm says when its skill is missing", async () => {
 	const s = await session({ ".harness.json": CONFIG }, { "src/a.ts": "export const a = 1;\n" });
 	await s.command("harness", "");

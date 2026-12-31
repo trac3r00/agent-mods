@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 import { relative, resolve } from "node:path";
+import { changedInputs, snapshot } from "../src/modules/intelligence/formal-inputs.ts";
 import type { HostSlot } from "../src/modules/intelligence/formal-slot.ts";
 import type { verify } from "../src/modules/intelligence/unified-tla.ts";
 
@@ -15,19 +16,31 @@ async function run() {
 		process.exitCode = await runProduct(productRequest(args));
 		return;
 	}
+	if (args[0] === "--explain") {
+		const json = args[1] === "--json";
+		const rest = args.slice(json ? 2 : 1);
+		if (rest.length && (rest[0] !== "--changed" || rest.length === 1)) throw new Error("Usage: unified-TLA --explain [--json] [--changed path ...]");
+		const { graphOutput } = await import("../src/modules/harness/graph.ts");
+		console.log(await graphOutput({ cwd: root, paths: rest.slice(1), json, requireManifest: true }));
+		return;
+	}
 	const flags = new Set<string>();
 	while (args[0] === "--replay" || args[0] === "--fresh") flags.add(args.shift() ?? "");
 	if (args.length && (args[0] !== "--changed" || args.length === 1)) {
-		throw new Error("Usage: bun run unified-TLA [--fresh] [--replay] [--changed path ...] | --product id [--root PATH | --isolate] [--fresh] | --check-updates [engine] | --update engine [x.y.z]");
+		throw new Error("Usage: bun run unified-TLA [--fresh] [--replay] [--changed path ...] | --explain [--json] [--changed path ...] | --product id [--root PATH | --isolate] [--fresh] | --check-updates [engine] | --update engine [x.y.z]");
 	}
-	const { loadPlan, selectedModels } = await import("../src/modules/intelligence/formal.ts");
+	const { loadPlan, selectedModels, isRunnerSource } = await import("../src/modules/intelligence/formal.ts");
 	const changed = args.length ? args.slice(1).map((path) => relative(root, resolve(path)).replaceAll("\\", "/")) : undefined;
-	const plan = loadPlan(root);
 	const { verify } = await import("../src/modules/intelligence/unified-tla.ts");
-	if (!selectedModels(plan.models, changed).length) {
+	const plan = loadPlan(root);
+	const selected = selectedModels(plan.models, changed);
+	if (!selected.length) {
 		console.log((await verify(plan, { root, changed }))?.text);
 		return;
 	}
+	const baseline = snapshot(root, plan.models, selected);
+	const stale = () => changedInputs(root, baseline).length > 0;
+	const fresh = flags.has("--fresh") || changed?.some(isRunnerSource);
 	const { HostSlot } = await import("../src/modules/intelligence/formal-slot.ts");
 	const { VerdictCache } = await import("../src/modules/intelligence/formal-cache.ts");
 	const stop = new AbortController();
@@ -36,11 +49,14 @@ async function run() {
 	const { signal } = stop;
 	const slot = new HostSlot({ waitMs: 60_000, signal });
 	try {
-		const result = await verify(plan, { root, changed, signal, slot, cache: flags.has("--fresh") ? undefined : new VerdictCache(root) });
+		const result = await verify(plan, { root, changed, signal, slot, stale, cache: fresh ? undefined : new VerdictCache(root) });
 		if (!result) throw new Error("cancelled");
 		console.log(result.text);
 		if (result.status === "violation" || result.status === "inconclusive" || result.status === "deferred") process.exitCode = 1;
-		if (flags.has("--replay")) await replayAll(result.rows, slot, signal);
+		if (flags.has("--replay")) {
+			await replayAll(result.rows, slot, signal);
+			if (stale()) throw new Error("inputs changed during replay; rerun");
+		}
 	} finally {
 		slot.release();
 	}

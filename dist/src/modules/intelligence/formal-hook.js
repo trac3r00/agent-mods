@@ -1,7 +1,7 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { changedInputs, formalInputStamp, MANIFEST, snapshot } from "./formal-inputs.js";
 import { productAt } from "./formal-product-list.js";
-const MANIFEST = "formal/models.json";
 /** The session waits for this hook, so it does little and defers the rest to the next turn or the CLI. */
 const BUDGET_MS = 10_000;
 const MAX_LOAD_PER_CORE = 2;
@@ -9,18 +9,7 @@ const MAX_LOAD_PER_CORE = 2;
 const PRODUCT_MS = 5_000;
 const PRODUCT_LOAD_PER_CORE = 1.5;
 const REUSE_MS = 10 * 60_000;
-function stamp(file) {
-    const info = statSync(file, { bigint: true, throwIfNoEntry: false });
-    return info ? `${info.ino}:${info.ctimeNs}:${info.mtimeNs}:${info.size}` : "absent";
-}
-const stamps = (files) => new Map(files.map((file) => [file, stamp(file)]));
-function snapshot(root, models) {
-    const files = new Set([MANIFEST, ...[...models].flatMap(([model, sources]) => [model, ...sources])]);
-    return new Map([...files].map((file) => [file, stamp(join(root, file))]));
-}
-function changed(root, before) {
-    return [...before].filter(([file, was]) => stamp(join(root, file)) !== was).map(([file]) => file);
-}
+const stamps = (files) => new Map(files.map((file) => [file, formalInputStamp(file)]));
 function report(pi, content) {
     pi.sendMessage({ customType: "agent-mods.formal", content, display: true }, { triggerTurn: false });
 }
@@ -49,7 +38,7 @@ async function watchProduct(product, root, place) {
 async function endProduct({ product, root, before, problem }, ctx, id, check, limit, place) {
     const current = () => ctx.sessionManager.getSessionId() === id;
     const unclear = (reason) => ({ text: `unified-TLA [inconclusive] product=${product}\n${reason}` });
-    if (before && ![...before].some(([file, was]) => stamp(file) !== was))
+    if (before && ![...before].some(([file, was]) => formalInputStamp(file) !== was))
         return {};
     try {
         if (!await trusted(ctx) || !current())
@@ -139,21 +128,21 @@ export function registerFormal(pi, check, shared, place = installed) {
             return;
         const root = ctx.cwd;
         try {
-            const edits = before.size ? changed(root, before) : [MANIFEST];
+            const edits = before.size ? changedInputs(root, before) : [MANIFEST];
             if (!edits.length || !await trusted(ctx))
                 return;
             const { loadPlan, selectedModels } = await import("./formal.js");
             const plan = loadPlan(root);
             if (!selectedModels(plan.models, edits).length)
                 return;
+            const baseline = snapshot(root, plan.models);
             const { verify } = await import("./unified-tla.js");
             const limit = shared ?? (check ? undefined : limits);
             const use = await limit?.(root);
-            const baseline = snapshot(root, plan.models);
             const result = await verify(plan, {
                 root, signal: ctx.signal, changed: edits, check, ...use, budgetMs: BUDGET_MS,
                 active: async () => await trusted(ctx) && ctx.sessionManager.getSessionId() === id,
-                stale: () => changed(root, baseline).length > 0,
+                stale: () => changedInputs(root, baseline).length > 0,
             }).finally(() => use?.slot.release());
             if (result?.rows.length)
                 report(pi, result.text);

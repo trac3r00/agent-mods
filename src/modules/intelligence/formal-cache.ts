@@ -8,7 +8,7 @@ import { installation } from "./formal-tools.ts";
 import { formalStateDir } from "./formal-slot.ts";
 
 /** Bump when the checker arguments or the reading of its output change. */
-const FORMAT = "1";
+const FORMAT = "2";
 const summary = /^\d+ states? generated, [1-9]\d* distinct states? found, 0 states? left on queue\.$/;
 
 const sha = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");

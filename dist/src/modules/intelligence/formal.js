@@ -5,16 +5,12 @@ import { pathToFileURL } from "node:url";
 import { isRecord } from "../../shared/data.js";
 import { slashPath } from "../../shared/paths.js";
 import { installation } from "./formal-tools.js";
+import { MANIFEST, REPLAYS } from "./formal-inputs.js";
 import { checkPython, pythonExpectation } from "./formal-python.js";
 import { plainText, runFormalProcess } from "./formal-process.js";
 import { parseReplay, replayInputs } from "./formal-replay.js";
-import { traceSteps } from "./formal-trace.js";
-export const MANIFEST = "formal/models.json";
-/**
- * Native replays by model. Loaders released before typed replays reject anything but a Bun test path in the
- * manifest, so the manifest names a Bun test that starts the same native replay, and this file says which one.
- */
-export const REPLAYS = "formal/replays.json";
+import { traceSteps, traceVerdict } from "./formal-trace.js";
+export { MANIFEST, REPLAYS };
 export function projectPath(value) {
     return typeof value === "string" && /^[\w@.-]+(?:\/[\w@.-]+)*$/u.test(value)
         && value.split("/").every((part) => part !== ".." && part !== ".");
@@ -62,7 +58,7 @@ export function loadPlan(root) {
         if (!Array.isArray(sources) || !sources.length || !sources.every(projectPath)
             || (property !== undefined && (typeof property !== "string" || !/^[\w.-]+$/.test(property)))
             || !Array.isArray(combines) || !combines.every(projectPath)
-            || (combines.length && (!property || new Set(combines).size < 2))) {
+            || (combines.length && (adapter.name === "agent-tla" || !property || new Set(combines).size < 2))) {
             throw new Error(`Invalid contract fields for ${model} in ${MANIFEST}`);
         }
         const mapped = entry.replay === undefined ? undefined : parseReplay(entry.replay, model);
@@ -96,7 +92,7 @@ export function loadModels(root) {
 }
 export function selectedModels(models, changed) {
     const edits = new Set(changed);
-    if (!changed || edits.has(MANIFEST))
+    if (!changed || edits.has(MANIFEST) || changed.some(isRunnerSource))
         return [...models.keys()];
     return [...models].filter(([model, sources]) => edits.has(model) || sources.some((file) => edits.has(file))).map(([model]) => model);
 }
@@ -132,26 +128,6 @@ const { executable, args } = checkerCommand("./" + basename(file), "./" + basena
 process.chdir(dirname(file));
 process.execve(executable, [executable, ...args], process.env);
 `;
-function traceVerdict(code, output) {
-    let result;
-    try {
-        result = JSON.parse(output);
-    }
-    catch {
-        return { status: "inconclusive", detail: `agent-tla returned no JSON verdict (exit ${code})` };
-    }
-    if (isRecord(result) && typeof result.at === "number" && Number.isSafeInteger(result.at) && result.at >= 0
-        && typeof result.rule === "string" && typeof result.detail === "string") {
-        const detail = `${result.rule} at #${result.at}: ${result.detail}`.slice(0, 600);
-        if (code === 0 && result.status === "conformant" && result.at > 0)
-            return { status: "conformant", detail };
-        if (code === 1 && result.status === "violation" && result.at > 0)
-            return { status: "violation", detail };
-        if (code === 2 && result.status === "inconclusive")
-            return { status: "inconclusive", detail };
-    }
-    return { status: "inconclusive", detail: "agent-tla exit and evidence disagree" };
-}
 const adapters = [
     {
         name: "tla-py", suffix: ".tla.py", variable: "OMO_TLA_PY_BIN",
@@ -232,7 +208,7 @@ export async function checkModel(model, options) {
         return { status: "inconclusive", detail: `checker missing; set ${variable} to an absolute executable path` };
     if (result.failure)
         return { status: "inconclusive", detail: result.failure === "cancelled" ? "cancelled" : `checker stopped: ${result.failure}` };
-    const checked = adapter.parse(result.code, plainText(result));
+    const checked = adapter.parse(result.code, plainText(result), file);
     return (checked.status === "bounded" && adapter.gap?.(readFileSync(file, "utf8"))) || checked;
 }
 function checkerEnv(env) {

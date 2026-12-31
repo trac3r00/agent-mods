@@ -74,7 +74,7 @@ export async function verify(plan: ReturnType<typeof loadPlan>, options: RunOpti
 		: !counts.conformant ? "bounded" : counts.bounded ? "passed" : "conformant";
 	const summary = rows.length ? Object.entries(counts).filter(([key, n]) => (key !== "conformant" && key !== "deferred") || n).map(([key, n]) => `${n} ${key}`).join(", ") : "no mapped changes";
 	const lines = rows.map(row => {
-		const property = row.property ? ` contract=${row.property}` : "";
+		const property = row.property ? ` ${row.engine === "agent-tla" ? "trace" : "contract"}=${row.property}` : "";
 		const parts = row.combines.length ? ` combines=${row.combines.join(",")}` : "";
 		const replay = row.replay ? ` replay=${replayName(row.replay)}` : "";
 		return `${row.engine} ${row.model} [${row.status}]${property}${parts}${replay} ${row.detail}`;

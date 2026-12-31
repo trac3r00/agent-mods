@@ -5,17 +5,13 @@ import { pathToFileURL } from "node:url";
 import { isRecord } from "../../shared/data.ts";
 import { slashPath } from "../../shared/paths.ts";
 import { installation } from "./formal-tools.ts";
+import { MANIFEST, REPLAYS } from "./formal-inputs.ts";
 import { checkPython, pythonExpectation, type PythonExpectation } from "./formal-python.ts";
 import { plainText, runFormalProcess } from "./formal-process.ts";
 import { parseReplay, replayInputs, type Replay } from "./formal-replay.ts";
-import { traceSteps } from "./formal-trace.ts";
+import { traceSteps, traceVerdict } from "./formal-trace.ts";
 
-export const MANIFEST = "formal/models.json";
-/**
- * Native replays by model. Loaders released before typed replays reject anything but a Bun test path in the
- * manifest, so the manifest names a Bun test that starts the same native replay, and this file says which one.
- */
-export const REPLAYS = "formal/replays.json";
+export { MANIFEST, REPLAYS };
 export type Models = ReadonlyMap<string, readonly string[]>;
 
 export function projectPath(value: unknown): value is string {
@@ -68,7 +64,7 @@ export function loadPlan(root: string) {
 		if (!Array.isArray(sources) || !sources.length || !sources.every(projectPath)
 			|| (property !== undefined && (typeof property !== "string" || !/^[\w.-]+$/.test(property)))
 			|| !Array.isArray(combines) || !combines.every(projectPath)
-			|| (combines.length && (!property || new Set(combines).size < 2))) {
+			|| (combines.length && (adapter.name === "agent-tla" || !property || new Set(combines).size < 2))) {
 			throw new Error(`Invalid contract fields for ${model} in ${MANIFEST}`);
 		}
 		const mapped = entry.replay === undefined ? undefined : parseReplay(entry.replay, model);
@@ -103,7 +99,7 @@ export function loadModels(root: string): Models {
 
 export function selectedModels(models: Models, changed?: readonly string[]): string[] {
 	const edits = new Set(changed);
-	if (!changed || edits.has(MANIFEST)) return [...models.keys()];
+	if (!changed || edits.has(MANIFEST) || changed.some(isRunnerSource)) return [...models.keys()];
 	return [...models].filter(([model, sources]) => edits.has(model) || sources.some((file) => edits.has(file))).map(([model]) => model);
 }
 
@@ -157,23 +153,6 @@ process.chdir(dirname(file));
 process.execve(executable, [executable, ...args], process.env);
 `;
 
-function traceVerdict(code: number | string | undefined, output: string): CheckResult {
-	let result: unknown;
-	try {
-		result = JSON.parse(output);
-	} catch {
-		return { status: "inconclusive", detail: `agent-tla returned no JSON verdict (exit ${code})` };
-	}
-	if (isRecord(result) && typeof result.at === "number" && Number.isSafeInteger(result.at) && result.at >= 0
-		&& typeof result.rule === "string" && typeof result.detail === "string") {
-		const detail = `${result.rule} at #${result.at}: ${result.detail}`.slice(0, 600);
-		if (code === 0 && result.status === "conformant" && result.at > 0) return { status: "conformant", detail };
-		if (code === 1 && result.status === "violation" && result.at > 0) return { status: "violation", detail };
-		if (code === 2 && result.status === "inconclusive") return { status: "inconclusive", detail };
-	}
-	return { status: "inconclusive", detail: "agent-tla exit and evidence disagree" };
-}
-
 type Adapter = {
 	readonly name: string;
 	readonly suffix: string;
@@ -181,7 +160,7 @@ type Adapter = {
 	companions(model: string): string[];
 } & ({ readonly run: typeof checkPython } | {
 	command(file: string, companions: string[], binary?: string, candidate?: string): { executable: string; args: string[]; nodePath?: string };
-	parse: typeof verdict;
+	parse: typeof traceVerdict;
 	gap?: typeof unsearchedAwait;
 });
 
@@ -260,7 +239,7 @@ export async function checkModel(model: string, options: CheckOptions): Promise<
 	const result = await runFormalProcess({ executable, args, env: checkerEnv(env), cwd: root, signal, timeoutMs });
 	if (result.code === "ENOENT") return { status: "inconclusive", detail: `checker missing; set ${variable} to an absolute executable path` };
 	if (result.failure) return { status: "inconclusive", detail: result.failure === "cancelled" ? "cancelled" : `checker stopped: ${result.failure}` };
-	const checked = adapter.parse(result.code, plainText(result));
+	const checked = adapter.parse(result.code, plainText(result), file);
 	return (checked.status === "bounded" && adapter.gap?.(readFileSync(file, "utf8"))) || checked;
 }
 

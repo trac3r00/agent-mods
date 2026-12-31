@@ -40,6 +40,47 @@ function committed(t, files) {
 
 const kinds = (err) => err.map((line) => line.split(" -> ")[0].replace(/:\s.*$/, ""));
 
+test("formatting calls are not focused specs, even when a separate skip follows", async () => {
+  const { addedLines, findings } = await import("../scripts/slop-core.mjs");
+  const helper = "export function fit(text: string, width: number) { return text.slice(0, width); }\n";
+  const body = [
+    "const label = { text: fit(ref.name, limit) };",
+    "const panel = [...fit(lines, width, height)];",
+    "return fit(`status ${label}`, width);",
+    "rows.push(fit(message, width));",
+    "model.fit(samples, labels);",
+    "elsefit(title, run);",
+    "class Panel { fit(text: string, width: number): string { return text.slice(0, width); } }",
+    "render(fit(name, width), value => draw(value));",
+  ].join("\n");
+  assert.deepEqual(findings("src/view.ts", addedLines("", helper + body)), []);
+  const changes = addedLines(helper, helper + "rows.push(fit(message, width)); test.skip('still blocked');\nrender(fit(name, width)); fit(title, run);");
+  assert.deepEqual(findings("src/view.ts", changes).map(f => [f.number, f.kind]), [[2, "test-skip"], [3, "test-skip"]]);
+});
+
+test("focused specs still block the CLI with literal, dynamic and multiline titles", (t) => {
+  const w = committed(t, { "src/checks.js": "" });
+  w.put("src/checks.js", [
+    "fit('focused', () => check());",
+    "describe('group', () => { fit(title, run); });",
+    "  fit (",
+    "    name, run);",
+    "const spec = fit(title, async () => check());",
+    "if (chosen) fit(name, run);",
+    "const example = 'fit(title, run)';",
+    "const register = () => fit(title, run);",
+    "globalThis.fit(title, run);",
+  ].join("\n"));
+  w.put("src/view.spec.ts", "const spec = fit(title, run);\nfunction focus() { return fit(name, run); }\n");
+  const result = w.slop("check");
+  assert.equal(result.code, 1);
+  assert.deepEqual(kinds(result.err), [
+    ...[1, 2, 3, 5, 6, 8, 9].map(n => `src/checks.js:${n} test-skip`),
+    "src/view.spec.ts:1 test-skip",
+    "src/view.spec.ts:2 test-skip",
+  ]);
+});
+
 test("each added slop line is reported with its place and kind, and the fix it needs", (t) => {
   const w = committed(t, { "src/a.ts": "export const a = 1;\n", "app.py": "x = 1\n" });
   w.put("src/a.ts", [

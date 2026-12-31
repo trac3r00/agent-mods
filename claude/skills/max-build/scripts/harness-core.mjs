@@ -6,7 +6,7 @@ export const CONFIG_FILE = ".harness.json";
 export const DEFAULT_MAX_LINES = 400;
 const CODE = /\.(?:[cm]?[jt]sx?|py|go|rs|java|kt|swift|rb|php|cs|c|cc|cpp|h|hpp|sh)$/;
 const SCRIPT = /\.[cm]?[jt]sx?$/;
-const RUNNABLE_TEST = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
+export const RUNNABLE_TEST = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const testStem = (path) => posix.basename(path).replace(/\.\w+$/, "").replace(/^test_|_test$|\.(?:test|spec)$/g, "");
 const TEST_PATH = /(?:^|\/)(?:tests?|__tests__)\/|\.(?:test|spec)\.[cm]?[jt]sx?$|(?:^|\/)test_[^/]+\.py$|_test\.(?:go|py)$/;
 export const EMPTY_HARNESS = Object.freeze({ present: false, goals: [], avoid: [], rules: [], terms: [], maxLines: DEFAULT_MAX_LINES });
@@ -141,9 +141,15 @@ export function nearestTests(graph, changed, depth = 3) {
   const run = new Set();
   const unreached = [];
   for (const path of changed) {
-    if (RUNNABLE_TEST.test(path)) run.add(path);
-    if (!SCRIPT.test(path) || (isTest(path) && RUNNABLE_TEST.test(path))) {
-      if (!SCRIPT.test(path)) for (const file of importers.get(path) ?? []) if (RUNNABLE_TEST.test(file)) run.add(file);
+    if (RUNNABLE_TEST.test(path)) {
+      if (graph.has(path)) {
+        run.add(path);
+        continue;
+      }
+      if (!importers.has(path)) continue;
+    }
+    if (!SCRIPT.test(path)) {
+      for (const file of importers.get(path) ?? []) if (RUNNABLE_TEST.test(file)) run.add(file);
       continue;
     }
     let level = [path];

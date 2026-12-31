@@ -6,7 +6,7 @@ import { bestEffort } from "./formal-process.js";
 import { installation } from "./formal-tools.js";
 import { formalStateDir } from "./formal-slot.js";
 /** Bump when the checker arguments or the reading of its output change. */
-const FORMAT = "1";
+const FORMAT = "2";
 const summary = /^\d+ states? generated, [1-9]\d* distinct states? found, 0 states? left on queue\.$/;
 const sha = (value) => createHash("sha256").update(value).digest("hex");
 function content(file) {
