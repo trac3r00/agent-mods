@@ -4,6 +4,11 @@ The 21 skills omo-mods bundles for OmO, under `skills/`. The installer copies th
 `~/.agents/skills`, where `/skills` lists them as **Custom**. OmO's own skills (`browser`,
 `github`, `git`, `ulw-*`, `review-work`, `visual-qa`, ...) are not part of this list.
 
+The package keeps the name `omo-mods`; its source today is the
+[agent-mods](https://github.com/trac3r00/agent-mods) repository. Claude Code gets its own set from
+[claude/skills](../claude/skills), invoked as `/mods:<name>`, with some different invocation settings; see
+[the porting rules](../claude/docs/porting.md). This page describes the OmO set only.
+
 - **Routing and boundaries:** [skills.md](skills.md) says which skill a request belongs to and
   what each one is not for.
 - **Benches:** [bench/skills/README.md](../bench/skills/README.md) explains how routing and
@@ -14,8 +19,9 @@ The 21 skills omo-mods bundles for OmO, under `skills/`. The installer copies th
   depth (README, "tx: the TX keyword").
 
 **Mode:** *auto* means OmO may choose the skill from an ordinary request. *explicit* means it runs
-only when you type `$<skill>`. A skill's modes are the first word after its name, for example
-`$max-build prompt <task>`.
+only when you type `$<skill>`. A skill's mode is the first word after its name, for example
+`$max-build prompt <task>` (`sol loop`, a `max-qa` mode, is two words). `/swarm` is the same as `$swarm`.
+The versions below come from each `SKILL.md` frontmatter; recheck them when a skill changes.
 
 **Bench:** *routing* means [routing-cases.json](../bench/skills/routing-cases.json) checks that
 requests reach the skill. *executed* means `bench/skills/exec/` grades the work done with it. A
@@ -89,7 +95,13 @@ All skills were written for omo-mods except the following:
 
 - `claude-design` and `max-eval` are explicit-only and outside the routing bench.
   `claude-design` has no executed bench. `max-eval` has no end-to-end performance comparison.
-- Only `max-*`, `init` and `orchestrations` have executed benches. Every other skill is covered
-  for routing only; the `max-build` prompt and master modes have no executed bench.
+- `bench/skills/exec/` has units for `max-*`, `init`, `orchestrations`, `swarm` and `herdr` only. The
+  other skills have no executed bench, and the `max-build` prompt and master modes have none either.
+
+## Check an installed set
+
+- `/skills` in OmO shows what actually loads. A custom copy can shadow the bundled file.
+- `omo-mods skills health` reports shadowed copies and references to skills that are not installed. It changes nothing.
+- `/skills groups` shows which groups are on ([skill groups](skills.md#skill-groups)).
 
 Retired and merged skills are listed in [skills.md](skills.md#merged-skills-2026-12-16).

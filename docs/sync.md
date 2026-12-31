@@ -1,5 +1,25 @@
 # OmO private project sync
 
+Sync shares **context**. A [runner](runners.md) executes work. Neither
+enables the other, and a computer with no server needs neither feature.
+`omo-mods sync` reads the active OmO agent directory, not Claude Code's
+transfer settings. `claude-mods sync` is a [different operation](../claude/README.md).
+
+| Command | Reads | Writes or effects |
+| --- | --- | --- |
+| `omo-mods sync preview` | Local sources | Prints the proposed snapshot, potentially private |
+| `omo-mods sync status` | Local configuration and matching cache | No hub contact; exit 1 for no current cache |
+| `omo-mods sync fetch` | Hub and configuration | Replaces local peer cache without publishing |
+| `omo-mods sync once` | Local sources and hub | Publishes and updates cache |
+| `omo-mods sync watch` | Re-reads configuration each cycle | Repeats exchange; stop before switching device identities |
+| `omo-mods sync apply-settings laptop` | Cached settings for `laptop` | Backs up and updates local preferences, not the peer |
+
+Invalid arguments or missing/invalid configuration return 2. Check
+`src/modules/sync/context.ts` for accepted fields and `src/modules/sync/cli.ts`
+for command effects. A valid config with no cache is a different condition:
+review the destination before fetching. Local checks live in `test/sync.test.ts`
+and `test/sync-hub.test.ts`.
+
 Choose one backend on all your trusted devices. Do not put this on a runner.
 Project names separate data, **not users**: anyone with access to the server
 can read or change snapshots. The data is plain JSON at rest. Protect the disk
@@ -7,8 +27,9 @@ and backups. Never put SSH credentials in `sync.json`.
 
 ## PVE (no share or public listener)
 
-The deployed `omo-sync` container is `105`, reached through the existing `pve`
-SSH alias. Use `"hub": "pve://pve/105"`. No mounting or marker file is needed.
+For example, an `omo-sync` container with ID `105` reached through an existing
+`pve` SSH alias uses `"hub": "pve://pve/105"`. Substitute your own verified
+alias and container ID. Neither is a discovery default. No mount or marker is needed.
 The client requires an existing verified SSH host key and noninteractive
 permission to run `pct exec` on that node. **Do not give a client PVE admin
 access just for sync.** Use the share option below if that access does not
@@ -46,7 +67,11 @@ device, with no server revision check or history.
    (normally `~/.omo/agent/omo-mods/sync.json`, mode 0600). Use the same
    project name, a **unique** device name, and this computer's absolute paths.
    Project and device names use lowercase letters, numbers, `_` and `-`,
-   beginning with a letter or number, up to 64 characters.
+   beginning with a letter or number, up to 64 characters. `cwd` must be
+   absolute. Use an absolute share path or `pve://ALIAS/CTID` for `hub`;
+   `intervalSeconds` must be an integer from 30 to 86400. Start with no
+   notes or session sharing. The example below **opts in** to receiving
+   notes, sharing session excerpts and settings, and recalling context.
 
 ```json
 {

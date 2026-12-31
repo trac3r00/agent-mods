@@ -7,6 +7,11 @@ embed short excerpts of `omo-ai` and Senpi code (see `src/modules/repair/recipes
 
 ## Build a local release tree
 
+This produces the **OmO adapter**, not the combined `agent-mods` checkout
+or the standalone `claude/` adapter. `scripts/release-tree.mjs` defines the
+runtime file list. In particular, do not use a checkout-only command such
+as `./agent-mods status` to decide whether this tree is complete.
+
 After [developer setup](../CONTRIBUTING.md#set-up), commit the source you want to test. From that
 checkout, with Git and `tar` on PATH, choose a **new** directory under an existing parent:
 
@@ -25,7 +30,10 @@ existing `.qa/` directory.
 The result includes `dist/`, the TypeScript `src/` and `bin/` used by OmO and its panes, bundled
 skills, Herdr files, both installers, package metadata, lockfile, licenses, README and changelog. It is
 a private runtime tree, not a development checkout: no Git history, build tooling, host links or
-installed dependencies. The CLI version check needs only Node; full use still needs OmO and the
+installed dependencies. Open the README's `docs/` and `claude/` links in the
+source checkout at the recorded commit, not in this runtime tree.
+This revision does not package the separate [product experiments](unified-tla.md#products).
+The CLI version check needs only Node; full use still needs OmO and the
 production dependencies. Running the builder does not install, register, tag or publish anything.
 
 **Migration boundary:** a source-only commit can build this tree, but is **not** yet a valid
@@ -74,15 +82,39 @@ builds against the newest reviewed OmO (`upstream-check.mjs --newest-reviewed`);
 highest omo-ai dist-tag, not npm's stale `beta` tag. The catalog retains the newest two reviewed
 OmO releases: the current one and the previous port base.
 
+## Candidate-specific preflight
+
+`npm run preflight -- installed` audits an engine. In contrast, the
+`--candidate <directory> --base <40-character SHA>` mode of
+[`scripts/preflight.ts`](../scripts/preflight.ts) compares a *specific*
+proposed change with `CANDIDATE_MAP`. It is not a generic check for every
+future release. Use `--plan` to inspect the candidate checks before running
+them. A plan is not a passing test.
+
+`MAP.SOURCES` checks file fingerprints, including prose. `MAP.SCOPE`
+also checks the base commit, inventory and implementation inputs. If either
+is blocked, compare the requested change, files, tests and engine against
+the reviewed candidate. Do not refresh hashes just to obtain a pass.
+For example, the [native provider removal plan](anthropic-native-provider-plan.md)
+describes an older target, not the [current billing behavior](anthropic-api-native.md#billing-and-automatic-switching).
+
 ## What guards a release
 
 `cut` runs `npm run check` (typecheck, build `dist/`, Bun tests, the bundled skills' Node tests) before it
 commits. The check prepares a temporary, repaired copy of the newest reviewed OmO instead of relying
 on the installed engine having been repaired. The local CI (`npm run ci`) also fails when the committed `dist/` differs from a fresh build. Before cutting, run
-`bun scripts/compat.ts latest`: it installs the latest OmO into a throwaway folder, applies its reviewed
-repair recipe, and runs the seam probes, API diff, typecheck and tests against it. Missing recipes fail
-explicitly even though the tests still run. A pass records the engine in `package.json`
-(`omoMods.testedWith`) and rewrites `compat/reports/<omo version>.json`; commit those with the release.
+`bun scripts/compat.ts latest`: it prepares the candidate in a throwaway folder
+and applies a reviewed repair when one matches. Inspect each check, not only
+the exit code. `scripts/compat.ts` marks the recipe check **advisory**:
+`!` can coexist with a compatibility pass. Do not claim repaired behavior
+for that build. A failed non-advisory check blocks the pass.
+
+The normal compatibility run writes `compat/reports/<omo version>.json`
+even on a failed check. Only a pass records `omoMods.testedWith` and
+refreshes the generated catalog. `npm run check` selects `--check` instead:
+it runs the linked checks without recording a new compatibility result.
+Review the report, [catalog](compatibility.md) and README badge together.
+`bun scripts/version-catalog.ts --check` diagnoses stale output without writing.
 
 ## Cutting a release
 
@@ -98,9 +130,13 @@ explicitly even though the tests still run. A pass records the engine in `packag
 6. Push `main` and the tag: `git push origin main vx.y.z`. The tag push runs
    `.github/workflows/release.yml`, which publishes the GitHub Release with the version's
    `CHANGELOG.md` section as its notes.
-7. Check it: `gh release view vx.y.z`, then on a machine: `sh install.sh && omo-mods status` (or the README
-   one-liner `curl -fsSL https://raw.githubusercontent.com/trac3r00/omo-mods/main/install.sh | sh -s -- --ref vx.y.z`). To
-   publish or refresh a release by hand (for example after fixing its notes), run
+7. Inspect the published release and its tag. On a disposable machine approved
+   for installation, replace `vx.y.z` with that tag and run
+   `sh ./install.sh --ref vx.y.z`, then `omo-mods --version` and
+   `omo-mods status --offline`. Confirm the version and registered path.
+   A bare `sh install.sh` in the combined checkout opens the adapter menu
+   instead of exercising the tagged standalone install.
+   To publish or refresh a release by hand (for example after fixing its notes), run
    `node scripts/release-notes.mjs x.y.z --publish`; without `--publish` the script only prints the notes.
 
 ## Supporting a new OmO release
@@ -112,7 +148,9 @@ Before a release that claims a new OmO version:
 - Port the runtime-repair recipe with `node scripts/recipe-amend.ts <engine version> <pristine engine> --new --from-recipe <previous>`
   and qualify it as `test/repair-recipes/REPORT.md` describes (fresh apply, revert, native harness).
 - Run `npm run compat -- <omo version>` so `testedWith` and `compat/reports/` record it.
-- Update the OmO versions in `README.md`, `docs/runtime-repairs.md` and `PROVENANCE.md`.
+- Regenerate the badge and `docs/compatibility.md` from the recorded inputs with
+  `bun scripts/version-catalog.ts`. Review the scope described in
+  [runtime repairs](runtime-repairs.md) against the [recipe provenance](../src/modules/repair/recipes/PROVENANCE.md).
 
 ## Tags
 

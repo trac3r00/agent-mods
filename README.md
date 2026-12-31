@@ -1,18 +1,37 @@
 # agent-mods
 
-Install OmO mods, Claude Code mods, or both from this repository. You need
-Bun and the host apps you select. On macOS or Linux:
+`agent-mods` is the shared installer and launcher for two independent add-ons:
+[OmO](#omo) (`omo-mods`) and [Claude Code](claude/README.md) (`claude-mods`).
+Install either or both. Neither requires a runner, Proxmox, or the other host.
+For a task-to-source map, see the [documentation index](docs/README.md).
+If you are reading a generated OmO runtime tree, open the full
+[source checkout](https://github.com/trac3r00/agent-mods) at the matching
+revision for `docs/`, the combined launcher and `claude/`.
+
+## Start from a checkout
+
+On macOS or Linux, put Git and the selected host apps on `PATH`. Use Bun
+or Node.js 24+ with npm for either adapter. Claude Code alone also supports
+Node.js 22.18+.
+Keep the checkout where you want to run it: the launchers refer back to it.
 
 ```sh
 git clone https://github.com/trac3r00/agent-mods.git
 cd agent-mods
-./install.sh
-./agent-mods status
-./agent-mods doctor
-./agent-mods omo --version
-./agent-mods claude status
-./agent-mods update
+./agent-mods status       # before installation: none on a clean machine
+./install.sh              # choose 1 OmO, 2 Claude Code, or 3 both
+./agent-mods status       # expect omo, claude, or both
+./agent-mods doctor --json
 ```
+
+For a specific target, replace `./install.sh` with `./install.sh omo`,
+`./install.sh claude` or `./install.sh both`. Do not run all three.
+
+| What to check | Command | What success means |
+| --- | --- | --- |
+| OmO only | `./agent-mods omo --version` | The installed launcher can run its CLI. In a new OmO session, try `/mods modules list` to check loading. |
+| Claude Code only | `./agent-mods claude status` | The adapter checks the local installation. Open a new Claude Code session for the linked skills. |
+| Both | Run both checks | Each host has its own registration, settings and worker inventory. |
 
 `status` reports installed adapters (`none`, `omo`, `claude`, or `both`).
 `doctor [--json]` checks both CLIs, device sign-in, and installed mods without
@@ -22,12 +41,54 @@ adapter fails a check. Device sign-in does not prove model access.
 the AI chat clients. On Windows use `.\agent-mods.cmd` from this folder
 for these checks and commands; installation and updates remain platform-specific.
 
-For unattended installation pass `omo`, `claude`, or `both` to `./install.sh`.
-The `agent-mods` launcher in `~/.local/bin` updates the checkout once by
-fast-forward and refreshes installed components only. Keep this folder in
+To skip the runner prompt use `AGENT_MODS_NONINTERACTIVE=1 ./install.sh omo`
+(or `claude` or `both`).
+Use `./agent-mods update` **after** installation, not as a smoke test.
+The `agent-mods` launcher in `~/.local/bin` fast-forwards the checkout if
+it tracks an upstream and refreshes installed components only. Keep this folder in
 place. Existing OmO package paths and the `omo-mods` command remain supported.
 See [Claude Code setup](claude/README.md) for session transfer and settings.
 The standalone download commands below install OmO only.
+
+If `status` returns `none` but a host CLI works, check the adapter rather
+than reinstalling the host. `agent-mods.mjs` recognizes the OmO launcher in
+`OMO_MODS_BIN_DIR` (default `~/.local/bin`) and the Claude plugin link at
+`$CLAUDE_CONFIG_DIR/skills/mods` (default `~/.claude/skills/mods`). A host
+binary alone is not an installed adapter. If the second install fails, run
+`status` again before retrying only the missing adapter.
+
+### Optional runners
+
+No second computer? Press Enter on the first interactive install. Local jobs
+work without PVE, SSH, or a runner file. Each new adapter asks separately
+only when both input and output are terminals and no runner file exists.
+Updates and piped installs leave the runner file alone.
+
+| Host | Set up later in a terminal | Ask the agent |
+| --- | --- | --- |
+| OmO | `omo-mods runner setup wizard` | `$orchestrations setup` |
+| Claude Code | `claude-mods runner setup wizard` | `/mods:orchestrations setup` |
+
+Use a trusted SSH alias for an existing worker, not the PVE management host.
+Registration does not connect, provision a machine or copy keys. In OmO,
+`/runner` stays off even in `full` until a host is registered. After adding
+or removing a host, use `/mods reload`. For `lite` or a manual opt-out,
+use `/mods modules on runner` first if you want it. `omo-mods runner setup check`
+contacts the configured hosts; it fails if there are none.
+If an empty OmO file already exists, the wizard prints commands to add a
+worker for review instead of replacing the file.
+See [runner setup and recovery](docs/runners.md) for the two file locations,
+noninteractive commands, exit codes and the difference between a registered
+worker and a reachable one.
+
+**Installing through an agent:** ask it to follow this section and the
+[OmO setup](skills/orchestrations/references/setup.md) or
+[Claude setup](claude/skills/orchestrations/references/setup.md) instructions.
+Before installation, use `AskUserQuestion` (`request_user_input` in OmO)
+to choose OmO, Claude Code or both if not already specified. For an authorized
+install, pass that target and `AGENT_MODS_NONINTERACTIVE=1` to `./install.sh`.
+After success, ask about optional runners for each new adapter as described
+in its setup guide. Never infer permission to install or connect from a choice.
 
 <p align="center">
   <img src="docs/images/dashboard-usage.png" alt="omo-mods dashboard: quota-aware account routing" width="880">
@@ -91,7 +152,7 @@ you use.
 **macOS, Linux and WSL**, one line (POSIX `sh`, so it works the same under sh, dash, bash and zsh):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/trac3r00/omo-mods/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/trac3r00/agent-mods/main/install.sh | sh
 ```
 
 **Windows**, one line in **PowerShell**:
@@ -112,10 +173,15 @@ omo-mods status             # version, OmO registration, update check, OmO and r
 ```
 
 On macOS and Linux, options pass through the pipe with `sh -s --`, for example
-`curl -fsSL https://raw.githubusercontent.com/trac3r00/omo-mods/main/install.sh | sh -s -- --ref v0.10.0`.
+`curl -fsSL https://raw.githubusercontent.com/trac3r00/agent-mods/main/install.sh | sh -s -- --ref main`.
+Use a reviewed ref for the repository you selected. The POSIX installer
+defaults to `trac3r00/agent-mods`; the PowerShell script and the standalone
+`omo-mods update` download URL still name `trac3r00/omo-mods`. These are
+not interchangeable with updating both adapters from a local checkout.
 
-You can also clone it yourself and run `sh install.sh` from the checkout (`--repo
-<path>` installs from a local clone). The script clones into
+For a **separate OmO-only copy**, `sh install.sh --repo <path>` installs
+from a local clone. This differs from `./install.sh omo` in the combined
+checkout, which registers the checkout itself. The standalone script clones into
 `~/.omo/mods/omo-mods`, installs its one runtime dependency, puts an `omo-mods`
 command in `~/.local/bin`, and runs `omo-mods setup --replace`: OmO loads this
 copy, and any other registered copy is
@@ -153,7 +219,12 @@ setup` tells you if another copy is still registered.
 
 ## Update
 
-Run `omo-mods update` to download and run the installer, updating the
+For the combined checkout, use `agent-mods update`. It refreshes the
+adapters recognized by `agent-mods status`. Without an upstream branch it
+refreshes the current files; it does not fetch an arbitrary branch. If Git
+refuses a fast-forward, preserve local edits and resolve the divergence first.
+
+For a standalone OmO installation, run `omo-mods update` to download and run the installer, updating the
 copy that provides your CLI. On Windows this works in PowerShell and cmd without Git: the folder is replaced as a whole and the
 version before it stays beside it as `omo-mods.previous`, until the next update. An existing Git checkout is moved forward with Git.
 Close OmO first if it says the folder is in use. It accepts `--ref <branch|tag>`, `--dir <path>`
@@ -181,13 +252,23 @@ then changes nothing and says so, even when an older npm or Bun install is still
 
 ## Uninstall
 
+Identify the installed copy first. For Claude Code follow the [Claude
+instructions](claude/README.md#install); uninstalling one adapter does not
+remove the other. The steps below are for **OmO**.
+
 1. Close OmO. To put OmO's own code back first, run `omo-mods repair revert`
    (otherwise the repairs stay until the next OmO update replaces those files).
 2. Unregister it and remove the command (`omo-mods status` prints the registered path):
 
-   ```sh
-   sh ~/.omo/mods/omo-mods/install.sh --uninstall
-   ```
+   | Installed copy | From where | Command |
+   | --- | --- | --- |
+   | Combined checkout | Checkout root | `sh ./install.sh --dir "$PWD" --uninstall` |
+   | Standalone, default directory | Any directory | `sh ~/.omo/mods/omo-mods/install.sh --uninstall` |
+   | Standalone, custom directory | Installed directory | `sh ./install.sh --dir "$PWD" --uninstall` |
+
+   Use the same `OMO_MODS_BIN_DIR` as at install time. The shell uninstaller
+   removes the launcher even if `omo remove` fails. Check the package list
+   in the active agent's `settings.json` before moving the checkout.
 
    In PowerShell on Windows:
 
@@ -195,7 +276,8 @@ then changes nothing and says so, even when an older npm or Bun install is still
    powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.omo\mods\omo-mods\install.ps1" -Uninstall
    ```
 
-   The folder in `~/.omo/mods/omo-mods` is kept; delete it by hand if you want it gone.
+   The source directory is kept. The combined launcher and the Claude plugin
+   may still point there; do not delete a shared checkout to uninstall OmO.
 
 3. Optional: delete this extension's data (usage history, settings, dashboard state) in
    `~/.omo/agent/omo-mods`. Bundled skills it installed stay in your skills folder
@@ -311,7 +393,7 @@ of the brief. Goal and task text are visible, so review before sharing.
 
 ### Command line
 
-`omo-mods help` prints the full list; the commands are:
+`omo-mods help` prints the full list. Common routes:
 
 | Command | What it does |
 | --- | --- |
@@ -321,6 +403,11 @@ of the brief. Goal and task text are visible, so review before sharing.
 | `omo-mods skills health [--json]` | Read-only skill check: which copy of each skill is active and which are shadowed (with versions), and descriptions that route to a skill that is not installed (for example a retired `session-finder`); each finding names the owner (native, bundled, edited bundled, yours) and the fix that owner can make; exit 1 on a problem |
 | `omo-mods doctor --fleet [--json]` | Compare OmO, omo-mods, hotfixes, `omo` on the PATH and Herdr reporters across every machine `hc` reaches; exit 1 on drift |
 | `omo-mods setup [--replace]` | Register this copy with OmO (install.sh runs it); `--replace` unregisters other copies (files are kept) |
+| `omo-mods update` | Refresh the standalone add-on, not OmO itself. See [Update](#update) for checkout installs. |
+| `omo-mods runner setup wizard` | Choose local work, an SSH worker or a PVE guest. For noninteractive registration see [optional runners](#optional-runners). |
+| `omo-mods runner status --json` | Probes registered workers. An empty inventory returns `[]`, not an SSH failure. `runner setup check` exits 1 for an empty inventory. |
+| `omo-mods runner help` | Show the effective config path and supported commands for setup, dispatch and collection. Verify the returned work separately. |
+| `omo-mods sync status` | Check the local [private sync](docs/sync.md) configuration and cached state. This is independent of runner setup. |
 | `omo-mods export-setup [-o FILE] [--with-credentials]` | Pack this machine's OmO setup (models and roles, settings, providers, MCP servers, custom skills) into a `.tar.gz` with secrets redacted; `--with-credentials` adds `auth.json` |
 | `omo-mods import-setup <FILE\|DIR> [--dry-run] [--with-credentials]` | Apply an exported setup: backs up what it changes, never overwrites your skills or providers, lists values to fill in |
 | `omo-mods upgrade [version\|latest\|beta\|installed\|reviewed] [--no-wait\|--force\|--when-idle] [--allow-unreviewed]` | Update OmO and apply reviewed repairs; explicit manual opt-in permits a stock unreviewed release |
@@ -582,8 +669,8 @@ The page is on this Mac only (`127.0.0.1`).
 - **Keeps the cache warm.** A running conversation keeps one account and one prompt cache for as long as it can. On OmO 5.1.90 and later omo-mods sets no account pin of its own, because OmO gives a pin to every session at once. It writes the account order instead and leaves it alone while the account at its head is usable: a session moves only when its account is spent or blocked, and autopilot re-ranks the rest only then. A Claude session also keeps its own account when a higher one returns; a Codex session goes back to a higher account of an order you set yourself as soon as it is usable again. A pin you set yourself still moves every session. On older OmO builds with the runtime repair, the extension switches accounts only at the start of a new run, and only when the current account can't cover what a run usually costs (it learns that cost from your own usage); once a conversation has sat idle longer than the provider keeps a cache (30 minutes for GPT-5.6+, up to an hour for the Claude subscription), it moves back to your preferred account at no cache cost.
 - **Cache limits across accounts.** The conversation and stable cache key survive quota failover; provider-owned cache contents are not copied between accounts. CH session totals retain past hits, while CH last reports the latest request. Only a provider's post-switch cache-read receipt proves the next account is warm.
 - **Included quota before paid.** Codex credits and Claude extra usage are spent only after every account's included quota is proven gone. An account that would draw credits stays blocked while any account has included quota, and while the quota of any usable account cannot be read; an old reading that showed its window spent counts until that window resets. Set `paid never` to rule credits out entirely. Two limits on OmO 5.1.90: when every account of a provider is blocked, OmO's Codex pool still tries the blocked account due back first, so `paid never` cannot hold once every Codex account is on credits; and an account whose quota cannot be read stays usable when no account has proven included quota.
-- **Subscription before pay-per-token.** A session on an `openai` or `anthropic` model moves to the same model on its subscription (`chatgpt-subscription`, `anthropic-subscription`) at the start of a turn while no fresh reading proves every account there is spent, and moves to the API only once one does. A model you pick by hand in a session is never moved this way; set `preferSubscription` to `false` in `usage/config.json` to turn the automatic move off everywhere.
-- **API after the subscription.** When every ChatGPT or Claude login is freshly read as spent (windows at 100%, no usable credits or extra usage), the session switches to the same model on the paid API: `openai`, or `anthropic-api` then `anthropic`, whichever has a stored key. It switches back once a login has quota again, unless you picked another model in between. The API spend cap still applies.
+- **API to subscription.** At turn start, `usage` prefers the same model on a configured ChatGPT or Claude subscription unless fresh readings prove all its accounts are spent. Picking an API model manually in the session or setting `preferSubscription` to `false` in `usage/config.json` stops this preference.
+- **Subscription to paid API.** `preferSubscription: false` is **not a spending block**. When fresh readings show all subscription accounts are spent under the current credit policy, `usage` can switch to a configured API for the same model: `openai` for ChatGPT; `anthropic-api` then `anthropic` for Claude. With no eligible API it stays put. It can restore a session it moved once quota returns, unless you changed the model in between. See [billing and automatic switching](docs/anthropic-api-native.md#billing-and-automatic-switching) before storing a key.
 - **Server errors pause only during a declared incident.** On a 5xx or overload, omo-mods checks the provider's status page for up to three seconds. If it declares an incident, the turn stops instead of hopping to another account or model, which throws the cache away. Otherwise, or if the page does not answer, OmO retries and then uses your model fallback chain. Timeouts always do that. Quota and auth errors still fall through natively: next account first, then your model fallback chain.
 - **Tracks everything.** Per account: 5h, weekly and monthly windows, credits, sub-model limits (reserve pools, per-model availability), the OpenCode Go rolling, weekly and monthly windows, and API balances for OpenRouter and the Vercel AI Gateway. A CLIProxyAPI hub (the `cpa` provider in `models.json`) lists each of its Claude and ChatGPT logins with the same windows once its management key is saved in `~/.cpa/management-key`. When the provider's address is a public front (a reverse proxy that answers 404 for `/v0/management`), save the hub's direct addresses in `~/.cpa/hub-url`, one per line (for example LAN, then tailnet); they are tried in order before the provider's address. From your session logs: tokens, cache-hit rate and cost per day and per model.
 - **Performance.** Response time (p50/p95), output tokens per second, error rate and cache savings per provider, a 48-hour hourly chart, per-project and per-session totals, and 5-hour usage blocks. OmO logs don't record time to first token, so it is shown as unavailable rather than guessed.
@@ -704,14 +791,19 @@ pinning and account fallback; the usage dashboard reads those accounts and
 offers native pin and automatic-routing controls. Model availability comes
 from the installed host's complete native catalog, not a managed API allowlist.
 
-The separate managed Anthropic API mod, Setup editor, and subscription-to-paid-API
-fallback have been removed. Existing credentials and configuration files are
-not deleted. Older managed API policy files are no longer applied by omo-mods;
-select a native provider instead of a previously managed API model.
+The separate managed Anthropic API mod and its Setup editor were removed,
+not the `usage` module's automatic switching described above. Existing
+credentials and configuration files are not deleted. Older managed API policy
+files no longer apply; select a native provider instead.
 
 ### Module profiles: lighter inside OmO
 
 Only enabled modules load. `/mods modules lite` keeps guard, usage, model-blacklist, daybreak, dashboard, herdr, redaction, eval-errors, handoff, artifacts and console. `/mods modules full` restores the default set, including `intelligence`. Both profile commands reset individual overrides. `/mods modules on|off <id>` adjusts single modules, and `OMO_MODS_DISABLE=a,b` takes precedence. Changes apply after `/mods reload`.
+
+`runner` also requires a configured host, even in `full`. An invalid file
+does not turn off other modules. Check `omo-mods runner setup show` privately
+before trying to enable it. `/mods modules list` distinguishes this session
+from the selection that will take effect after reload.
 
 The selection lives in `modules.json` in the omo-mods data folder. If that file cannot be read or is not a valid selection, omo-mods warns at session start and loads the last selection that loaded or saved cleanly (`modules.last-good.json`), or the `lite` set when there is none. The broken file is left alone; the next `/mods modules` change moves it to `modules.json.broken-<time>` before saving.
 
@@ -941,11 +1033,15 @@ hierarchical `AGENTS.md` files; the skill catalog covers skill behavior instead)
 
 ## Development
 
+Start with the [contributor guide](CONTRIBUTING.md) to choose a check.
+The full gate is **not** an offline command. The following are alternatives
+for different jobs, not a sequence to run on every checkout:
+
 ```sh
 bun install
 npm run link-host    # links your installed OmO engine for typechecking and the pool integration test
 npm run typecheck    # check against the linked engine without emitting files
-npm run ci           # local typecheck, build, dist parity, Bun and Node skill tests
+npm run ci           # full gate, including checks on other OS hosts
 npm run check        # check against the newest reviewed full-routing release
 npm run compat       # check against the latest OmO release (or: -- installed, -- 5.0.0)
 ```
@@ -958,7 +1054,14 @@ relinks `.host`, runs the contract checks, typecheck, build and both test
 suites, then restores the original engine link. Use `npm run check -- installed`
 to test the linked engine instead. Both commands rebuild `dist/`.
 
-**Preflight.** `npm run preflight -- latest` (or `installed`, `beta`, an omo-ai version, or an engine folder) checks a new OmO build against everything omo-mods needs from it: engine internals, extension events, session methods, exports and the repair recipe. It packs and unpacks the candidate into a temp folder without installing it or running any scripts, so it takes a second or two, prints PASS/WARN/FAIL grouped by the feature that would break, and exits 1 on any FAIL. `--port` also dry-runs the repair-recipe port when the build has no recipe, and `--json` prints the report as JSON. The list it checks is `src/modules/guard/contract.ts`, the same list the startup guard uses.
+**Preflight.** `npm run preflight -- installed` checks the local engine
+against the startup guard's [contracts](src/modules/guard/contract.ts).
+`latest`, `beta` and version targets download packages and unpack them in
+a temporary directory without installing them. `--port` can separately
+install a candidate in scratch to try a repair port. Read the individual
+PASS/WARN/FAIL results (`--json` for automation); a FAIL returns 1.
+The [pinned candidate check](docs/releasing.md#candidate-specific-preflight)
+is a separate operation, not the normal engine audit.
 
 **Releasing against a moving OmO.** OmO ships several betas a day, so a release is gated on the newest one. `npm run compat` does the following:
 
@@ -967,6 +1070,10 @@ to test the linked engine instead. Both commands rebuild `dist/`.
 3. Runs the typecheck, Bun tests, seam probes and an extension-API diff against the last passing build.
 4. Restores the link.
 
-A pass records the engine build in `package.json` (`omoMods.testedWith`) and writes `compat/reports/<version>.json`. A build with no reviewed repair recipe is reported with a `!` warning and does not fail the run: on an engine that ranks accounts itself (OmO 5.1.90 and later) it steers through OmO's account order and health blocks; on an older engine it runs on the extension's own pin and block steering, and the Usage pane says so (`Account-routing repairs ...: priority order and session stickiness are not verified; native account behavior applies.`). Users on a newer OmO are still covered by the guard at runtime.
+The compatibility run records `compat/reports/<version>.json` even if a
+required check fails. Only a pass updates `omoMods.testedWith` in
+`package.json` and the [version catalog](docs/compatibility.md).
+An absent recipe is advisory (`!`): a pass does not prove that routing
+repairs apply. Check the [repair state](docs/runtime-repairs.md) separately.
 
 A module is a function `(pi, hub) => void`. It can register slash commands, hooks and a dashboard section with `hub.register({ id, title, state, action })`. Add yours to `MODULE_INFO` and `MODULE_LOADERS` in `src/modules/registry.ts`. Set `OMO_MODS_DISABLE=usage,activity` to switch modules off.

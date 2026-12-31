@@ -4,6 +4,10 @@ Keep OmO's shipped model routing while excluding individual models from category
 agent and retry/fallback catalogs. No provider logout or per-category model list is
 needed.
 
+This is the live guide. Jump to: [configure](#configure), [matching](#matching),
+[verify and recover](#verify-and-recover), [limitation](#explicit-selection-limitation),
+[source and tests](#implementation-boundary).
+
 ## Configure
 
 On an engine with the native blacklist picker adapter, open `/models` (or
@@ -79,6 +83,22 @@ For example, the list above allows **all** `deepseek-*` models, including
 and whether saved settings differ from this process's active policy. The status
 line shows the number blocked.
 
+## Verify and recover
+
+After saving, start a fresh process and run `/model-blacklist status`. Success means the
+expected IDs are listed with their rules and no "Saved rules differ" line appears. For a
+behavioral check, start one delegation the user has approved and confirm its task record
+has no blocked ID in `fallback_models`.
+
+| Problem | Recovery |
+| --- | --- |
+| Malformed file; `task`, `workpool` and `workflow` are blocked | Fix the JSON, or run `/model-blacklist clear` (it overwrites the file, dropping the old rules), then start a fresh process. |
+| `provider overrides retained blocked models` | Remove the listed models from the `models.json` override, or allow them with a `!` rule, then restart. |
+| A needed model is hidden | Add a narrower `!provider/model` exception after the blocking rule, then restart. |
+| Usage message for `set` | Pass one JSON array of strings; every pattern needs a `provider/model` shape. |
+
+Rules are user policy. Do not clear or loosen them just to make a delegation or test pass.
+
 ## Explicit selection limitation
 
 This extension removes entries from the provider catalog. That is necessary
@@ -96,6 +116,22 @@ from automatic candidates. See the [draft senpi issue](senpi-model-blacklist-iss
 
 ## Implementation boundary
 
+Source: [`config.ts`](../src/modules/model-blacklist/config.ts) (parsing, matching,
+atomic save), [`runtime.ts`](../src/modules/model-blacklist/runtime.ts) (provider
+filtering and dispatch guard), [`index.ts`](../src/modules/model-blacklist/index.ts)
+(command, picker adapter, failure blocking). The picker appears only when the host
+exposes `ctx.ui.setModelBlacklist`.
+
+[`test/usage-models.test.ts`](../test/usage-models.test.ts) covers rule order and
+storage, including failing closed on malformed input:
+
+```sh
+bun test test/usage-models.test.ts
+```
+
+The earlier runtime and picker tests were removed in commit `72f0ee5`; a change to
+`runtime.ts` or `index.ts` needs its own focused check.
+
 The module registers filtered versions of existing native providers in memory.
 Their transports and authentication implementations are preserved; credentials
 are not inspected or copied into settings. The filtering remains on catalog
@@ -112,4 +148,5 @@ this extension's filtered chains are usable. Fresh delegation records are the
 behavioral check.
 
 The [implementation plan](model-blacklist-plan.md) records the feasibility gate
-and QA scenarios.
+and QA scenarios, and the [2026-10-11 verification](model-blacklist-qa.md) records their
+results. Both are historical.

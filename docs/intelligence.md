@@ -1,5 +1,21 @@
 # omo-mods Intelligence
 
+## Find the decision
+
+| Question | Current owner | First check |
+| --- | --- | --- |
+| Why is there no prompt layer? | `src/modules/registry.ts`, `src/modules/intelligence/index.ts` | `/mods modules list`; distinguish a disabled profile from a pending reload |
+| Which instructions apply to this model? | `src/modules/intelligence/profiles.ts` | Compare the resolved profile, local files and workspace trust before changing routing |
+| Why was an answer returned for another check? | `src/modules/intelligence/open-ends.ts` | Compare the wording with the conditions in `test/intelligence-open-ends.test.ts`; a silent hook is not proof of completion. |
+| Why did an edit trigger a model check? | `formal/models.json` and `src/modules/intelligence/formal-hook.ts` | Check the mapped source and result using the [verification guide](unified-tla.md) |
+| Why did a test file run at turn end? | `src/modules/harness/tests.ts` | Separate the harness queue budget from a test timeout; see [contributor checks](../CONTRIBUTING.md#choose-the-narrowest-check-first) |
+
+The numbered sections below record changes to earlier prompts and experiments.
+Use the current source and your selected profile to diagnose a live session;
+do not combine prompts or add up measurements from different versions.
+
+## Default behavior
+
 Intelligence replaces the native behavioral core with shared omo-mods rules
 on every model. Fourteen profiles add model-specific instructions:
 Claude Opus and Sonnet 5.5 and 5.6, Fable 5.1 and 5.2 (the latter also used for Mythos 5.2),
@@ -17,6 +33,12 @@ after a change. Selecting `full` or `lite` resets individual overrides.
 ## Write your own system prompt
 
 The versioned defaults live in `src/modules/intelligence/profiles.ts`.
+`loadProfiles` reads the shared text and model overrides once per extension
+load. A missing or whitespace-only override uses the built-in text.
+When `profileFor` finds no tuned profile, the caller uses the common one.
+Project-specific adjustments in `projectProfile` only run in a trusted
+workspace. A prompt override does not grant trust.
+
 Create any of these UTF-8 files under `<agentDir>/omo-mods/intelligence/`
 (normally `~/.omo/agent/omo-mods/intelligence/`) and run `/mods reload`:
 
@@ -225,8 +247,11 @@ A button label or a type rename is not. This is neither lint nor a language
 server. The prompt suggests what to model; the hook executes only explicitly
 mapped models, never arbitrary changed TS files.
 
-Run `bun run unified-TLA` for all models or `bun run unified-TLA --changed src/queue.ts`
-for mapped changes. The CLI, local CI and trusted edit hook share one plan and
+Run `bun run unified-TLA` for all models. For one mapped change, try
+`bun run unified-TLA --replay --changed src/modules/runner/onboarding.ts`.
+It selects `FirstRunnerRegistration` and `test/runner-onboarding.test.ts`.
+The queue paths in the example below are illustrative, not files to create.
+The CLI, local CI and trusted edit hook share one plan and
 one report. Each distinct model runs once, even when several inputs change.
 Model counts are not counts of properties. A violation takes precedence over
 incomplete checks, which remain visible. No match means skipped, not verified.

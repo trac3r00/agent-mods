@@ -1,5 +1,11 @@
 # OmO file links
 
+This report records an earlier integration run. The host, paths and output
+below are evidence from that run, not setup defaults. Start with the
+[current link guide](../../docs/herdr-links.md) and
+[`open-link.mjs`](../mods/omo-files/open-link.mjs) to distinguish an
+unregistered handler from an unsupported target or a stale handoff.
+
 ## Handler route
 
 Verified November 2, 2026: the existing applet's sequence returned `ok` for

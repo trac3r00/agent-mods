@@ -5,6 +5,11 @@ skill, and the place to check why two skills look similar. For the plain list of
 every bundled skill with its version, mode, bench and origin, see
 [custom-skills.md](custom-skills.md).
 
+It covers the OmO distribution (`skills/`, package `omo-mods`), maintained today in the `agent-mods`
+repository. The Claude Code distribution in `claude/skills/` is separate, has its own invocation settings and
+follows [its porting rules](../claude/docs/porting.md). A skill must work from its own distribution alone:
+do not make a `skills/<name>/` procedure read files from `claude/`, or the reverse.
+
 ## What a skill costs
 
 OmO advertises the `description` of eligible automatic skills. Explicit-only
@@ -51,7 +56,7 @@ Similar-sounding skills, and the line between them:
 | Inspect or control Herdr, `hc`, Herdr.app, or Doriterm terminals, panes, or agents, or list running coding-agent processes | `herdr` (process lists in `references/session-finder.md`) | transcripts (`coding-agent-sessions`), fleet health (`watcher`) |
 | Create or resume one isolated project task under a Herdr group, or continue an OmO desktop (omo-apps) thread in the CLI | `session-continuity` (`new`/`list`/`resume`, or `apps <id>`) | same-directory reopens (native `/resume`), process lists (`herdr`), worktree cleanup, Git merging |
 | Plan remote work, assign independent jobs to runners, collect and verify results, or set up the pool | `orchestrations` (`references/runners.md`; the former `omo-runner`) | unattended supervision (`watcher`), local child dependencies (native `workflow`) |
-| Plan on a big model (Astra, Fable, Mythos) and have child OmO sessions do every job, here (Herdr pane, tab, child task) or on a runner shown in Herdr when this computer is busy | `orchestrations` (planning only through `$orchestrations <task>`; `scripts/orch.mjs` gates the model, picks child models from OmO categories, places each job here or on a runner, launches children and collects their reports and runner patches) | supervising while away (`watcher`), doing the work in the main session (`max-build`) |
+| Plan on a big model (Astra, Fable, Mythos) and have child OmO sessions do every job, here (Herdr pane, tab, child task) or on a runner shown in Herdr when this computer is busy | `orchestrations` (planning only through `$orchestrations <task>`; `skills/orchestrations/scripts/orch.mjs` gates the model, picks child models from OmO categories, places each job here or on a runner, launches children and collects their reports and runner patches) | supervising while away (`watcher`), doing the work in the main session (`max-build`) |
 | Split one task into small parts for Luna, Haiku or Flash while this model decides and judges | `$swarm` or `/swarm` | dependency graphs (native `mass-ulw`), other machines or visible panes (`orchestrations`) |
 | Check a change against the project's direction, or ask whether to commit or open a PR | `/harness`, `$max-build harness`, or `finish-pr` for the timing question alone | publishing it (`finish-pr` with permission) |
 | Claude Docs/Slides/Design/Dashboards | `claude-design` | local frontend work (`frontend`) |
@@ -190,7 +195,7 @@ link here rather than re-listing the skills.
   `max-qa`. Replace `$qa` with `$max-qa`; explicit mode names still work.
   The checklist's executed-bench unit is `exec/max-qa/checklist`.
 - `apps-handoff`, `project-sessions` → `session-continuity`.
-- `session-finder` → `herdr` (`references/session-finder.md`, `scripts/session_finder.py`).
+- `session-finder` → `herdr` ([procedure](../skills/herdr/references/session-finder.md), [script](../skills/herdr/scripts/session_finder.py)).
 
 ## Merged skills (2026-12-16)
 
@@ -221,6 +226,10 @@ The data behind this merge is in [skill-merge-2026-12.md](skill-merge-2026-12.md
    deterministic work, and `test/` for anything executable.
 3. `bun test test/core-skills.test.ts` names the fix for each failure;
    `bench/skills/README.md` explains the routing and executed benches.
+4. A new, removed, regrouped or re-moded skill needs three records to agree: its frontmatter,
+   `skills/groups.json` and one [Catalog](#catalog) row in the form `` | `name` | auto or explicit | group | ``.
+   The test reads those rows, so keep their shape. Update [custom-skills.md](custom-skills.md) as well.
+5. If Claude Code should have the change, port it separately and run the checks in the porting rules.
 
 ### What belongs in code
 
@@ -239,9 +248,14 @@ judgment call, its evidence and the stop condition in the skill.
 ## Verify
 
 ```sh
+npm run link-host                        # once per checkout: prepares the host types `npm run ci` needs
 npm run ci                               # the merge gate
 bun bench/skills/exec/run.ts calibrate   # executed-bench graders can still fail (no model calls)
 ```
+
+`npm run ci` runs `scripts/ci.ts`: typecheck, lint, commit-message and diff checks, the build with a `dist/`
+parity check, affected formal models, a cross-platform step, Bun tests and the skills' Node tests. It is a heavy
+run; use the focused test above while editing. `bun bench/skills/routing.ts` asks real models and costs tokens.
 
 ## Maintenance
 

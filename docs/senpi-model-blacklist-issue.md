@@ -2,6 +2,16 @@
 
 Draft only; not submitted.
 
+Role: a proposal for **native senpi** behavior. The `modelBlacklist` setting below does
+not exist in omo-mods; do not add it to any settings file. What works today is the
+[model-blacklist module](model-blacklist.md): the same ordered matching in
+`omo-mods/model-blacklist.json`, set with `/model-blacklist set`, but it removes blocked
+models from the catalog, so explicit selection of them is not preserved.
+
+Before submitting, which needs the owner's approval: check upstream senpi for an existing
+native policy or duplicate issue, and restate the problem against a current build. The
+acceptance tests below are targets, not results.
+
 ## Problem
 
 I want to keep OmO's shipped category/agent defaults and stay signed in to paid

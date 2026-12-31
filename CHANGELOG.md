@@ -12,6 +12,11 @@ private npm registry; the public npm package stopped at 0.3.0.
 
 ### Added
 
+- **Optional remote workers.** First interactive installs can stay local
+  or register an existing SSH worker, including a Proxmox guest. OmO keeps
+  `/runner` off with no configured hosts. `runner setup wizard` is available
+  in each adapter; [configuration and recovery](docs/runners.md) explains
+  what is saved and which commands actually contact workers.
 - **Herdr.app: the Claude Code panels do what the OmO ones do.** Change model and effort; spawn, message, stop and watch agents;
   start claude-mods teams, orchestrations and runner jobs; schedule a stop or pause; use skills, manage MCP servers and plugins; open
   Claude on a runner; resume a session that ended. The effort shown is the one in use, also before the first reply.

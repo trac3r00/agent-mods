@@ -9,6 +9,40 @@ skill folder, because skill folders are copied to users.
 | Routing | Does the host pick the right skill or mode for a request, and leave it alone for a near miss? | every auto skill and every mode of `max-qa`, `init`, `max-fast` and `max-test` | `bun bench/skills/routing.ts` |
 | Executed | Does an agent do the job better with the skill than without it? | every mode (older `qa/*` and standalone `max-qa` records keep their original names) | `bun bench/skills/exec/run.ts run` |
 
+## Current files and recorded coverage, 2026-12-31
+
+Read from the files; no bench, calibration, test or model call was run for this section.
+
+| Item | State |
+| --- | --- |
+| [routing-cases.json](routing-cases.json) | 33 units, 174 requests |
+| [results/routing.json](results/routing.json) | 166 of 166 passed, `claude-opus-5-5`, dated 2026-12-16. Later than the dated records below, which describe earlier contents of this file |
+| [dogfood-routing.json](results/dogfood-routing.json), [verify-routing.json](results/verify-routing.json) | 4 of 4 each; with `routing.json` they account for 174 |
+| [max-routing.json](results/max-routing.json) | 53 of 55, 2026-12-13 |
+| [results/exec.json](results/exec.json) | 88 cells over 15 unit names, including the older `qa/*` names |
+
+- A pass applies to the host, model and skill text of that run. It is not rerun when they change;
+  [core-skills.test.ts](../../test/core-skills.test.ts) reads the four routing files for coverage of cases.
+- `exec.json` has no agent run for the `herdr`, `orchestrations`, `swarm`, `max-eval`, `init/verify`,
+  `max-qa/checklist`, `max-qa/council`, `max-test/dogfood` or `max-test/fdd` folders. `qa/*` records are of
+  the older skills, not a score for today's `max-*` text.
+- This revision's [swarm answer key](exec/swarm/grade.ts) expects
+  `second: "new-stronger-worker"`. A run that expects `lead` uses a different
+  grader. Calibrate the grader for the revision under test before comparing results.
+
+What the commands write:
+
+- `routing.ts` without `--out` on a full run rewrites `results/routing.json`. `--regrade [--file <record>]`
+  re-validates a saved record's answers and rewrites that file (default `routing.json`).
+- `exec/run.ts run` with no unit names runs every unit (model spend). It merges into `results/exec.json`,
+  replacing cells with the same unit and arm; the file's `omo` field then names the latest host, not
+  necessarily the host of older cells.
+- `exec/run.ts regrade <dir>` rewrites `results/exec.json` from kept workspaces. `calibrate [unit...]`
+  calls no model.
+
+Related: [first-principles bench](../intelligence-principles.md), [TX routing replay](../../docs/tx-dogfood.md),
+[verified autonomy plan](../../docs/verified-autonomy-plan.md).
+
 ## Bounded verification exercise (max-build and max-qa)
 
 This is a behavior check, not a routing score. In a disposable checkout

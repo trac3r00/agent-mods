@@ -1,5 +1,13 @@
 # Model blacklist verification, 2026-10-11
 
+> Role: a dated evidence record; findings are unchanged. It does not describe today's
+> installation, saved rules, catalog or test results. The [live guide](model-blacklist.md)
+> is the source of truth for behavior and current checks. The `.qa/` and `.omo/senpi-task/`
+> paths cited below are local evidence that may be absent from another checkout, and the
+> dedicated blacklist tests of that time were later removed (commit `72f0ee5`). To
+> re-verify, follow [verify and recover](model-blacklist.md#verify-and-recover) instead of
+> reusing these results.
+
 ## Result
 
 The extension is implemented and the supplied three-rule policy is saved at

@@ -2,6 +2,12 @@
 
 Verified on November 2, 2026.
 
+This is the experiment record, not a description of every current opener.
+Use [the current routing table](../../docs/herdr-links.md) for the Files
+switch, SSH snapshots and forwarded localhost URLs. The `mentions.js`
+named below belonged to the spike. For current path parsing start with
+[`paths.js`](../mods/omo-files/paths.js), not the removed prototype.
+
 ## Implemented
 
 - `mods/omo-files/main.js` consumes `omo-files.open:<path>` through
@@ -45,7 +51,7 @@ exist yet, so other mods should reveal Files before publishing a request.
 ## OSC 8 evidence
 
 The owned terminal `t24j`, in throwaway space `omo-files-spike-20261102`,
-printed both the requested file URL and an `omo-open` URL. 
+printed both the requested file URL and an `omo-open` URL.
 Binary strings contain `osc_hyperlink`, `start_hyperlink`, and Ghostty
 hyperlink storage symbols. Symbols include `TerminalView::link_at`,
 `Vt::link_at`, `links::resolve`, and `links::open`. Disassembly of the

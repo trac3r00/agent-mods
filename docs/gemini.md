@@ -5,6 +5,11 @@ model is Gemini 4 Carbon, Neon or Hydrogen, under any provider's spelling of the
 id (`gemini-4-neon`, `agy/gemini-4-carbon`, `google/gemini-4-hydrogen`). Other
 models, including other Gemini models, are left alone.
 
+The module loads in the full profile; for lite, run `/mods modules on gemini` then
+`/mods reload`. Jump to: [switch notice](#notice-on-a-model-switch),
+[thinking levels](#thinking-levels), [benchmark](#benchmark),
+[changing or checking the notes](#changing-or-checking-the-notes).
+
 A recognized upstream ID wins over a conflicting local model ID. If it is missing
 or unrecognized, the local ID decides.
 
@@ -110,6 +115,9 @@ bun bench/gemini/run.ts --dry-run --compare native-vs-full
 bun bench/gemini/run.ts --run --confirm-spend --compare native-vs-full
 ```
 
+`--models hydrogen,neon,carbon` limits either mode to the listed variants. The dry run
+still calls the local `omo --print-prompt-sizes`, so it needs a working `omo`.
+
 A live run needs spend approval and `--confirm-spend`. Each trial starts a new
 conversation, and each run overwrites its output file. The runner stops if
 `modules.json` turns off a module an arm needs.
@@ -136,6 +144,26 @@ Summary (`4/5` old vs `4/5` new):
 - **Token overhead**: exact live delta is `+111` (Hydrogen), `+129` (Neon), `+116` (Carbon) input tokens (`+0.52%`–`+0.61%`).
 - **Prefix caching**: `N1` (`new`) hit `16,384` `cacheRead` tokens (76.6% of prompt, cutting uncached input from `21,386` to `5,002` and latency by 48%). The other 9 runs saw `cacheRead: 0` because `cpa` uses `openai-completions` without `prompt_cache_key` and routes across upstream replicas, so implicit caching hits only when consecutive turns land on the same warm replica.
 - **Quota bottleneck**: reasoning tokens accounted for `57%–90%` of output (`941–1,043` on Carbon with unset `defaultThinkingLevel` vs `292–457` on Neon at `medium`).
+
+## Changing or checking the notes
+
+| To change | Edit |
+| --- | --- |
+| Carbon, Neon or Hydrogen note text, switch notice | [`src/modules/gemini/index.ts`](../src/modules/gemini/index.ts) |
+| Which ids count as each model, Neon's Intelligence profile | [`src/modules/intelligence/profiles.ts`](../src/modules/intelligence/profiles.ts) |
+| How the two modules are wired together | [`src/modules/registry.ts`](../src/modules/registry.ts) |
+
+```sh
+bun test test/intelligence.test.ts test/gemini-grade.test.ts
+```
+
+These check note ownership with Intelligence on and the benchmark graders. They do not
+show that a new wording improves model behavior; that takes an approved live run.
+
+If the note is absent, check in order: the model id resolves to one of the three
+variants (a recognized upstream ID wins), no custom or forced system prompt is set, the
+module is on, and for Neon with Intelligence on, look for the Intelligence profile
+instead of `<omo-mods-gemini>`.
 
 ## Limits
 
