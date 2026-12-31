@@ -31,6 +31,21 @@
       "test/runner-jobs.test.ts"
     ]
   },
+  "formal/runner-onboarding.tla.ts": {
+    "property": "FirstRunnerRegistration",
+    "sources": [
+      "src/modules/setup.ts",
+      "src/modules/runner/cli.ts",
+      "src/modules/runner/onboarding.ts",
+      "src/modules/runner/config.ts",
+      "src/modules/runner/setup.ts",
+      "claude/src/cli.ts",
+      "claude/src/runner.ts",
+      "claude/test/runner.test.ts",
+      "test/runner-onboarding.test.ts"
+    ],
+    "replay": "test/runner-onboarding.test.ts"
+  },
   "formal/subscription.tla.ts": {
     "property": "SubscriptionFallback",
     "sources": [

@@ -1,12 +1,15 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { extensionPackageRoot, omoCommand, PACKAGE_NAME, resolveAgentDir } from "../shared/paths.ts";
+import { extensionDataDir, extensionPackageRoot, omoCommand, PACKAGE_NAME, resolveAgentDir } from "../shared/paths.ts";
+import { configPath } from "./runner/config.ts";
+import { wizard } from "./runner/onboarding.ts";
 
 export interface SetupDeps {
 	root: string;
 	agentDir: string;
 	omo(args: readonly string[]): Promise<number>;
+	onFirstInstall?(): Promise<void>;
 	write(text: string): void;
 }
 
@@ -83,14 +86,27 @@ export async function setupOmoMods(argv: readonly string[], deps: SetupDeps): Pr
 	for (const other of others) {
 		deps.write(`Another copy is still registered and would load twice: ${other}\n  Remove it with: omo remove ${other}\n`);
 	}
+	if (entries.length === 0 && deps.onFirstInstall) {
+		try {
+			await deps.onFirstInstall();
+		} catch (error) {
+			if (!(error instanceof Error)) throw error;
+			deps.write(`Optional runner setup failed: ${error.message}. Retry with: omo-mods runner setup wizard\n`);
+		}
+	}
 	return others.length ? 3 : 0;
 }
 
 export async function setupCommand(argv: readonly string[]): Promise<number> {
 	try {
+		const agentDir = resolveAgentDir();
 		return await setupOmoMods(argv, {
 			root: extensionPackageRoot(),
-			agentDir: resolveAgentDir(),
+			agentDir,
+			onFirstInstall: async () => {
+				const path = configPath(extensionDataDir(agentDir));
+				if (await wizard(path, console.log, true)) console.error("Retry with: omo-mods runner setup wizard");
+			},
 			omo: (args) => new Promise((done, fail) => {
 				const { command, args: prefix } = omoCommand();
 				const child = spawn(command, [...prefix, ...args], { stdio: "inherit" });

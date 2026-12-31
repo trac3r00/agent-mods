@@ -1,5 +1,7 @@
 import type { ExtensionAPI } from "@code-yeongyu/senpi";
 import type { Hub } from "../hub/hub.ts";
+import { changeModules, enabledModules, type ModulesConfig, readModulesConfig, writeModulesConfig } from "../shared/modules-config.ts";
+import { runnerUnavailable } from "./runner/config.ts";
 
 export const MODULE_INFO: readonly { id: string; description: string }[] = [
 	{ id: "guard", description: "Checks the engine seams on start and switches off only what an OmO update broke (/mods health)" },
@@ -32,8 +34,23 @@ export const MODULE_INFO: readonly { id: string; description: string }[] = [
 	{ id: "review", description: "Interactive local document comments sent once to the originating session (/review)" },
 	{ id: "worktrees", description: "Automatic worktree spaces for new sessions and parallel agents with diff review and merge (/parallel)" },
 	{ id: "console", description: "Setup tab in the /mods console: models and roles, providers and accounts, modules, setup export/import (/mods setup)" },
-	{ id: "runner", description: "Heavy work on remote omo-runner hosts: status, run/resume in a Herdr space, pull results, session switcher pane (/runner)" },
+	{ id: "runner", description: "Remote jobs and sessions (/runner). Requires a host: omo-mods runner setup wizard" },
 ];
+
+export function activeModules(dataDir: string, ids: readonly string[], config: ModulesConfig): Set<string> {
+	const active = enabledModules(ids, config);
+	if (active.has("runner") && runnerUnavailable(dataDir)) active.delete("runner");
+	return active;
+}
+
+export function saveModuleSelection(dataDir: string, words: readonly string[], ids: readonly string[]): string | undefined {
+	const updated = changeModules(readModulesConfig(dataDir), words, ids);
+	if (words[0] === "on" && words.includes("runner")) {
+		const reason = runnerUnavailable(dataDir);
+		if (reason) throw new RangeError(reason);
+	}
+	return writeModulesConfig(dataDir, updated);
+}
 
 export const MODULE_LOADERS: Readonly<Record<string, (enabled?: ReadonlySet<string>) => Promise<{ default: (pi: ExtensionAPI, hub: Hub) => void | Promise<void> }>>> = {
 	guard: () => import("./guard/index.ts"),

@@ -1,6 +1,8 @@
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { claudeDir } from "./claude.ts";
 import { ago, syncProject, titleOf } from "./handoff.ts";
 import { runHook } from "./hook.ts";
 import { errorText } from "./json.ts";
@@ -19,6 +21,8 @@ const HELP = `claude-mods: skills for Claude Code, and your OMO sessions in it.
   claude-mods settings [--apply]       Show, then copy, OMO's MCP servers and global instructions.
   claude-mods status                   Check the installation.
   claude-mods install
+  claude-mods runner setup wizard             Choose local work or your first SSH runner.
+  claude-mods runner setup connect ssh ALIAS  Register a trusted SSH alias offline.
   claude-mods uninstall [--purge]      --purge also removes transferred sessions you never continued, copied memory and settings.
 
 Options for continue:
@@ -149,10 +153,20 @@ function showStatus(): number {
 	return checks.every((check) => check.ok) ? 0 : 1;
 }
 
-function runInstall(): number {
+async function runInstall(): Promise<number> {
+	const first = !lstatSync(join(claudeDir(), "skills", "mods"), { throwIfNoEntry: false });
 	const { launcher, onPath } = install();
 	console.log(`Installed. Claude Code now loads ${ROOT} directly.\nCommand: ${launcher}${onPath ? "" : " (its folder is not on your PATH yet)"}`);
 	console.log("Open claude in a project you used with OMO, or run: claude-mods continue");
+	if (first) {
+		try {
+			const { runnerWizard } = await import("./runner.ts");
+			if (await runnerWizard(true)) console.error("Retry with: claude-mods runner setup wizard");
+		} catch (error) {
+			if (!(error instanceof Error)) throw error;
+			console.error(`Optional runner setup failed: ${errorText(error)}. Retry with: claude-mods runner setup wizard`);
+		}
+	}
 	return 0;
 }
 
@@ -189,6 +203,8 @@ async function main(argv: string[]): Promise<number> {
 			return showStatus();
 		case "install":
 			return runInstall();
+		case "runner":
+			return (await import("./runner.ts")).runnerSetup(argv.slice(1));
 		case "uninstall":
 			return runUninstall(args);
 		case "mcp-headers":

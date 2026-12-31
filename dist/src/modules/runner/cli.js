@@ -1,12 +1,12 @@
 import { join } from "node:path";
 import { extensionDataDir, resolveAgentDir } from "../../shared/paths.js";
-import { assertDispatchable, configPath, DEFAULT_CONFIG, findRunner, readRunnerConfig, remoteOmo, userHome, writeRunnerConfig } from "./config.js";
+import { assertDispatchable, configPath, findRunner, readRunnerConfig, RUNNER_DISABLED, userHome } from "./config.js";
 import { writeStatusCache } from "./handoffs.js";
 import { collectJob } from "./jobs.js";
 import { jumpToSession, resumeOnRunner, runOnRunner, spacesPath } from "./launch.js";
-import { describeRunnerPolicy, runnerPolicy } from "./policy.js";
-import { defaultExec, probeAll, probeRunner, rankRunners, ssh } from "./remote.js";
-import { quoteRemotePath } from "../../shared/shell.js";
+import { describeRunnerPolicy } from "./policy.js";
+import { defaultExec, probeAll, rankRunners } from "./remote.js";
+import { runRunnerSetup } from "./setup.js";
 import { pullRepo, pushRepo, quote } from "./sync.js";
 import { switcherPane } from "./switch.js";
 export const RUNNER_HELP = `omo-mods runner - heavy OmO work on remote runners (config: ${configPath(extensionDataDir(resolveAgentDir()))})
@@ -20,6 +20,8 @@ export const RUNNER_HELP = `omo-mods runner - heavy OmO work on remote runners (
   runner pull <repo> --to NAME --job ID        Recover an ended job; retain remote files if verification fails
   runner pull <repo> [--to NAME]               Legacy shared checkout only: bring back .omo/ and stage changes
   runner switch                                Pane: every runner and session; Enter jumps to its space or opens one
+  runner setup wizard                          Choose local only (default), SSH or an existing PVE guest
+  runner setup connect ssh|pve ALIAS           Register the first trusted SSH alias without probing it
   runner setup provider pve|ssh                Write the provider into config-omo-runner.json
   runner setup add NAME [host=H] [ip=IP] [user=U] [vmid=N] [cores=N] [memGb=N] [computeVia=ALIAS]
   runner setup remove NAME | setup show | setup check
@@ -60,14 +62,16 @@ export function statusLines(statuses, now = Date.now()) {
     return lines;
 }
 async function choose(config, to, exec) {
+    if (!config.runners.length)
+        throw new RangeError(RUNNER_DISABLED);
     if (to) {
         const named = findRunner(config, to);
         assertDispatchable(named);
         return named;
     }
     const runners = config.runners.filter((r) => !r.computeVia);
-    if (runners.length === 0)
-        throw new Error("no runners configured; run `omo-mods runner setup add NAME ...` or read skills/orchestrations/references/runners.md");
+    if (!runners.length)
+        throw new RangeError("Only compute hosts configured; add an OmO worker with `omo-mods runner setup add NAME`.");
     const ranked = rankRunners(await probeAll(runners, exec));
     const best = ranked[0];
     if (!best || !best.up)
@@ -94,7 +98,7 @@ export async function runnerCommand(argv, deps = {}) {
                 if (argv.includes("--json"))
                     out(JSON.stringify(statuses, null, 2));
                 else if (statuses.length === 0)
-                    out(`no runners configured in ${path}`);
+                    out(RUNNER_DISABLED);
                 else
                     out(statusLines(statuses).join("\n"));
                 return statuses.every((s) => s.up) ? 0 : 1;
@@ -157,7 +161,7 @@ export async function runnerCommand(argv, deps = {}) {
             }
             case "switch": {
                 if (config.runners.length === 0) {
-                    out(`no runners configured in ${path}`);
+                    out(RUNNER_DISABLED);
                     return 1;
                 }
                 const pane = switcherPane({
@@ -175,7 +179,7 @@ export async function runnerCommand(argv, deps = {}) {
                 return 0;
             }
             case "setup":
-                return setup(rest, config, path, exec, out);
+                return await runRunnerSetup(rest, { config, path }, { exec, out });
             default:
                 out(RUNNER_HELP);
                 return command === undefined || command === "help" || command === "--help" ? 0 : 2;
@@ -185,88 +189,4 @@ export async function runnerCommand(argv, deps = {}) {
         out(String(error instanceof Error ? error.message : error));
         return 1;
     }
-}
-async function setup(argv, config, path, exec, out) {
-    const [action, ...rest] = argv;
-    if (action === "provider") {
-        const provider = rest[0];
-        if (provider !== "pve" && provider !== "ssh") {
-            out("usage: omo-mods runner setup provider pve|ssh");
-            return 2;
-        }
-        writeRunnerConfig(path, { ...config, provider: provider });
-        out(`provider = ${provider} (${path})`);
-        return 0;
-    }
-    if (action === "add") {
-        const [name, ...pairs] = rest;
-        if (!name) {
-            out("usage: omo-mods runner setup add NAME [host=H] [ip=IP] [user=U] [vmid=N] [cores=N] [memGb=N] [omo=PATH] [srcDir=PATH] [computeVia=ALIAS]");
-            return 2;
-        }
-        const entry = { name };
-        for (const pair of pairs) {
-            const [key, value] = pair.split("=", 2);
-            if (value === undefined)
-                continue;
-            if (key === "vmid" || key === "cores" || key === "memGb")
-                entry[key] = Number(value);
-            else if (key === "host" || key === "ip" || key === "user" || key === "omo" || key === "srcDir" || key === "computeVia")
-                entry[key] = value;
-        }
-        const runners = config.runners.filter((r) => r.name !== name).concat(entry);
-        writeRunnerConfig(path, { ...config, runners });
-        out(`${config.runners.some((r) => r.name === name) ? "updated" : "added"} ${name} (${runners.length} runner${runners.length === 1 ? "" : "s"}) in ${path}`);
-        return 0;
-    }
-    if (action === "remove") {
-        const name = rest[0];
-        if (!name) {
-            out("usage: omo-mods runner setup remove NAME");
-            return 2;
-        }
-        writeRunnerConfig(path, { ...config, runners: config.runners.filter((r) => r.name !== name) });
-        out(`removed ${name}`);
-        return 0;
-    }
-    if (action === "show" || action === undefined) {
-        out(JSON.stringify(config, null, 2));
-        return 0;
-    }
-    if (action === "check") {
-        const { runnerCheck } = await runnerPolicy();
-        let failures = 0;
-        for (const runner of config.runners) {
-            if (runner.computeVia) {
-                const status = await probeRunner(runner, exec, Date.now, undefined, path);
-                if (!status.up)
-                    failures++;
-                out(`${runner.name}: ${status.up ? `${status.hostname} | compute only via ${runner.computeVia}` : status.error}`);
-                continue;
-            }
-            const result = await ssh(runner, `hostname; export PATH=$HOME/.bun/bin:$PATH; omo=${quoteRemotePath(remoteOmo(runner))}
-"$omo" --version 2>/dev/null || echo "omo missing"
-bun --version 2>/dev/null || echo "bun missing"
-gh auth status >/dev/null 2>&1 && echo "gh ok" || echo "gh not logged in"
-${runnerCheck} 2>&1 || echo "runner policy missing prerequisites"`, exec, { timeoutMs: 30_000 });
-            if (result.code !== 0) {
-                failures++;
-                out(`${runner.name}: unreachable (${result.stderr.trim().split("\n")[0] ?? `ssh exit ${result.code}`})`);
-                continue;
-            }
-            const lines = result.stdout.trim().split("\n");
-            const bad = lines.some((l) => /missing|not logged/.test(l));
-            if (bad)
-                failures++;
-            out(`${runner.name}: ${lines.join(" | ")}`);
-        }
-        return failures === 0 ? 0 : 1;
-    }
-    if (action === "init") {
-        writeRunnerConfig(path, structuredClone(DEFAULT_CONFIG));
-        out(`wrote defaults to ${path}`);
-        return 0;
-    }
-    out("usage: omo-mods runner setup provider|add|remove|show|check|init");
-    return 2;
 }

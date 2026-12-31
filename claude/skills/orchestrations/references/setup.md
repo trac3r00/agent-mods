@@ -1,5 +1,24 @@
 # Optional SSH setup
 
+## First run or `/mods:orchestrations setup`
+
+Check for the runner file at the path below without probing. Keep an existing
+file, even if invalid. Do not print credentials. If a change is requested,
+review the existing entries with the user first.
+
+For a new file use `AskUserQuestion` in the user's language: “Where should
+jobs run?” Offer **This computer only (Recommended)** or **Existing SSH
+worker** (including a Proxmox guest). Ask in chat if the tool is unavailable.
+On local, skip, cancellation or no answer, write nothing and stop.
+
+For SSH, ask for a trusted non-local SSH alias, not an IP, key, token or
+PVE management host. Explain the local file change. Only for an authorized
+registration with a validated, shell-quoted alias, run
+`claude-mods runner setup connect ssh ALIAS`. Report registration, not
+reachability. Do not replace an existing file or run any network check.
+
+## Advanced changes
+
 Only on request, adapt [the example](../runners.example.json) for the user's existing
 trusted hosts. Save outside the project as `~/.claude/mods/runners.json` (use
 `CLAUDE_CONFIG_DIR` in place of `~/.claude`, or `MODS_RUNNER_CONFIG` for the full path).

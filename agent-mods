@@ -23,6 +23,7 @@ case "${1:-}" in
 		fi ;;
 	update)
 		[ $# = 1 ] || fail "$usage"
+		export AGENT_MODS_NONINTERACTIVE=1
 		mode=$(selected)
 		[ "$mode" != none ] || { echo "No installed components."; exit 0; }
 		if [ -e "$root/.git" ] && git -C "$root" rev-parse --verify '@{u}' >/dev/null 2>&1; then

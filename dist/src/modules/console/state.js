@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { enabledModules, readModulesConfig } from "../../shared/modules-config.js";
+import { readModulesConfig } from "../../shared/modules-config.js";
+import { activeModules } from "../registry.js";
 import { isRecord, parseJsonc } from "../../shared/data.js";
 export { parseJsonc };
 function str(value) {
@@ -83,7 +84,7 @@ export function readSetupState(o) {
         .map(([id, p]) => ({ id, ...(str(p.baseUrl) ? { baseUrl: str(p.baseUrl) } : {}), ...(str(p.api) ? { api: str(p.api) } : {}), models: Array.isArray(p.models) ? p.models.length : 0, hasKey: str(p.apiKey) !== undefined }))
         .sort((a, b) => a.id.localeCompare(b.id));
     const config = readModulesConfig(o.dataDir);
-    const enabled = enabledModules(o.moduleInfo.map((m) => m.id), config);
+    const enabled = activeModules(o.dataDir, o.moduleInfo.map((m) => m.id), config);
     const available = o.moduleInfo.map((m) => ({ ...m, enabled: enabled.has(m.id) }));
     const defaults = {};
     for (const [key, field] of [["provider", "defaultProvider"], ["model", "defaultModel"], ["thinking", "defaultThinkingLevel"]]) {

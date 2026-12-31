@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -55,11 +55,40 @@ export function readRunnerConfig(path: string): RunnerConfig {
 	return normalize(parsed, path);
 }
 
+export const RUNNER_DISABLED = "Runners disabled: no hosts configured. Run `omo-mods runner setup wizard` or use `/skill:orchestrations setup`.";
+
+export function runnerUnavailable(dataDir: string): string | undefined {
+	const path = configPath(dataDir);
+	try {
+		return readRunnerConfig(path).runners.length ? undefined : RUNNER_DISABLED;
+	} catch (error) {
+		if (!(error instanceof Error)) throw error;
+		return `Runners disabled: cannot load ${path}. Check the file with omo-mods runner setup show.`;
+	}
+}
+
 export function writeRunnerConfig(path: string, config: RunnerConfig): void {
 	mkdirSync(dirname(path), { recursive: true });
 	const tmp = `${path}.tmp`;
 	writeFileSync(tmp, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
 	renameSync(tmp, path);
+}
+
+export function createRunnerConfig(path: string, config: RunnerConfig): boolean {
+	const dir = dirname(path);
+	mkdirSync(dir, { recursive: true, mode: 0o700 });
+	const scratch = mkdtempSync(join(dir, ".runner-"));
+	try {
+		const staged = join(scratch, CONFIG_FILE);
+		writeRunnerConfig(staged, config);
+		linkSync(staged, path);
+		return true;
+	} catch (error) {
+		if (error instanceof Error && "code" in error && error.code === "EEXIST") return false;
+		throw error;
+	} finally {
+		rmSync(scratch, { recursive: true, force: true });
+	}
 }
 
 export function normalize(parsed: unknown, source = "config"): RunnerConfig {
