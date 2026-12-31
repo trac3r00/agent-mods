@@ -16,7 +16,9 @@ export function compactTxSkills(payload: unknown): Record<string, unknown> | und
 	function compact(text: string): string {
 		if (!text.startsWith(LEAD)) return text;
 		const marker = text.indexOf("<user-request>\n");
-		if (marker < 0 || !text.includes('<tx-mode tier="heavy"', marker) || !text.endsWith("</tx-mode>\n</user-request>")) return text;
+		if (marker < 0 || !text.endsWith("</tx-mode>\n</user-request>")) return text;
+		const tier = /<tx-mode tier="(heavy|standard)"/.exec(text.slice(marker))?.[1];
+		if (!tier) return text;
 		const prefix = text.slice(0, marker);
 		const blocks = [...prefix.matchAll(BLOCK)];
 		const last = blocks.at(-1);
@@ -24,10 +26,11 @@ export function compactTxSkills(payload: unknown): Record<string, unknown> | und
 		let result = "";
 		for (const [full, name, body] of blocks) {
 			if (!name || !body) return text;
-			if (body.length > 512 && previous.get(name) === full) {
+			const key = `${tier}:${name}`;
+			if (body.length > 512 && previous.get(key) === full) {
 				result += full.replace(body, () => `Reapply the complete "${name}" instructions from the previous full invocation above to this request. No prior task or approval carries over.`);
 			} else {
-				previous.set(name, full);
+				previous.set(key, full);
 				result += full;
 			}
 		}

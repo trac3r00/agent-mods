@@ -16,6 +16,12 @@ export function visibleText(content) {
     return typeof content === "string" ? content : Array.isArray(content)
         ? content.filter(isRecord).filter(p => p.type === "text" && typeof p.text === "string").map(p => p.text).join("\n") : "";
 }
+export function requestBody(raw) {
+    const end = raw.lastIndexOf("</skill-instruction>");
+    const body = end < 0 ? raw : raw.slice(end + "</skill-instruction>".length);
+    const request = /<user-request>([\s\S]*?)<\/user-request>/.exec(body)?.[1] ?? (end < 0 ? raw : "");
+    return request.split("<tx-mode ", 1)[0] ?? "";
+}
 function conversationTurn(entry) {
     if (!isRecord(entry) || entry.type !== "message" || !isRecord(entry.message))
         return;
@@ -24,12 +30,7 @@ function conversationTurn(entry) {
         return;
     if (entry.inputSource && entry.inputSource !== "interactive" && entry.inputSource !== "rpc")
         return;
-    const raw = visibleText(content);
-    // Senpi stores expanded skills on the user turn. Never send the skill body or replay TX's own brief.
-    const end = raw.lastIndexOf("</skill-instruction>");
-    const body = end < 0 ? raw : raw.slice(end + "</skill-instruction>".length);
-    const request = /<user-request>([\s\S]*?)<\/user-request>/.exec(body)?.[1] ?? (end < 0 ? raw : "");
-    const clean = request.split("<tx-mode ", 1)[0]?.replace(/\s+/g, " ").trim();
+    const clean = requestBody(visibleText(content)).replace(/\s+/g, " ").trim();
     if (!clean || /<(?:system-reminder|recalled-memory|skill-instruction|environment_context|omo-senpi-task)\b/.test(clean))
         return;
     return { role, text: redactSecrets(clean).slice(0, 1200) };

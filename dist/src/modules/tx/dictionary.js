@@ -1,4 +1,5 @@
 import { isRecord } from "../../shared/data.js";
+import { groundedTerms } from "./domains.js";
 const MAX_TERMS = 6;
 const MAX_PROJECT_TERMS = 40;
 const NONE = { goals: [], avoid: [], terms: [] };
@@ -107,6 +108,10 @@ function readReply(raw) {
     }
     return undefined;
 }
+export function localDictionary(request, project = NONE) {
+    const terms = groundedTerms(request, project, MAX_TERMS);
+    return terms.length ? { ko: "", en: "", terms, usual: "" } : undefined;
+}
 export function parseDictionary(raw, request, project = NONE, history = []) {
     const data = readReply(raw);
     if (!data)
@@ -129,8 +134,14 @@ export function parseDictionary(raw, request, project = NONE, history = []) {
     const known = [request, ...history.map(turn => turn.text), ...project.goals, ...project.avoid, ...project.terms.flatMap(t => [t.ko, t.en, t.means])].join("\n");
     const ko = clean(data.ko, 700), en = clean(data.en, 700);
     const stands = ko && en && !overreach(ko, request, known) && !overreach(en, request, known);
-    const result = { ko: stands ? ko : "", en: stands ? en : "", terms: [...terms.values()], usual: clean(data.usual, 240) };
-    return result.ko || result.terms.length || result.usual ? result : undefined;
+    const draft = clean(data.usual, 240);
+    const usual = draft && !overreach(draft, request, request) ? draft : "";
+    if (!stands && !terms.size && !usual)
+        return undefined;
+    const grounded = groundedTerms(request, project, MAX_TERMS);
+    for (const term of grounded)
+        terms.delete(term.said.toLowerCase());
+    return { ko: stands ? ko : "", en: stands ? en : "", terms: [...grounded, ...terms.values()].slice(0, MAX_TERMS), usual };
 }
 export function existingBrief(parts) {
     return parts.length ? ["Possibly already here (word matches, not verified). Read these first; extend, replace or delete what does the job, and build new only where none does:", ...parts.map(({ path, exports }) => `- ${path}${exports.length ? ` (${exports.join(", ")})` : ""}`)].join("\n") : "";

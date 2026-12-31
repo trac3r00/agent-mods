@@ -365,8 +365,10 @@ OmO does, then hands the agent a routing brief:
   the standard term for each vague, slangy or mistyped word (`딸깍` → one-click run), and names the usual AI answer so
   the agent can do better. It reads your recent turns and the direction and vocabulary in `.harness.json`. Your own
   words stay first. TX drops a restatement that adds a file, number, flag or side effect you did not mention, that
-  loses, adds or reverses a "do not", or that changes a number or an upper or lower limit. These are pattern checks, so a subtler change of meaning can pass. A failed call only costs the
-  dictionary; a slow one can hold the message for up to 16 seconds.
+  loses, adds or reverses a "do not", or that changes a number or an upper or lower limit. These are pattern checks, so a subtler change of meaning can pass. A slow call can hold the message for up to 16 seconds.
+  Local terms also work on quick lookups and when the rewriter fails. Project meanings come first, then context matches
+  such as `자막 싱크` (subtitle timing), `터치 영역` (touch target) and `위약금` in a contract (contractual penalty).
+  TX keeps at most six terms. `OMO_TX_DICTIONARY=off` disables both sources.
 - **Finish check.** Work to deliver ends with `harness.mjs check`: the tests to run, stale references, direction and
   whether the change is ready for a commit or PR. The agent has to name a file and a check for each wish you made.
 - **What is already there.** For work to deliver, TX lists up to five files that share words with the request, so the
@@ -413,8 +415,8 @@ OmO does, then hands the agent a routing brief:
   stays heavy. A long paste or question mark alone doesn't decide the tier. Thinking goes to low, medium or
   high for the turn and returns to your level afterwards; `"thinking": false` in `tx.json` turns that off.
 
-For Heavy TX, if the outgoing request already contains the same expanded skill
-at the same path, later matching invocations can refer to the full copy.
+For standard and heavy TX, if the outgoing request already contains the same expanded skill
+at the same path and tier, later matching invocations can refer to the full copy.
 TX never edits the saved transcript. A fresh or compacted context without
 that copy sends the full instructions again. See the [replay results](docs/prompt-footprint.md#heavy-tx-replay).
 

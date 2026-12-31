@@ -11,9 +11,9 @@ import { extensionDataDir, extensionPackageRoot } from "../../shared/paths.ts";
 import { browserInventory, isBrowserWork, probeBrowsers } from "./browser.ts";
 import { continuation, goAhead, priorTx, sessionHistory, type HistoryMode, type Turn } from "./context.ts";
 import { deliveryRoute } from "./delivery.ts";
-import { correction, namedReview, reportsProblem, resolveFlow, restrictedVerification, typedPlanner, type Policy } from "./flow.ts";
+import { correction, namedReview, questionTool, reportsProblem, resolveFlow, restrictedVerification, typedPlanner, type Policy } from "./flow.ts";
 import { detectTx, explicitSkills } from "./detect.ts";
-import { dictionaryPrompt, type ExistingPart, parseDictionary, type ProjectWords, type Restatement } from "./dictionary.ts";
+import { dictionaryPrompt, type ExistingPart, localDictionary, parseDictionary, type ProjectWords, type Restatement } from "./dictionary.ts";
 import { withTxHighlight } from "./highlight.ts";
 import { compactTxSkills } from "./skills.ts";
 import { composeMessage, containRoute, ruleRoute, THINKING, type Scan, type TxCatalog, type TxRoute } from "./route.ts";
@@ -115,10 +115,8 @@ async function projectWords(root: string | undefined): Promise<ProjectWords | un
 	}
 }
 
-/** A failed or slow restatement costs only itself: the request is routed and sent without it. */
-async function restate(request: string, history: readonly Turn[], root: string | undefined, ask: (prompt: string) => Promise<string | undefined>): Promise<Restatement | undefined> {
+async function restate(request: string, history: readonly Turn[], words: ProjectWords | undefined, ask: (prompt: string) => Promise<string | undefined>): Promise<Restatement | undefined> {
 	try {
-		const words = await projectWords(root);
 		const raw = await ask(dictionaryPrompt(request, words, history));
 		return raw ? parseDictionary(raw, request, words, history) : undefined;
 	} catch (error) {
@@ -212,8 +210,11 @@ export default function txModule(pi: ExtensionAPI, _hub?: Hub, classify?: Classi
 		const root = gitRoot(ctx.cwd);
 		const explicit = explicitSkills(request, catalog.skills);
 		const rewrite = rewriter ?? (classify ? undefined : modelClassify(config.model, RESTATE));
-		const wanted = config.dictionary && rewrite && !resume && !continuation(request) && !typedPlanner(request) && ruleRoute(request, catalog).tier !== "quick";
-		const restated = wanted ? restate(request, history, root, prompt => rewrite(prompt, ctx, AbortSignal.timeout(RESTATE.timeoutMs + 1_000))) : undefined;
+		const wanted = config.dictionary && !resume && !continuation(request) && !typedPlanner(request);
+		const vocabulary = wanted ? projectWords(root) : undefined;
+		const restated = vocabulary && rewrite && ruleRoute(request, catalog).tier !== "quick"
+			? vocabulary.then(words => restate(request, history, words, prompt => rewrite(prompt, ctx, AbortSignal.timeout(RESTATE.timeoutMs + 1_000))))
+			: undefined;
 		const routed: TxRoute & { fallback?: string } = resume
 			? { ...ruleRoute(request, catalog), tier: resume, reason: "active TX follow-through" }
 			: await routeRequest({ request, history }, catalog, prompt => router(prompt, ctx, signal),
@@ -221,7 +222,7 @@ export default function txModule(pi: ExtensionAPI, _hub?: Hub, classify?: Classi
 		if (routed.fallback) health.recordError("tx router", new Error(routed.fallback));
 		const policy: Policy = {
 			flow: resume ? "resume" : resolveFlow(request, routed.flow, scan), view: config.view, tools: config.tools,
-			question: ["request_user_input", "ask_user_question", "AskUserQuestion"].find(name => active.has(name)),
+			question: questionTool(active),
 		};
 		if (policy.flow === "deliver") policy.review = namedReview(request, catalog.categories);
 		if (restrictedVerification(request)) policy.verification = "restricted";
@@ -229,7 +230,8 @@ export default function txModule(pi: ExtensionAPI, _hub?: Hub, classify?: Classi
 			policy.harness = harnessCommand("check");
 			if (routed.tier !== "quick" && reportsProblem(request)) policy.dogfood = join(extensionPackageRoot(), "skills/max-test/dogfood/MODE.md");
 		}
-		const dictionary = routed.tier === "quick" || policy.flow === "plan" ? undefined : await restated;
+		const dictionary = !vocabulary || policy.flow === "plan" ? undefined
+			: (routed.tier === "quick" ? undefined : await restated) ?? localDictionary(request, await vocabulary);
 		const { excluded, ...selected } = routed;
 		const already = root && routed.tier !== "quick" && policy.flow === "deliver" ? await existing(request, dictionary, root) : [];
 		let choice: TxRoute = { ...(explicit.length ? selected : routed), ...(dictionary ? { dictionary } : {}), ...(already.length ? { existing: already } : {}) };

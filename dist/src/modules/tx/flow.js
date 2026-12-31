@@ -69,6 +69,11 @@ export function purpose(request) {
         return "advise";
     return "answer";
 }
+const QUESTIONS = ["request_user_input", "ask_user_question", "AskUserQuestion"];
+export const questionTool = (active) => QUESTIONS.find(name => active.has(name));
+export function alreadyReviewed(messages) {
+    return messages.some(m => m.role === "custom" && /^(?:agent|omo)-mods\.(?:tx-follow-through|open-ends)$/.test(m.customType));
+}
 function decision(question) {
     return question ? `Use ${question} for a material choice, recommended option first; never for permissions.` : "Ask directly only for a material choice.";
 }
@@ -142,8 +147,11 @@ export function correction(event, policy) {
     const prompt = messages[start];
     if (prompt?.role !== "user" || !visibleText(prompt.content).includes(`flow="${policy.flow}"`))
         return;
-    const tools = messages.slice(start).filter(m => m.role === "toolResult");
-    if (tools.some(m => /^(request_user_input|ask_user_question|AskUserQuestion)$/.test(m.toolName)))
+    const turn = messages.slice(start);
+    if (alreadyReviewed(turn))
+        return;
+    const tools = turn.filter(m => m.role === "toolResult");
+    if (tools.some(m => QUESTIONS.includes(m.toolName)))
         return;
     if (!unfinished) {
         const actions = tools.filter(m => m.toolName !== "todo");
