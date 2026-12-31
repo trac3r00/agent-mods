@@ -1,6 +1,6 @@
-import { existsSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { isRecord, readJson } from "../../shared/data.ts";
+import { isRecord } from "../../shared/data.ts";
+import { readCheckpoints } from "../activity/checkpoints.ts";
 
 export interface RosterDag {
 	id: string;
@@ -21,11 +21,9 @@ function timestamp(raw: unknown): number | undefined {
 export function rosterDags(taskDirs: readonly string[], sessionId: string, now = Date.now()): RosterDag[] {
 	const runs = new Map<string, RosterDag>();
 	for (const tasks of taskDirs) {
-		const dir = join(dirname(tasks), "dag", "runs");
-		if (!existsSync(dir)) continue;
-		for (const file of readdirSync(dir).filter((name) => name.endsWith(".json")).sort()) {
-			const raw = readJson<unknown>(join(dir, file), undefined);
-			if (!isRecord(raw) || raw.schemaVersion !== 1 || raw.parentSessionId !== sessionId || typeof raw.runId !== "string" || typeof raw.status !== "string" || !Array.isArray(raw.nodes)) continue;
+		const checkpoints = readCheckpoints(join(dirname(tasks), "dag", "runs")).sort((a, b) => a.file < b.file ? -1 : 1);
+		for (const { raw } of checkpoints) {
+			if (raw.parentSessionId !== sessionId || typeof raw.runId !== "string" || typeof raw.status !== "string") continue;
 			const startedAt = timestamp(raw.startedAt);
 			const endedAt = timestamp(raw.completedAt);
 			const updatedAt = timestamp(raw.updatedAt) ?? timestamp(raw.createdAt);
