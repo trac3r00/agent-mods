@@ -1,0 +1,74 @@
+{
+  "surface": "openpeach-web-preview",
+  "realDevice": "not run",
+  "openpeach": "openpeach v1.0.1",
+  "platform": "react-native",
+  "platformSupport": "verified",
+  "device": "iphone-17-pro",
+  "result": "failed",
+  "steps": [
+    {
+      "step": {
+        "screenshot": "start"
+      },
+      "expected": "screenshot taken",
+      "status": "ok",
+      "observed": "start.png"
+    },
+    {
+      "step": {
+        "tap": "add"
+      },
+      "expected": "\"add\" can be tapped",
+      "status": "ok",
+      "observed": "tapped"
+    },
+    {
+      "step": {
+        "tap": "remove"
+      },
+      "expected": "\"remove\" can be tapped",
+      "status": "ok",
+      "observed": "tapped"
+    },
+    {
+      "step": {
+        "tap": "remove"
+      },
+      "expected": "\"remove\" can be tapped",
+      "status": "ok",
+      "observed": "tapped"
+    },
+    {
+      "step": {
+        "expect": {
+          "id": "count",
+          "label": "Items: 0"
+        }
+      },
+      "expected": "\"count\" shows \"Items: 0\"",
+      "status": "failed",
+      "observed": "Items: -1"
+    },
+    {
+      "step": {
+        "screenshot": "end"
+      },
+      "expected": "screenshot taken",
+      "status": "not run"
+    }
+  ],
+  "appErrors": [],
+  "consoleErrors": [],
+  "screenshots": [
+    "start.png",
+    "failure.png"
+  ],
+  "preview": "preview",
+  "serve": "openpeach share preview --serve (run in this directory)",
+  "viewport": {
+    "width": 402,
+    "height": 874,
+    "scale": 3
+  }
+}
