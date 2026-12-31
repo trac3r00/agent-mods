@@ -70,10 +70,12 @@ export interface ActivityViewOptions {
 	selectedPane?: string;
 	selectedTask?: string;
 	quota?: string[];
+	maxRows?: number;
 }
 
 export function renderActivity(snapshot: ActivitySnapshot, width: number, frame = 0, extra: string[] = [], options: ActivityViewOptions = {}): string[] {
 	const now = snapshot.at;
+	const maxRows = options.maxRows ?? Infinity;
 	let runningCount = 0;
 	let staleCount = 0;
 	for (const task of snapshot.tasks) {
@@ -102,6 +104,7 @@ export function renderActivity(snapshot: ActivitySnapshot, width: number, frame 
 	if (liveCount === 0) lines.push(c.dim("   nothing running in the background"));
 	for (const task of snapshot.tasks) {
 		if (task.state === "stale") continue;
+		if (lines.length >= maxRows) return lines.slice(0, maxRows);
 		const rendered = taskLine(task, now, width, frame);
 		if (task.id === options.selectedTask && rendered[0]) rendered[0] = `${c.accent("›")}${rendered[0].slice(1)}`;
 		lines.push(...rendered);
@@ -114,6 +117,7 @@ export function renderActivity(snapshot: ActivitySnapshot, width: number, frame 
 	else if (snapshot.herdrError) lines.push(c.bad(`   ${snapshot.herdrError}`));
 	else if (snapshot.agents.length === 0) lines.push(c.dim("   no agents detected"));
 	for (const agent of snapshot.agents) {
+		if (lines.length >= maxRows) return lines.slice(0, maxRows);
 		const focus = agent.focused ? c.accent(" ◂") : "";
 		const picked = agent.paneId === options.selectedPane;
 		const name = picked ? c.accent(c.bold(agent.title || agent.agent)) : c.bold(agent.title || agent.agent);
@@ -123,5 +127,5 @@ export function renderActivity(snapshot: ActivitySnapshot, width: number, frame 
 		lines.push("");
 		lines.push(...extra.map((line) => truncateToWidth(line, width)));
 	}
-	return lines;
+	return lines.length > maxRows ? lines.slice(0, maxRows) : lines;
 }

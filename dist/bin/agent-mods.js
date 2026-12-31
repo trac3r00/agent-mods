@@ -336,6 +336,7 @@ Inside OmO: /mods, /usage, /skills, /activity. Live quota refresh and account ro
                     ...(selected ? { selectedPane: selected.paneId } : {}),
                     ...(selectedTask ? { selectedTask: selectedTask.id } : {}),
                     quota,
+                    maxRows: process.stdout.rows || 40,
                 });
             },
             onKey: (key) => {
