@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { writeSlots } from "../src/modules/dashboard/config.ts";
+import { agentPaneRenderer, Subagents } from "../src/modules/dashboard/watch.ts";
+
+function setup(t) {
+	const root = fs.mkdtempSync(join(tmpdir(), "agent-pane-"));
+	t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+	const taskDir = join(root, "tasks");
+	fs.mkdirSync(taskDir);
+	const now = Date.now();
+	const options = { dataDir: root, ownerPane: "owner", sessionsDir: join(root, "sessions"), taskDir, now: () => now };
+	const put = (id, extra = {}) => fs.writeFileSync(join(taskDir, `${id}.json`), JSON.stringify({
+		task_id: id, parent_session_id: "main", status: "running", updated_at: new Date(now).toISOString(), ...extra,
+	}));
+	return { root, taskDir, now, options, put };
+}
+
+test("one open pane follows edits without inspecting unrelated task records on every frame", t => {
+	const { root, taskDir, now, options, put } = setup(t);
+	for (let i = 0; i < 24; i++) put(`prior-${i}`, { status: "completed" });
+	put("st_current", { task_summary: "first task" });
+	writeSlots(root, "owner", [{ paneId: "pane", taskId: "st_current", assignedAt: now }]);
+	const pane = agentPaneRenderer({ ...options, selfPane: "pane", run: async () => "{}" });
+	const original = fs.statSync;
+	let unrelated = 0;
+	try {
+		fs.statSync = (path, ...args) => {
+			if (String(path).startsWith(join(taskDir, "prior-"))) unrelated++;
+			return original(path, ...args);
+		};
+		syncBuiltinESMExports();
+		assert.match(pane.render(100, 0).join("\n"), /first task/);
+		put("st_current", { task_summary: "updated task", status: "completed" });
+		assert.match(pane.render(100, 1).join("\n"), /updated task/);
+		assert.equal(unrelated, 0);
+	} finally {
+		fs.statSync = original;
+		syncBuiltinESMExports();
+	}
+});
+
+test("single-task lookup still merges workflow metadata and finds synthetic nodes and moved records", t => {
+	const { root, taskDir, now, options, put } = setup(t);
+	const runs = join(root, "dag", "runs");
+	fs.mkdirSync(runs, { recursive: true });
+	put("st_live", { owner: { kind: "dag", runId: "run", nodeId: "a" } });
+	fs.writeFileSync(join(runs, "run.json"), JSON.stringify({
+		schemaVersion: 1, runId: "run", name: "Build", parentSessionId: "main", status: "running",
+		nodes: [{ id: "a", state: "running", taskId: "st_live" }, { id: "b", state: "failed", error: { message: "no route" } }],
+	}));
+	const agents = new Subagents(options);
+	assert.equal(agents.one("st_live", now).dagName, "Build");
+	assert.equal(agents.one("dag:run:b", now).output, "no route");
+	fs.renameSync(join(taskDir, "st_live.json"), join(taskDir, "alternate.json"));
+	assert.equal(agents.one("st_live", now).dagName, "Build");
+	fs.writeFileSync(join(taskDir, "bad.json"), "{");
+	assert.equal(agents.one("bad", now), undefined);
+	put("bad", { status: "completed", updated_at: new Date(now - 86_400_000).toISOString() });
+	assert.equal(agents.one("bad", now).state, "done");
+});
+
+test("a direct pane recovers on the next frame after a failed metadata read", t => {
+	const { root, now, options, put } = setup(t);
+	put("st_current");
+	const sessions = join(root, "children/st_current/sessions/st_current");
+	fs.mkdirSync(sessions, { recursive: true });
+	fs.writeFileSync(join(sessions, "stamp_child.jsonl"), '{"type":"session","id":"child"}\n');
+	let available = false;
+	const agents = new Subagents({ ...options, contextWindow: () => {
+		if (!available) throw new Error("catalog unavailable");
+		return 16384;
+	} });
+	assert.equal(agents.one("st_current", now), undefined);
+	available = true;
+	assert.equal(agents.one("st_current", now).contextWindow, 16384);
+});

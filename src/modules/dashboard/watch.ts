@@ -97,6 +97,19 @@ export class Subagents {
 		return this.options.taskDir ? [this.options.taskDir] : taskDirs(cwd);
 	}
 
+	private recorded(taskId: string, roots: readonly string[], now: number): SubagentView | undefined {
+		for (const root of roots) {
+			const path = join(root, `${taskId}.json`);
+			if (!existsSync(path)) continue;
+			try {
+				return taskFromRecord(JSON.parse(readFileSync(path, "utf8")), statSync(path).mtimeMs, now);
+			} catch {
+				return undefined;
+			}
+		}
+		return undefined;
+	}
+
 	/**
 	 * Subagents log under senpi-task/children/<task>/sessions/<task>/ beside their task store. OmO 5 names the
 	 * child session in the record only once the task ends, so while it runs the newest log there is the live one
@@ -145,20 +158,16 @@ export class Subagents {
 	one(taskId: string, now: number, cwd?: string): SubagentView | undefined {
 		this.prune([taskId]);
 		const roots = this.roots(cwd);
-		const workflow = collectTasks(now, roots).find((task) => task.id === taskId && task.dagRunId);
+		const recorded = this.recorded(taskId, roots, now);
+		const workflow = recorded?.id !== taskId || recorded?.dagRunId || taskId.startsWith("dag:")
+			? collectTasks(now, roots).find((task) => task.id === taskId && task.dagRunId)
+			: undefined;
 		if (workflow) return this.enrich(workflow, roots);
-		for (const root of roots) {
-			const path = join(root, `${taskId}.json`);
-			if (!existsSync(path)) continue;
-			try {
-				const task = taskFromRecord(JSON.parse(readFileSync(path, "utf8")), statSync(path).mtimeMs, now);
-				return task ? this.enrich(task, roots) : undefined;
-			} catch {
-				// A record mid-write is read again on the next frame.
-				return undefined;
-			}
+		try {
+			return recorded ? this.enrich(recorded, roots) : undefined;
+		} catch {
+			return undefined;
 		}
-		return undefined;
 	}
 }
 
