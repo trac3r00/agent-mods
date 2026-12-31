@@ -8,6 +8,13 @@ bun scripts/formal.ts --product praise-rm                        # bounded model
 bun formal/products/bop/faults.ts praise-rm ~/Developer/praise-rm  # weaken one guard at a time in a temporary copy
 ```
 
+The first command exits 0 only on `passed`, gives the probe 120 s and also takes `--root PATH`, `--isolate`
+or `--fresh` ([formal-products.ts](../scripts/formal-products.ts); `--root` and `--isolate` exclude each other).
+The second takes a product id and checkout path, and changes only a temporary copy
+([faults.ts](../formal/products/bop/faults.ts)). Hook limits and trust are in
+[unified-tla.md](unified-tla.md#products); see also [wave 2](unified-tla-products-wave2.md) and the
+[framework contracts](unified-tla-wave3.md).
+
 Run a product on its own host. `bop-gadget-sdk`, `agent-memory-platform` and `vw` are in `~/src` on bob-mini.
 
 ## What is checked
@@ -62,6 +69,10 @@ These are reported in the probe's evidence and do not fail it, because the prope
 - **vw:** Diesel, SQL, the clock, users and the mail server. Migrations and real database behavior are not covered.
 
 Only safety is checked. Nothing here shows that a message, a retry or a notice eventually arrives.
+
+The state counts and product findings are recorded results. On 2026-12-31 the six `faults.json` files held
+13 entries in total, as stated above. No probe or test was run and no product checkout was read for that check,
+so confirm a finding against the current product before acting on it.
 
 Tools: Bun for all six, `clang` for bop-gadget-sdk, `rustc` 1.88 or newer for vw. A missing tool or source is reported
 as `unsupported` with exit 2, never as a pass.

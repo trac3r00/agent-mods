@@ -5,10 +5,91 @@ test, and which contracts can be reused. For writing models, installing engines
 and reading verdicts see [intelligence.md](intelligence.md#unified-tla-bounded-verification).
 
 ```sh
-bun run unified-TLA --changed src/queue.ts            # affected models only
-bun run unified-TLA --replay --changed src/queue.ts   # then their mapped tests
-bun run unified-TLA --fresh                           # ignore remembered verdicts
+bun run unified-TLA --explain --changed src/modules/runner/identity.ts  # read-only impact and coverage
+bun run unified-TLA --changed src/modules/runner/onboarding.ts          # affected models
+bun run unified-TLA --replay --changed src/modules/runner/onboarding.ts # also replay tests
+bun run unified-TLA --fresh                                            # all models, no cache
 ```
+
+The two onboarding commands select [the first-registration model](../formal/runner-onboarding.tla.ts).
+`--replay` also runs [the onboarding suite](../test/runner-onboarding.test.ts).
+Look for both the model verdict and the replay exit code; a cached bounded
+result on its own says nothing about the current CLI. The entry is
+[scripts/formal.ts](../scripts/formal.ts):
+
+```text
+bun run unified-TLA [--fresh] [--replay] [--changed path ...]
+bun run unified-TLA --explain [--json] [--changed path ...]
+bun run unified-TLA --product id [--root PATH | --isolate] [--fresh]
+bun run unified-TLA --check-updates [engine] | --update engine [x.y.z]
+```
+
+- `--fresh` and `--replay` can be combined. Without `--changed`, `--replay` runs all mapped replays. Put both flags before `--changed`, which needs at least one path and treats every following argument as a path.
+- An exact match on a model, source, companion (such as `Gate.cfg` for `Gate.tla`), replay input or input inherited via `combines` selects the corresponding model. `formal/models.json` and checker sources select all. For checker edits the CLI and changed-path CI bypass cached results.
+- [Product checks](#products) target another local project by ID. `--isolate` checks a disposable copy instead of the live checkout.
+- Exit 0: passed, or `[skipped] no mapped changes`. Exit 1: `violation`, `inconclusive`, `deferred` or a replay that did not pass. Exit 2: usage error or an error before a verdict.
+- `--update` and `--check-updates` contact the npm registry; `--update` installs.
+
+## Inspect a working tree without running a checker
+
+```sh
+agent-mods graph                              # busiest directory boundaries, model inventory
+agent-mods graph src/modules/runner/identity.ts
+agent-mods graph --json                       # full source graph and contract inputs
+bun run unified-TLA --explain --json --changed src/modules/tx/flow.ts README.md
+```
+
+In a trusted OmO session, `/harness graph` shows the overview and
+`/harness graph path/to/file.ts` inspects one file. The CLI accepts several
+paths. `agent-mods graph` also works without a formal manifest. `--explain`
+requires the manifest and runs at the Git root. Neither starts a checker,
+reserves a slot, runs a test, installs a graph service or executes project code.
+
+For `identity.ts`, `selected` includes `formal/delivery.tla.ts`. A second
+model reachable through `jobs.ts` is a **candidate**, not a selection.
+Inspect the indicated chain before adding a source to `formal/models.json`.
+`--changed` never runs a model solely because of a static reference.
+`tests` shows one shortest path per reachable test, starting at the test.
+An unindexed path can still select models, for example `formal/replays.json`.
+
+The graph is built on demand from Git's tracked and nonignored untracked
+working files. It rechecks file identity, size and timestamps before returning.
+If they changed during indexing, rerun. The fingerprint covers indexed source
+contents and the expanded contract inventory, not the entire checkout. There is
+no background watcher or persistent index; query again after editing.
+
+The harness recognizes relative JS/TS references, including type imports,
+literal dynamic imports and file names in tests. These are static hints, not
+runtime call edges. Computed paths, aliases, external packages and calls across
+other languages may be missing. Binary files, symlinks, files over 1 MB and
+excluded paths such as `dist` and `node_modules` are omitted. `--json` with
+no paths returns `nodes` with `uses` edges, `boundaries` grouped by directory
+and `models`; file queries return `queries` and selected contract details.
+
+### This repository's manifest, 2026-12-31
+
+[formal/models.json](../formal/models.json) lists 21 models, 14 with a `replay`.
+`apple`, `sidebar-git`, `premise`, `tx-flow`, `swarm-routing`, `sync` and
+`runner` have none; `--replay` reports them as `[unmapped]`, and fails if no
+selected model has one. Replay test paths also select their models, even if
+the test is not repeated under `sources`. Editing `test/formal-wave1.test.ts`
+selects the three wave 1 models. The shared `test/formal-native.ts` replay
+driver selects the four native models listed in `formal/replays.json`.
+More detail: [wave 2](unified-tla-wave2.md), [wave 3](unified-tla-wave3.md),
+product checks [wave 2](unified-tla-products-wave2.md) and
+[wave 3](unified-tla-products-wave3.md).
+
+Checked on the uncommitted tree based on `6256e20` with `bun --no-install scripts/formal.ts`:
+
+| Arguments | Output | Exit |
+|---|---|---|
+| `--changed README.md` | `unified-TLA [skipped] no mapped changes` | 0 |
+| `--changed` | `[inconclusive]` and the usage line | 2 |
+| `--product nope` | `[inconclusive]`, `Unknown product: nope` | 2 |
+
+These examples show argument handling and selection only. The limits below come from the source
+(`formal-hook.ts`, `unified-tla.ts`, `formal-product.ts` in
+`src/modules/intelligence/`), not from a timing run.
 
 ## Cost
 
@@ -43,7 +124,9 @@ mapped input, the contract, the nearest and parent `tsconfig.json` and
 `package.json` files, the platform and the installed engine and Node files.
 Violations, incomplete checks, models that import anything, other engines,
 `OMO_TLA_BIN` and a `tsconfig.json` with `extends` always run again. Inputs that
-change during a check make it inconclusive. `OMO_TLA_STATE_DIR` (absolute) moves
+change during a check make it inconclusive. This includes `--fresh` runs and
+uncached agent traces: the CLI tracks the selected files and both manifest
+paths independently of the verdict cache. `OMO_TLA_STATE_DIR` (absolute) moves
 the lock and verdicts; processes with different values do not share the limit.
 
 ## Replay a counterexample
@@ -127,6 +210,8 @@ agent-memory-platform and vw. No other directory is looked at.
 `formal/products/<id>/` holds the bounded model, `contract.json` with the mapped
 product files, and `probe.ts`, which runs the product's own code. A pass needs
 both. A good model never hides a probe that failed, stopped or did not run.
+The explicit `--product` command allows a probe 120 s (the hook's limit is below),
+exits 0 only on `passed`, and does not accept `--root` with `--isolate`.
 
 ```sh
 bun run unified-TLA --product OpenX32                    # the real path

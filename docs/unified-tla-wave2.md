@@ -39,6 +39,27 @@ WAVE2_NATIVE=1 bun test ./test/formal-wave2-native.test.ts  # adds TLC, Cargo an
 
 Without `WAVE2_NATIVE` the native tests report as skipped. They need tla-ts, Cargo with the locked crates in its
 offline cache, and Xcode on macOS 15 or later. Builds use one job and run one after the other.
+A skip is not a native pass; the Swift test also skips outside macOS.
+
+## Through the unified-TLA command
+
+[formal/models.json](../formal/models.json) maps each model to its native sources and one Bun entry
+(`test/formal-native-<model>.test.ts`); [formal/replays.json](../formal/replays.json) names the native test.
+
+| Model | Native replay | What that replay does not run |
+|---|---|---|
+| `request` | Cargo, `request` / `replays_trace` | Swift `RequestSlot`: use the `WAVE2_NATIVE=1` command |
+| `view` | Swift, `ContractTests.ViewTests/testReplaysTrace` | |
+| `stream` | Cargo, `stream` / `replays_trace` | |
+| `ipc` | Cargo, `ipc` / `replays_trace` | |
+
+```sh
+bun run unified-TLA --replay --changed formal/wave2/rust/src/stream.rs
+```
+
+Replays build and execute project code. The flags, exit codes and replay verdicts are in
+[unified-tla.md](unified-tla.md). Timings, state counts and the 5,746 transitions on this page are recorded
+figures; the 2026-12-31 source check of this page ran no model, test or build.
 
 After a model change, write the fixed schedules again:
 

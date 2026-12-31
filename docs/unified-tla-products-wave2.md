@@ -5,8 +5,17 @@ product's own files in a throwaway directory, runs the model's schedules on them
 product folder is only read.
 
 ```sh
-bun formal/products/OpenX32/probe.ts ~/Developer/OpenX32
+bun formal/products/OpenX32/probe.ts ~/Developer/OpenX32                 # probe only
+bun run unified-TLA --product OpenX32                                    # model and probe
+bun run unified-TLA --product OpenX32 --root /some/copy                  # another checkout
+bun run unified-TLA --product OpenX32 --isolate                          # only mapped files, on a copy
 ```
+
+The probe alone is not the product verdict: a pass needs the model and the probe. The explicit command gives the
+probe 120 s and exits 0 only on `passed`; usage and thrown errors exit 2
+([formal-products.ts](../scripts/formal-products.ts)). Each folder's `contract.json` lists the files that count.
+Hook limits, trust and caching are in [unified-tla.md](unified-tla.md#products); the other six products are in
+[wave 3](unified-tla-products-wave3.md).
 
 | Product | Product code that runs | Property | What a person notices if it breaks |
 |---|---|---|---|
@@ -87,3 +96,5 @@ their compilers.
 * Not covered: `fsync` and power loss, OpenX32's faders, link partners, silent mixers and gaps, the heartbeat, slide
   pictures and other keys of the Stream Deck plugin, and the 90 and 120 second limits of open-wispr.
 * A passing probe speaks for the listed files in their current state, not for the whole app.
+* The timings above are one recorded measurement. The 2026-12-31 source check of this page ran no probe or test and
+  did not read the product checkouts.

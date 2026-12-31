@@ -24,6 +24,14 @@ Each file runs these checks:
 - TLA-ts on the contract, then on each weakened copy. Its counterexample is replayed on the fixture. These tests skip when tla-ts isn't installed.
 - Any counterexample in `UNIFIED_TLA_TRACES` for that model. An unknown step fails the test.
 
+The TLA-ts tests use `OMO_TLA_BIN` or the managed `tla-ts` installation
+([harness.ts](../formal/wave3/harness.ts)). A run with skips has checked the fixture, not the model.
+
+The models can also run through `bun run unified-TLA --replay --changed formal/wave3/<model>.tla.ts`;
+each has a Bun replay in [formal/models.json](../formal/models.json). The listed sources are the model,
+`harness.ts` and `src/modules/intelligence/formal-trace.ts`. An edit to a test file (which holds the
+fixture) alone selects nothing, so run that test directly. See [unified-tla.md](unified-tla.md).
+
 To apply a contract, replace the fixture with an adapter around your own code and keep the action names.
 `formal/wave3/harness.ts` holds the shared part.
 [Product checks](unified-tla-products-wave3.md) do this for six real projects.
@@ -69,3 +77,5 @@ in `main/voice.c` on a Mac and confirms both answers below. Neither ran on hardw
 - Safety only. Nothing here shows that a reply, a retry or an exit eventually happens.
 - The fixtures are TypeScript. Real Supabase, Chrome, Tauri and FreeRTOS behavior is assumed, not tested.
 - Row-level security, several tabs, concurrent submits with one key, several live sessions and interrupt-context sends are outside the models.
+- The state counts and the product finding (`bop-gadget-sdk` at `6d7ddd3e`) are recorded results. The 2026-12-31
+  source check of this page ran no model or test and did not look at the product again.
