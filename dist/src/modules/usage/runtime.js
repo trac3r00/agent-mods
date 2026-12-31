@@ -16,7 +16,7 @@ import { ANTHROPIC_PROVIDER, CODEX_PROVIDER, PoolAdapter, ROUTED_PROVIDERS } fro
 import { renderDashboard } from "./render.js";
 import { UsageStore } from "./store.js";
 import { sessionIdentityPath } from "./store.js";
-import { buildDashboard, statusLine } from "./view.js";
+import { buildDashboard, compactStatusLine } from "./view.js";
 const STATUS_KEY = "agent-mods.usage";
 export function shortProvider(provider) {
     return provider === CODEX_PROVIDER ? "codex" : provider === ANTHROPIC_PROVIDER ? "claude" : provider;
@@ -128,12 +128,14 @@ export class UsageRuntime {
     updateStatus(ctx = this.lastCtx) {
         if (!ctx?.hasUI || !this.parts)
             return;
-        if (!this.parts.store.config().statusLine) {
+        const { store } = this.parts;
+        const config = store.config();
+        if (!config.statusLine) {
             ctx.ui.setStatus(STATUS_KEY, undefined);
             return;
         }
         try {
-            ctx.ui.setStatus(STATUS_KEY, statusLine(this.dashboard()));
+            ctx.ui.setStatus(STATUS_KEY, compactStatusLine(store, config, this.identity, Date.now()));
         }
         catch {
             ctx.ui.setStatus(STATUS_KEY, undefined);
