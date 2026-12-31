@@ -4,6 +4,16 @@ import { todoProgress } from "./log.js";
 import { agentLabel } from "./render.js";
 /** Same fields and precedence as the former Agents roster, without terminal formatting. */
 export function rosterAgents(tasks, dags = []) {
+    const ownership = new Map();
+    if (tasks.length) {
+        for (const run of dags) {
+            for (const node of run.nodes) {
+                const taskId = node.taskId;
+                if (taskId !== undefined && !ownership.has(taskId))
+                    ownership.set(taskId, { runId: run.id, nodeId: node.id });
+            }
+        }
+    }
     return tasks.flatMap((task) => {
         if (task.state === "stale")
             return [];
@@ -13,9 +23,9 @@ export function rosterAgents(tasks, dags = []) {
         const progress = task.view ? todoProgress(task.view.todos) : undefined;
         const tool = task.view?.feed.findLast((item) => item.kind === "tool" && item.status === "running");
         const activity = tool?.kind === "tool" ? [tool.name, tool.preview].filter(Boolean).join(" ") : task.view?.lastText ?? task.live?.tool;
-        const dag = dags.find((run) => run.nodes.some((node) => node.taskId === task.id));
-        const dagRunId = task.dagRunId ?? dag?.id;
-        const dagNodeId = task.dagNodeId ?? dag?.nodes.find((node) => node.taskId === task.id)?.id;
+        const dag = ownership.get(task.id);
+        const dagRunId = task.dagRunId ?? dag?.runId;
+        const dagNodeId = task.dagNodeId ?? dag?.nodeId;
         // updatedAt is not necessarily a completion timestamp; do not relabel it endedAt.
         return [{
                 id: task.id, name: agentLabel(task), state: task.state, depth: task.depth,
