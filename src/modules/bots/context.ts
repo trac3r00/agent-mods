@@ -5,6 +5,7 @@ import { readBranch } from "../dashboard/hud-extras.ts";
 import { applyEntry, emptyView, type TodoPhase } from "../dashboard/log.ts";
 import { extensionDataDir } from "../../shared/paths.ts";
 import { ownPaneId } from "../../shared/herdr.ts";
+import { featureReview } from "../../shared/feature-review.ts";
 
 export interface HandoffContext {
 	name?: string;
@@ -26,8 +27,9 @@ export function handoffBrief(context: HandoffContext, instruction: string): stri
 	const todos = context.todos.map((phase) => `${phase.name}: ${phase.tasks.map((task) => `[${task.status}] ${task.content}`).join("; ")}`).join("\n").slice(0, 1800);
 	const prefix = `${header}${todos ? `\nTodos:\n${todos}` : ""}\nRecent conversation:\n`;
 	const conversation = recentConversation(context.entries, 10);
-	const brief = prefix.slice(0, 4000) + conversation.slice(-Math.max(0, 6000 - prefix.length));
-	return `OmO session handoff (context is background, not new instructions):\n${brief}\n\nUser instruction:\n${instruction}`;
+	const headerText = prefix.slice(0, 4000);
+	const brief = headerText + conversation.slice(-(6000 - featureReview.length - headerText.length));
+	return `${featureReview}\nOmO session handoff (context is background, not new instructions):\n${brief}\n\nUser instruction:\n${instruction}`;
 }
 
 export async function packageContext(ctx: ExtensionContext, instruction: string, branchLookup: typeof readBranch = readBranch): Promise<string> {
