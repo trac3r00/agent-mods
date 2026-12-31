@@ -157,6 +157,7 @@ private npm registry; the public npm package stopped at 0.3.0.
 
 ### Fixed
 
+- TX without a router model: an app journey check goes to `max-qa`, a new app screen about reminders or a calendar to `max-build`, and `리마인더` requests to `mac-apps`.
 - Two quick `/mods` calls open one dashboard instead of starting two servers, and a session that ends while the dashboard is
   still starting no longer leaves its server running.
 - In a project with `.harness.json`, every `git push` and `gh pr create` in a command is checked, not only the first, and `--tags` and
