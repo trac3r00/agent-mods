@@ -78,6 +78,12 @@
     ],
     "replay": "test/runner-onboarding.test.ts"
   },
+  "formal/runner-cache.tla.ts": [
+    "src/modules/runner/config.ts",
+    "src/modules/runner/handoffs.ts",
+    "src/modules/dashboard/runner-requests.ts",
+    "test/runner-roster.test.mjs"
+  ],
   "formal/runner.tla.ts": {
     "property": "RunnerPolicy",
     "sources": [

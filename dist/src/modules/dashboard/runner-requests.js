@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { runnerCommand } from "../runner/cli.js";
 import { configPath, readRunnerConfig, remoteSrcDir } from "../runner/config.js";
-import { readRunnerFrame, readStatusCache, writeStatusCache } from "../runner/handoffs.js";
+import { readRunnerFrame, readStatusCache, runnerBinding, writeStatusCache } from "../runner/handoffs.js";
 import { jobDirectory, readJob } from "../runner/jobs.js";
 import { jumpToSession, listPanes, openSpace, readSpaces, runOnRunner, sendPrompt, spaceForSession, spacesPath } from "../runner/launch.js";
 import { expandSessionPath, probeRunner } from "../runner/remote.js";
@@ -23,15 +23,25 @@ export function parseRunnerRequest(raw) {
     }
     return { action: "runner", op, runnerId };
 }
-function target(dataDir, id, frame) {
-    const runner = (frame?.runners ?? readRunnerConfig(configPath(dataDir)).runners).find((runner) => id.startsWith(`${runner.name}:`));
-    const status = runner && (frame ? frame.cache : readStatusCache(dataDir))?.statuses.find((status) => status.runner.name === runner.name);
-    const session = status?.sessions.find((session) => `${runner?.name}:${session.id}` === id);
-    return runner && status && session ? { runner, status, session } : undefined;
+function target(dataDir, id, frame = readRunnerFrame(dataDir)) {
+    const separator = id.indexOf(":");
+    if (separator < 1)
+        return;
+    const binding = runnerBinding(frame, id.slice(0, separator));
+    if (binding.retargeted)
+        return "retargeted";
+    const { runner, status } = binding;
+    if (!runner || !status)
+        return;
+    const sessionId = id.slice(separator + 1);
+    const session = status.sessions.find(item => item.id === sessionId);
+    return session && { runner, status, session };
 }
 /** Pull needs a known local counterpart, not a guess based only on the repository's basename. */
 export function canPullRunner(dataDir, id, localCwd, frame) {
     const found = target(dataDir, id, frame);
+    if (found === "retargeted")
+        return false;
     if (found?.session.cwd.includes("/.omo-jobs/")) {
         if (!found.status.up || found.session.live)
             return false;
@@ -57,6 +67,8 @@ export async function applyRunnerRequest(request, deps) {
     if (request.op === "stop")
         throw new Error("Runner stop is unsupported: the runner module exposes no stop operation");
     const found = target(deps.dataDir, request.runnerId);
+    if (found === "retargeted")
+        throw new Error("Runner target changed; refresh the session list");
     const jobSpace = readSpaces(spacesPath(deps.dataDir)).findLast(s => s.jobId && `${s.runner}:${s.jobId}` === request.runnerId);
     if (jobSpace?.jobId) {
         const id = jobSpace.jobId;

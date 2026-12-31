@@ -12,8 +12,11 @@ const MAX_HANDOFFS = 6;
 const PROBE_EVERY_MS = 30_000;
 export const RUNNER_STALE_MS = 3 * 60_000;
 const HOST_STALE_MS = 5 * 60_000;
+function sameRunner(a, b) {
+    return a.name === b.name && sshTarget(a) === sshTarget(b) && a.computeVia === b.computeVia;
+}
 function cachedStatus(statuses, runner) {
-    return statuses.find(s => s.runner.name === runner.name && sshTarget(s.runner) === sshTarget(runner) && s.runner.computeVia === runner.computeVia);
+    return statuses.find(s => sameRunner(s.runner, runner));
 }
 /** A process's parent: /proc on Linux runners, else ps. 0 when it is gone. */
 export function parentPid(pid) {
@@ -77,6 +80,14 @@ export function readStatusCache(dataDir) {
 }
 export function readRunnerFrame(dataDir) {
     return { runners: readRunnerConfig(configPath(dataDir)).runners, cache: readStatusCache(dataDir) };
+}
+/** A missing probe can be retried. A probe for a different target must not be used for that retry. */
+export function runnerBinding(frame, name) {
+    const runner = frame.runners.find(r => r.name === name);
+    const status = frame.cache?.statuses.find(s => s.runner.name === name);
+    if (runner && status && !sameRunner(runner, status.runner))
+        return { retargeted: true };
+    return { retargeted: false, runner, status };
 }
 /** The newest handoffs of the last two days, each matched to its runner session by id, else by its repository folder. */
 export function handoffRows(spaces, statuses, now, panes = [], dataDir) {
@@ -145,9 +156,10 @@ export class HandoffWatch {
         const spaces = readSpaces(spacesPath(this.dataDir)).filter((space) => now - space.openedAt <= HANDOFF_WINDOW_MS);
         if (spaces.length === 0 && !this.dashboard)
             return [];
-        const cache = frame ? frame.cache : readStatusCache(this.dataDir);
+        const current = frame ?? readRunnerFrame(this.dataDir);
+        const { cache } = current;
         if (!this.refreshing && (!cache || now - cache.at >= (this.dashboard ? 60_000 : PROBE_EVERY_MS))) {
-            const names = this.dashboard ? (frame?.runners ?? readRunnerConfig(configPath(this.dataDir)).runners).map((runner) => runner.name) : [...new Set(spaces.map((space) => space.runner))];
+            const names = this.dashboard ? current.runners.map((runner) => runner.name) : [...new Set(spaces.map((space) => space.runner))];
             this.refreshing = this.probe(names)
                 .then((statuses) => writeStatusCache(this.dataDir, statuses.map((status) => !status.up || status.error
                 ? { ...status, sessions: cachedStatus(cache?.statuses ?? [], status.runner)?.sessions ?? status.sessions }
@@ -168,7 +180,8 @@ export class HandoffWatch {
                 this.refreshing = undefined;
             });
         }
-        return handoffRows(spaces, cache?.statuses ?? [], now, this.panes, this.dataDir);
+        const visible = spaces.filter(space => !runnerBinding(current, space.runner).retargeted);
+        return handoffRows(visible, cache?.statuses ?? [], now, this.panes, this.dataDir);
     }
     hosts(snapshot, at = Date.now()) {
         const now = typeof snapshot === "number" ? snapshot : at;
