@@ -73,9 +73,13 @@ test("setup replaces only current registrations, not a previous local or npm ins
 	const agent = scratch();
 	mkdirSync(join(agent, "old"));
 	writeFileSync(join(agent, "old", "package.json"), JSON.stringify({ name: "omo-mods" }));
-	writeFileSync(join(agent, "settings.json"), JSON.stringify({ packages: ["./old", "npm:omo-mods@1.0.0"] }));
+	const settings = join(agent, "settings.json");
+	const previous = ["./old", "npm:omo-mods@1.0.0"];
+	const original = JSON.stringify({ packages: previous });
+	writeFileSync(settings, original);
 	await register(agent);
-	writeFileSync(join(agent, "settings.json"), JSON.stringify({ packages: ["./old", "npm:omo-mods@1.0.0", "npm:agent-mods@2.0.0"] }));
+	expect(readFileSync(settings, "utf8")).toBe(original);
+	writeFileSync(settings, JSON.stringify({ packages: [...previous, "npm:agent-mods@2.0.0"] }));
 	expect(registeredEntries(agent).map((entry) => entry.path)).toEqual(["npm:agent-mods@2.0.0"]);
 });
 
