@@ -1,23 +1,9 @@
-import { afterEach, expect, setSystemTime, test } from "bun:test";
-import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { UsageRuntime } from "../src/modules/usage/runtime.ts";
-import { UsageStore } from "../src/modules/usage/store.ts";
-import { registerTaskRouting } from "../src/modules/usage/task-routing.ts";
+import { expect, setSystemTime, test } from "bun:test";
 import { selector } from "../src/modules/usage/subscription-fallback.ts";
 import type { AccountUsage } from "../src/modules/usage/types.ts";
+import { codex, fixture, go, NOW, other, preview } from "./usage-task-fixture.ts";
 
-const NOW = 1_800_000_000_000;
-const go = "opencode-go/kimi";
-const codex = "chatgpt-subscription/gpt-6.3-astra";
 const api = "openai/gpt-6.3-astra";
-const other = "cpa/gemini-4-neon";
-const dirs: string[] = [];
-afterEach(() => {
-	setSystemTime();
-	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
 
 function spent(model: string, extra: Partial<AccountUsage> = {}): AccountUsage {
 	return {
@@ -25,66 +11,6 @@ function spent(model: string, extra: Partial<AccountUsage> = {}): AccountUsage {
 		windows: [{ id: "weekly", label: "week", kind: "weekly", usedPercent: 100, resetsAt: NOW + 60_000 }],
 		tier: "exhausted", subLimits: [], models: [], fetchedAt: NOW, ...extra,
 	};
-}
-
-function fixture(ids: string[] = [go, codex, other]) {
-	setSystemTime(NOW);
-	const cwd = mkdtempSync(join(tmpdir(), "task-routing-"));
-	dirs.push(cwd);
-	const store = new UsageStore(cwd);
-	const models = ids.map((key) => ({ provider: key.slice(0, key.indexOf("/")), id: key.slice(key.indexOf("/") + 1) }));
-	const registry = {
-		getAvailable: () => models,
-		getAll: () => models,
-		find: (p: string, id: string) => models.find((m) => m.provider === p && m.id === id),
-	};
-	const handlers = new Map<string, (...args: never[]) => unknown>();
-	const retry: { modelFallback: boolean; chains: Record<string, readonly string[]> } = { modelFallback: true, chains: {} };
-	registerTaskRouting({
-		on: (name: string, fn: (...args: never[]) => unknown) => {
-			handlers.set(name, fn);
-			return () => handlers.delete(name);
-		},
-	}, new UsageRuntime());
-	function emit(type: string, toolCallId: string, input: object = {}, signal?: AbortSignal, partialResult?: object) {
-		const handler = handlers.get(type);
-		if (!handler) throw new Error(`No ${type} handler`);
-		return Reflect.apply(handler, undefined, [
-			{ type, toolName: "task", toolCallId, input, args: input, partialResult },
-			{ agentDir: cwd, cwd, modelRegistry: registry, signal, sessionManager: { getSessionId: () => "fixture" }, sessionSettings: { getRetryFallbackSettings: () => retry } },
-		]);
-	}
-	return {
-		cwd, registry, emit, store, retry, available: () => registry.getAvailable().map(selector),
-		async start(input: object, id = "first", signal?: AbortSignal) {
-			const result = await emit("tool_call", id, input, signal);
-			if (!result) await emit("tool_call_ready", id, input);
-			return result;
-		},
-	};
-}
-
-async function preview(f: ReturnType<typeof fixture>) {
-	const engine = realpathSync(join(import.meta.dir, "../.host/senpi"));
-	const root = join(engine, "../../..");
-	const plugin = [root, join(root, "node_modules/omo-ai")].map((base) => join(base, "plugin/extensions/omo-task.js")).find(existsSync);
-	if (!plugin) throw new Error("No OmO task plugin alongside the linked engine");
-	const { createTaskComponent } = await import(plugin);
-	const noop = () => undefined;
-	const config = { categories: { demo: { models: [go, codex, other] }, pinned: { model: go } } };
-	const events = new Map<string, (event: object, ctx: object) => unknown>();
-	const rpc = new Map<string, () => { rows: { name: string; effective: string | null }[] }>();
-	await createTaskComponent({
-		loadConfig: () => ({ config, diagnostics: [], layers: [] }), loadSkills: () => [],
-		runnerFactories: { inProcess: () => ({}), process: () => ({}) }, loadJobWidgetHost: () => ({}),
-	}).register({
-		cwd: f.cwd, registerFlag: noop, getFlag: noop, registerTool: noop, registerCommand: noop,
-		sendMessage: noop, registerMessageRenderer: noop, rpc: { handle: rpc.set.bind(rpc) }, on: events.set.bind(events),
-	}, { logger: { info: noop, warn: noop } });
-	await events.get("context")?.({ messages: [] }, { cwd: f.cwd, modelRegistry: f.registry });
-	const resolve = rpc.get("omo.modelRouting.resolve");
-	if (!resolve) throw new Error("No native model-routing RPC");
-	return () => Object.fromEntries(resolve().rows.map((r) => [r.name, r.effective]));
 }
 
 test("OmO category planning promotes the first eligible model and cannot reselect a blocked pin", async () => {
