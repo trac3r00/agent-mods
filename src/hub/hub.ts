@@ -111,6 +111,7 @@ function closeServer(server: Server, connections: ReadonlySet<Socket>): Promise<
 
 function createHandler(options: { token: string; sections: () => ReadonlyMap<string, HubSection>; hostAllowed: (host: string) => boolean }) {
 	const { token } = options;
+	const icons = new Map<number, Buffer>();
 	return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
 		try {
 			const host = req.headers.host ?? "";
@@ -120,8 +121,14 @@ function createHandler(options: { token: string; sections: () => ReadonlyMap<str
 			if (req.method === "GET" && url.pathname === "/manifest.webmanifest") return send(res, 200, MANIFEST, "application/manifest+json");
 			const icon = /^\/(?:icon-(192|512)|apple-touch-icon)\.png$/.exec(url.pathname);
 			if (req.method === "GET" && icon) {
+				const size = Number(icon[1] ?? 180);
+				let png = icons.get(size);
+				if (!png) {
+					png = iconPng(size);
+					icons.set(size, png);
+				}
 				res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff" });
-				res.end(iconPng(Number(icon[1] ?? 180)));
+				res.end(png);
 				return;
 			}
 			const headerToken = req.headers["x-omo-token"] as string | undefined;

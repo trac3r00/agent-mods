@@ -85,6 +85,7 @@ function closeServer(server, connections) {
 }
 function createHandler(options) {
     const { token } = options;
+    const icons = new Map();
     return async (req, res) => {
         try {
             const host = req.headers.host ?? "";
@@ -97,8 +98,14 @@ function createHandler(options) {
                 return send(res, 200, MANIFEST, "application/manifest+json");
             const icon = /^\/(?:icon-(192|512)|apple-touch-icon)\.png$/.exec(url.pathname);
             if (req.method === "GET" && icon) {
+                const size = Number(icon[1] ?? 180);
+                let png = icons.get(size);
+                if (!png) {
+                    png = iconPng(size);
+                    icons.set(size, png);
+                }
                 res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff" });
-                res.end(iconPng(Number(icon[1] ?? 180)));
+                res.end(png);
                 return;
             }
             const headerToken = req.headers["x-omo-token"];
