@@ -45,6 +45,13 @@ test("each kind of drift is named on the machine that has it", () => {
 	]);
 });
 
+test("a senpi build serial is newer than the same day without a serial", () => {
+	const rows = [host(facts("plain", { engine: "2026.12.23" })), host(facts("serial", { engine: "2026.12.23-4" }))];
+	expect(compareFleet(rows).map((finding) => `${finding.machine}: ${finding.issue}`)).toEqual([
+		"plain: OmO engine 2026.12.23 is older than 2026.12.23-4 elsewhere",
+	]);
+});
+
 test("an outdated OmO is updated the way it was installed", () => {
 	const at = (name: string, engine: string, root: string): FleetRow => { const f = facts(name, { engine }); return host({ ...f, engine: { ...f.engine, root } }); };
 	const fixes = compareFleet([at("new", "2026.12.23", "/engine"), at("binary", "2026.12.22", "/u/.omo/binary-runtime/5.1.187"), at("pc", "2026.12.22", "C:\\Users\\u\\.omo\\binary-runtime\\5.1.187"), at("package", "2026.12.22", "/u/.bun/install/global/node_modules/@code-yeongyu/senpi")]);

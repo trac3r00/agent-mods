@@ -6,7 +6,8 @@ import { hcMachines, runAgentMods, runProcess, shortHost } from "../shared/proce
 import { HOTFIXES, hotfixStatus } from "./repair/hotfix.js";
 import { standaloneEngineVersion } from "./guard/standalone.js";
 import { locateRepairEngine } from "./repair/engine.js";
-import { compareVersions, packageVersion } from "./status.js";
+import { compareEngineVersions } from "../shared/versions.js";
+import { packageVersion } from "./status.js";
 const VERSION = /\bomo\s+(\d+\.\d+\.\d+[\w.-]*)/;
 const MARK = "__agent_mods_fleet__";
 /** Windows has one user Path and no login shell, so scripts and terminals start the same program. */
@@ -101,7 +102,7 @@ export async function collectHostFacts(run = runProcess, agentDir = resolveAgent
 export function compareFleet(rows) {
     const hosts = rows.filter((row) => row.kind === "host");
     const findings = [];
-    const newest = (values) => values.filter((value) => Boolean(value)).sort(compareVersions).at(-1) ?? null;
+    const newest = (values) => values.filter((value) => Boolean(value)).sort(compareEngineVersions).at(-1) ?? null;
     const engine = newest(hosts.map((row) => row.facts.engine.version));
     for (const row of rows) {
         if (row.kind === "unreachable" || row.kind === "old-agent-mods" || row.kind === "no-agent-mods") {
@@ -110,7 +111,7 @@ export function compareFleet(rows) {
     }
     for (const { machine, facts } of hosts) {
         const add = (issue, fix) => { findings.push({ machine, issue, fix }); };
-        if (engine && facts.engine.version && compareVersions(facts.engine.version, engine) < 0)
+        if (engine && facts.engine.version && compareEngineVersions(facts.engine.version, engine) < 0)
             add(`OmO engine ${facts.engine.version} is older than ${engine} elsewhere`, /[\\/]binary-runtime[\\/]/.test(facts.engine.root ?? "") ? "omo update" : "agent-mods upgrade latest");
         const { login, interactive } = facts.omo;
         if (!login.path)
