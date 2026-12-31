@@ -169,11 +169,10 @@ export async function collectSkillUsage(options: UsageOptions): Promise<SkillUsa
 			const { names, rest } = expansions(text);
 			const inline = new Set(Array.from(rest.matchAll(INLINE), match => match[1]!));
 			for (const name of [...names, ...inline]) invoked.add(name);
-			// A parent agent wrote a child's prompt, and an extension wrote its own messages: neither is the user.
-			const person = !child && (!entry.inputSource || entry.inputSource === "interactive" || entry.inputSource === "rpc");
+			const typedByUser = !child && (!entry.inputSource || entry.inputSource === "interactive" || entry.inputSource === "rpc");
 			if (!counted) return;
-			if (child || person) spoke = true;
-			if (!person) return;
+			if (child || typedByUser) spoke = true;
+			if (!typedByUser) return;
 			scanned.userMessages++;
 			const tag = txTag(rest);
 			const recommended = tag?.via === "model" ? "recommendedModel" : tag?.via === "rules" ? "recommendedRules" : tag?.via === "explicit" ? "recommendedExplicit" : "recommendedUnknown";
@@ -190,7 +189,6 @@ export async function collectSkillUsage(options: UsageOptions): Promise<SkillUsa
 			if (!isRecord(entry)) { missing.badLines++; return; }
 			const at = typeof entry.timestamp === "string" ? Date.parse(entry.timestamp) : Number.NaN;
 			if (Number.isNaN(at)) { missing.recordsWithoutTimestamp++; return; }
-			// A forked or copied session repeats earlier records: they still count as history, never twice as use.
 			const id = typeof entry.id === "string" ? `${entry.id} ${entry.timestamp}` : undefined;
 			const duplicate = id !== undefined && seen.has(id);
 			if (id !== undefined) seen.add(id);
@@ -217,8 +215,7 @@ export async function collectSkillUsage(options: UsageOptions): Promise<SkillUsa
 					if (inner.arguments === undefined && counted) missing.nestedCallsWithoutArguments++;
 					toolUse({ name: inner.name, args: inner.arguments, failed: inner.status !== "ok" }, counted);
 				}
-				// The eval kernel's own read() is not a tool call; it is only visible as a status event.
-				const events = isRecord(message.details) && Array.isArray(message.details.statusEvents) ? message.details.statusEvents : [];
+				const events = isRecord(message.details) && Array.isArray(message.details.statusEvents) ? message.details.statusEvents : []; // slop-ok: the engine records the eval kernel's read() only here, not as a tool call
 				for (const event of events) if (isRecord(event) && event.op === "read") toolUse({ name: "read", args: event, failed: false }, counted);
 			}
 		};

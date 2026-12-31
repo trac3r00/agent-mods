@@ -19,6 +19,7 @@ const windows = process.platform === "win32";
 const BUILD_MS = 180_000;
 const BROWSER_MS = 120_000;
 const STEP_MS = 4_000;
+const LARGER_THAN_ANY_DEVICE = { width: 2200, height: 2000 };
 /** How long the scene must stay unchanged after a tap before it is read: a read right after a tap is stale. */
 const QUIET_MS = 300;
 
@@ -111,8 +112,8 @@ function onPath(name) {
 /** A variable that names a missing file is an answer, not a reason to fall back to another program. */
 const fromEnv = (value, fallback) => value ? (existsSync(value) ? resolve(value) : undefined) : fallback();
 
+/** Linux packages put their browser on PATH; macOS and Windows installers usually do not. */
 function findChrome() {
-	// Linux packages put their browser on PATH; macOS and Windows installers usually do not.
 	const programs = [process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.LOCALAPPDATA].filter(Boolean);
 	const installed = process.platform === "darwin"
 		? ["Google Chrome", "Chromium", "Microsoft Edge"].map(app => `/Applications/${app}.app/Contents/MacOS/${app}`)
@@ -291,23 +292,26 @@ async function screenshot(page, out, name) {
 	return `${name}.png`;
 }
 
-async function drive(page, url, steps, out, evidence) {
-	await page.send("Runtime.enable");
-	await page.send("Page.enable");
-	// Larger than any device preset, so the whole simulated screen can be clicked and captured.
-	await page.send("Emulation.setDeviceMetricsOverride", { width: 2200, height: 2000, deviceScaleFactor: 1, mobile: false });
-	await page.send("Page.navigate", { url });
+/** The first poll can land in the blank page that the navigation is replacing, which destroys its context. */
+async function waitForPreview(page) {
 	const ready = `window.__OPENPEACH_STATE__?.ready && window.__OPENPEACH_STATE__.skiaLoaded && document.querySelector("#sim-canvas")`;
-	// The first poll can land in the blank page that the navigation is replacing.
-	let loaded = false;
-	for (let attempt = 0; !loaded && attempt < 3; attempt++) {
+	for (let attempt = 0; attempt < 3; attempt++) {
 		try {
-			loaded = await until(page, ready, 10_000);
+			if (await until(page, ready, 10_000)) return;
+			break;
 		} catch (error) {
 			if (!/context was destroyed|Cannot find context/i.test(error.message)) throw error;
 		}
 	}
-	if (!loaded) throw new Stop(4, `the preview never became ready\n${[...page.problems.appErrors, ...page.problems.consoleErrors].join("\n")}`);
+	throw new Stop(4, `the preview never became ready\n${[...page.problems.appErrors, ...page.problems.consoleErrors].join("\n")}`);
+}
+
+async function drive(page, url, steps, out, evidence) {
+	await page.send("Runtime.enable");
+	await page.send("Page.enable");
+	await page.send("Emulation.setDeviceMetricsOverride", { ...LARGER_THAN_ANY_DEVICE, deviceScaleFactor: 1, mobile: false });
+	await page.send("Page.navigate", { url });
+	await waitForPreview(page);
 	await settle(page);
 	evidence.viewport = await page.evaluate("window.__OPENPEACH_STATE__.viewport");
 	evidence.device = await page.evaluate("window.__OPENPEACH_STATE__.device");

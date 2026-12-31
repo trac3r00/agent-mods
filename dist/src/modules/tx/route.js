@@ -27,7 +27,6 @@ const RULES = [
     { pattern: /\btests?\b|테스트|fuzz|회귀|flaky|slow\s*ci/i, skill: "max-test" },
     { pattern: /faster|speed|latency|perf|optimi[sz]e|느려|빠르게|최적화|경량/i, skill: "max-fast" },
     { pattern: /readme|rules\.md|문서\s*작성|스킬\s*작성|\bverify\s*(?:skill|스킬)/i, skill: "init" },
-    // A new screen in an app is a build, even when the screen is about reminders or a calendar.
     { pattern: /\b(?:add|build|create|implement|make)\b.*\bscreen\b(?!\s*(?:time|shot|capture|recording|saver)).*\bapp\b|앱.*화면(?:을|를)?\s*(?:새로\s*)?(?:추가|만들|구현)/i, skill: "max-build" },
     { pattern: /notion|obsidian|노션|옵시디언/i, skill: "notes" },
     { pattern: /slack|discord|kakao|카톡|슬랙|디스코드/i, skill: "messenger" },
