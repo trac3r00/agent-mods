@@ -87,7 +87,7 @@ export class Subagents {
      * child session in the record only once the task ends, so while it runs the newest log there is the live one
      * (a resumed task starts a newer log, which then takes over).
      */
-    logOf(roots, task) {
+    logOf(roots, task, listing) {
         for (const root of roots) {
             const dir = join(dirname(root), "children", task.id, "sessions", task.id);
             let logs;
@@ -102,10 +102,10 @@ export class Subagents {
             if (pick)
                 return join(dir, pick);
         }
-        return task.childSessionId ? this.locator.find(task.childSessionId) : undefined;
+        return task.childSessionId ? this.locator.find(task.childSessionId, listing) : undefined;
     }
-    enrich(task, roots) {
-        const path = this.logOf(roots, task);
+    enrich(task, roots, listing) {
+        const path = this.logOf(roots, task, listing);
         if (!path)
             return task.output ? { ...task, view: { ...emptyView(), feed: [{ kind: "text", text: task.output }] } } : task;
         let follower = this.followers.get(task.id);
@@ -121,9 +121,10 @@ export class Subagents {
     }
     of(sessionId, now, cwd, startedAt) {
         const roots = this.roots(cwd);
+        const listing = new Map();
         const shown = sessionTasks(collectTasks(now, roots), sessionId, roots, startedAt)
             .filter((task) => task.state !== "stale")
-            .map((task) => this.enrich(task, roots));
+            .map((task) => this.enrich(task, roots, listing));
         this.prune(shown.map((task) => task.id));
         return shown;
     }

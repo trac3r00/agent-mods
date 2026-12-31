@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { defaultRunner, inHerdr } from "../../shared/herdr.ts";
 import { isRecord, parseJsonc, readJson } from "../../shared/data.ts";
-import { type SessionLocator, statsFromRecord, type TaskLive, type TaskStats } from "./detail.ts";
+import { type SessionListing, type SessionLocator, statsFromRecord, type TaskLive, type TaskStats } from "./detail.ts";
 import { addWorkflowTasks } from "./workflows.ts";
 
 
@@ -128,9 +128,10 @@ export interface LiveSource {
 /** Running tasks get what they are doing right now; finished ones keep only their recorded stats. */
 export function withLive(tasks: TaskActivity[], source: LiveSource | undefined): TaskActivity[] {
 	if (!source) return tasks;
+	const listing: SessionListing = new Map();
 	return tasks.map((task) => {
 		if (task.state !== "running" || !task.childSessionId) return task;
-		const live = source.locator.live(task.childSessionId, source.contextWindow(task.modelKey));
+		const live = source.locator.live(task.childSessionId, source.contextWindow(task.modelKey), listing);
 		return live ? { ...task, live } : task;
 	});
 }

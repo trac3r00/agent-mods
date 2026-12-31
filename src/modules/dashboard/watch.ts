@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { collectTasks, expiredTaskRecord, sessionTasks, taskDirs, taskFromRecord } from "../activity/collect.ts";
-import { SessionLocator } from "../activity/detail.ts";
+import { type SessionListing, SessionLocator } from "../activity/detail.ts";
 import { processAlive } from "../herdr/runtime.ts";
 import { type HerdrRunner, defaultRunner, Herdr } from "../../shared/herdr.ts";
 import { agentTabLabel, jobTabLabel } from "./agents.ts";
@@ -115,7 +115,7 @@ export class Subagents {
 	 * child session in the record only once the task ends, so while it runs the newest log there is the live one
 	 * (a resumed task starts a newer log, which then takes over).
 	 */
-	private logOf(roots: readonly string[], task: SubagentView): string | undefined {
+	private logOf(roots: readonly string[], task: SubagentView, listing?: SessionListing): string | undefined {
 		for (const root of roots) {
 			const dir = join(dirname(root), "children", task.id, "sessions", task.id);
 			let logs: string[];
@@ -128,11 +128,11 @@ export class Subagents {
 			const pick = task.state === "running" ? logs.at(-1) : (named ?? logs.at(-1));
 			if (pick) return join(dir, pick);
 		}
-		return task.childSessionId ? this.locator.find(task.childSessionId) : undefined;
+		return task.childSessionId ? this.locator.find(task.childSessionId, listing) : undefined;
 	}
 
-	private enrich(task: SubagentView, roots: readonly string[]): SubagentView {
-		const path = this.logOf(roots, task);
+	private enrich(task: SubagentView, roots: readonly string[], listing?: SessionListing): SubagentView {
+		const path = this.logOf(roots, task, listing);
 		if (!path) return task.output ? { ...task, view: { ...emptyView(), feed: [{ kind: "text", text: task.output }] } } : task;
 		let follower = this.followers.get(task.id);
 		if (follower?.path !== path) {
@@ -148,9 +148,10 @@ export class Subagents {
 
 	of(sessionId: string, now: number, cwd?: string, startedAt?: number): SubagentView[] {
 		const roots = this.roots(cwd);
+		const listing: SessionListing = new Map();
 		const shown = sessionTasks(collectTasks(now, roots), sessionId, roots, startedAt)
 			.filter((task) => task.state !== "stale")
-			.map((task) => this.enrich(task, roots));
+			.map((task) => this.enrich(task, roots, listing));
 		this.prune(shown.map((task) => task.id));
 		return shown;
 	}

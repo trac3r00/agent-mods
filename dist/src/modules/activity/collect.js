@@ -81,10 +81,11 @@ export function goalScope(sessionDir, sessionId) {
 export function withLive(tasks, source) {
     if (!source)
         return tasks;
+    const listing = new Map();
     return tasks.map((task) => {
         if (task.state !== "running" || !task.childSessionId)
             return task;
-        const live = source.locator.live(task.childSessionId, source.contextWindow(task.modelKey));
+        const live = source.locator.live(task.childSessionId, source.contextWindow(task.modelKey), listing);
         return live ? { ...task, live } : task;
     });
 }
