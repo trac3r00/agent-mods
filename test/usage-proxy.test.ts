@@ -24,7 +24,6 @@ test("proxy commands require explicit Go selection and reject other providers", 
 
 test("a live Go proxy of another build is replaced; the same build or an unknown one is kept", async () => {
 	const agentDir = mkdtempSync(join(tmpdir(), "proxy-build-"));
-	// Stands in for a proxy started by an older agent-mods: a real process the replacement has to stop.
 	const old = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
 	const exited = new Promise((resolve) => old.once("exit", resolve));
 	try {

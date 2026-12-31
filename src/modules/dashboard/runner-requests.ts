@@ -54,7 +54,7 @@ export function runnerRoster(watch: HandoffWatch, dataDir: string, cwd: string, 
 	const frame = readRunnerFrame(dataDir);
 	return {
 		runners: rosterRunners(watch.rows(now, frame)).map((row) => ({ ...row, canPull: canPullRunner(dataDir, row.id, cwd, frame) })),
-		runnerHosts: watch.hosts(frame),
+		runnerHosts: watch.hosts(frame, now),
 	};
 }
 
@@ -79,7 +79,7 @@ export async function applyRunnerRequest(request: RunnerRequest, deps: RunnerReq
 			const job = readJob(deps.dataDir, id);
 			const runner = readRunnerConfig(configPath(deps.dataDir)).runners.find(r => r.name === job.host);
 			if (!runner || job.cwd !== resolve(deps.cwd)) throw new Error("Retry needs the original runner and repository");
-			await runOnRunner({ runner, repo: job.cwd, prompt: jobSpace.prompt, exec: deps.exec, run: deps.run, spaces: spacesPath(deps.dataDir) });
+			await runOnRunner({ runner, repo: job.cwd, prompt: jobSpace.prompt, retryOf: job.jobId, exec: deps.exec, run: deps.run, spaces: spacesPath(deps.dataDir) });
 			return;
 		}
 		if (request.op === "log" && released) return;

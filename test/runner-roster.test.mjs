@@ -46,7 +46,7 @@ test("all runner rows, host counts and pull eligibility come from one fresh snap
 		syncBuiltinESMExports();
 		const first = runnerRoster(watch, root, "/local/repo", 100);
 		assert.deepEqual(first.runners.map(row => row.canPull), Array(6).fill(true));
-		assert.deepEqual(first.runnerHosts, [{ host: "fixture", reachable: true, sessions: 6 }]);
+		assert.deepEqual(first.runnerHosts, [{ host: "fixture", reachable: true, sessions: 6, liveSessions: 0 }]);
 		assert.deepEqual([...reads.values()], [1, 1]);
 		writeStatusCache(root, [{ ...status, up: false, error: "link lost" }], 101);
 		const offline = runnerRoster(watch, root, "/local/repo", 101);

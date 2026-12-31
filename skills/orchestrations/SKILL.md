@@ -7,7 +7,11 @@ license: MIT
 
 # Orchestrations
 
-Two entry points:
+For `$orchestrations setup` (`/skill:orchestrations setup`) or runner onboarding
+during an agent-led installation, follow [the first-run questions](references/setup.md) and stop.
+This is not a planning job. Do not run the model gate, placement or probes.
+
+For other requests:
 
 - `$orchestrations <task>`: the planning flow, sections 1-6. It runs only when the
   user writes that.
@@ -92,6 +96,9 @@ Write each job's category or model in the `plan.md` job table.
 ## 3. Where each job runs
 
 ### This computer or a runner
+
+With no configured workers, stay local. Do not ask for setup during ordinary
+work or silently move a job pinned to a missing host.
 
 Once before each wave:
 

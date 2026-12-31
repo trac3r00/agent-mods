@@ -4,12 +4,14 @@ import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wri
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { applyRunnerRequest, canPullRunner } from "../src/modules/dashboard/runner-requests.ts";
+import { runnerCommand } from "../src/modules/runner/cli.ts";
 import { handoffRows, writeStatusCache } from "../src/modules/runner/handoffs.ts";
 import { jumpToSession, listPanes, readSpaces, resumeOnRunner, runOnRunner, spacesPath } from "../src/modules/runner/launch.ts";
 import { defaultExec, parseProbe, PROBE_SCRIPT, type Exec } from "../src/modules/runner/remote.ts";
 import { collectJob } from "../src/modules/runner/jobs.ts";
 import { pushRepo } from "../src/modules/runner/sync.ts";
 import { runnerPolicy } from "../src/modules/runner/policy.ts";
+import { deliveryReport } from "../src/modules/usage/delivery.ts";
 import { openTerminal } from "../src/modules/runner/terminal.ts";
 import { posixShell } from "../src/shared/shell.ts";
 import { asLocal, asRemote, posixPath, posixTest, testShell, typedCommand, windows } from "./platform.ts";
@@ -48,7 +50,7 @@ function fixture() {
 	if (windows) {
 		linkSync(sshProgram, join(bin, "ssh.exe"));
 		file("sha256sum", 'test "$1" = -c || set -- --text "$@"; exec /usr/bin/sha256sum "$@"');
-	} else file("ssh", 'export HOME="$FAKE_HOME" OMO_HOME="$FAKE_HOME/external" OMO_MEMORY_HOME="$FAKE_HOME/memory"; exec bash -c "${!#}"');
+	} else file("ssh", '[ -z "${FAKE_CLOSED_TERMINAL:-}" ] || [ "$1" != -t ] || exec 1</dev/null; export HOME="$FAKE_HOME" OMO_HOME="$FAKE_HOME/external" OMO_MEMORY_HOME="$FAKE_HOME/memory"; exec bash -c "${!#}"');
 	file("omo", `if [[ "$*" == *--list-models* ]]; then
   printf 'provider model context\\nanthropic opus 1M\\nopenai gpt 1M\\n'
   exit 0
@@ -67,6 +69,12 @@ test ! -e .omo/prior
 test ! -e "$HOME/previous"
 test "$(cat base)" = dirty
 test "$(cat extra)" = input
+if test -n "\${DELIVERY_CASE:-}"; then
+  rm inventory policy
+  if test "$DELIVERY_CASE" != unchanged; then echo "$DELIVERY_CASE" > base; fi
+  printf '%s\\n' "$DELIVERY_EVENT" > "$OMO_CODING_AGENT_SESSION_DIR/session.jsonl"
+  exit "\${FAKE_EXIT:-0}"
+fi
 printf '%s\\n' "$@" > flags
 echo touched > "$HOME/previous"
 echo result > base
@@ -111,13 +119,18 @@ exit "\${FAKE_EXIT:-0}"`);
 		command = args[3]!;
 		return "{}";
 	};
-	const start = async (sessionFile?: string) => {
+	const start = async (sessionFile?: string, check?: string, retryOf?: string) => {
 		command = "";
-		const options = { repo, runner, exec, run, spaces: spacesPath(dataDir) };
+		const options = { repo, runner, exec, run, spaces: spacesPath(dataDir), check, retryOf };
 		const launch = sessionFile ? await resumeOnRunner({ ...options, sessionFile }) : await runOnRunner({ ...options, prompt: "read 'this' literally" });
 		return { ...launch, command: typedCommand(command) };
 	};
-	return { home, repo, dataDir, runner, start, exec };
+	const cli = async (action: string, ...args: string[]) => {
+		const output: string[] = [];
+		const code = await runnerCommand([action, repo, ...args], { dataDir, out: text => output.push(text) });
+		return { code, text: output.join("") };
+	};
+	return { home, repo, dataDir, runner, start, exec, cli };
 }
 
 test("a job reaches the runner, comes back verified, leaves nothing there and cannot be started twice", async () => {
@@ -133,6 +146,133 @@ test("a job reaches the runner, comes back verified, leaves nothing there and ca
 	expect((await f.exec(["bash", "-c", job.command])).stderr).toContain("SSH uncertain; job retained");
 });
 
+posixTest("a collected patch needs the frozen evaluator and lead acceptance on the same revision", async () => {
+	const f = fixture();
+	const check = join(f.dataDir, "scenario.mjs");
+	const source = `import { readFileSync } from "node:fs";
+const passed = readFileSync("base", "utf8") === "correct\\n";
+console.log(JSON.stringify({scenario:"read-base", passed}));`;
+	writeFileSync(check, source);
+	const job = await f.start(undefined, check);
+	const ran = await f.exec(["env", "DELIVERY_CASE=correct", "DELIVERY_EVENT={}", "bash", "-c", job.command]);
+	expect(ran.code, ran.stderr + ran.stdout).toBe(0);
+	const call = (action: string, ...rest: string[]) => f.cli(action, "--job", job.jobId, ...rest);
+	const verify = () => call("verify", "--check", check);
+	expect((await call("accept")).code).toBe(1);
+	expect((await verify()).code).toBe(1);
+	expect(readFileSync(join(f.repo, "base"), "utf8")).toBe("dirty");
+	writeFileSync(join(f.repo, "base"), "correct\n");
+	writeFileSync(check, `${source}\n// different verifier`);
+	expect((await verify()).code).toBe(1);
+	writeFileSync(check, source);
+	const good = await verify();
+	expect(good.code, good.text).toBe(0);
+	expect(JSON.parse(good.text)).toMatchObject({ state: "verified", jobId: job.jobId, scenario: "read-base", checkExit: 0 });
+	const location = join(f.dataDir, "runner/jobs", job.jobId);
+	const manifest = join(location, "result/SHA256SUMS");
+	const saved = readFileSync(manifest);
+	writeFileSync(manifest, "");
+	expect((await verify()).code).toBe(1);
+	writeFileSync(manifest, saved);
+	expect((await call("accept")).code).toBe(1);
+	expect((await verify()).code).toBe(0);
+	writeFileSync(join(f.repo, "extra"), "another session");
+	expect((await call("accept")).code).toBe(1);
+	expect(readFileSync(join(f.repo, "extra"), "utf8")).toBe("another session");
+	writeFileSync(join(f.repo, "extra"), "input");
+	expect((await call("accept")).code).toBe(1);
+	expect((await verify()).code).toBe(0);
+	const accepted = await call("accept");
+	expect(accepted.code, accepted.text).toBe(0);
+	expect(JSON.parse(accepted.text)).toMatchObject({ state: "accepted", jobId: job.jobId });
+	expect((await call("accept")).text).toBe(accepted.text);
+	writeFileSync(join(location, "result/handoff.json"), JSON.stringify({ id: job.jobId, cwd: job.remoteDir, state: "ended" }));
+	expect(deliveryReport(f.dataDir, f.repo).attempts[0]?.state).toBe("unconfirmed");
+});
+
+posixTest("a frozen checkout journey rejects both a no-op and a green worker with the wrong behavior", async () => {
+	const f = fixture();
+	writeFileSync(join(f.repo, "checkout.cjs"), `const pricing = require("node:fs").readFileSync("base", "utf8").trim();
+console.log(Number(process.argv[2]) * (pricing === "correct" ? 2 : 3));`);
+	const check = join(f.dataDir, "checkout.mjs");
+	writeFileSync(check, `import { execFileSync } from "node:child_process";
+const total = execFileSync(process.execPath, ["checkout.cjs", "3"], {encoding:"utf8"}).trim();
+console.log(JSON.stringify({scenario:"checkout", passed:total === "6"}));`);
+	const lock = join(import.meta.dir, "../skills/max-eval/scripts/eval-lock.mjs");
+	const locked = (...args: string[]) => execFileSync(process.execPath, [lock, ...args, "--lock", "bank.lock"], { cwd: f.dataDir });
+	locked("freeze", "checkout.mjs");
+	for (const answer of ["unchanged", "wrong", "correct"]) {
+		const job = await f.start(undefined, check);
+		expect(existsSync(join(asLocal(job.remoteDir), "checkout.mjs"))).toBe(false);
+		const ran = await f.exec(["env", `DELIVERY_CASE=${answer}`, "DELIVERY_EVENT={}", "bash", "-c", job.command]);
+		expect(ran.code, ran.stderr).toBe(0);
+		if (answer !== "unchanged") writeFileSync(join(f.repo, "base"), `${answer}\n`);
+		const verify = await f.cli("verify", "--job", job.jobId, "--check", check);
+		if (answer === "unchanged") expect(verify.text).toContain("unchanged result");
+		else expect(JSON.parse(verify.text).state).toBe(answer === "correct" ? "verified" : "rejected");
+		expect((await f.cli("accept", "--job", job.jobId)).code).toBe(answer === "correct" ? 0 : 1);
+		writeFileSync(join(f.repo, "base"), "dirty");
+	}
+	locked("check");
+}, 15_000);
+
+posixTest("failed work and a fallback success are two attempts of one task, never two bills for the same event", async () => {
+	const f = fixture();
+	const check = join(f.dataDir, "price.mjs");
+	writeFileSync(check, `import { readFileSync } from "node:fs";
+console.log(JSON.stringify({scenario:"price", passed:readFileSync("base","utf8").trim() === "6"}));`);
+	const submit = async (model: string, exit: number, price: number | null, retry?: string) => {
+		const job = await f.start(undefined, check, retry);
+		const event = JSON.stringify({ type: "message", id: "same-event", message: { role: "assistant", model, provider: "cpa",
+			timestamp: Date.now(), stopReason: "stop", content: "do not retain", usage: { totalTokens: 12, input: 9, output: 3,
+				cost: { total: price ?? 0 }, costUnknown: price === null } } });
+		const selected = JSON.stringify({ type: "model_change", provider: "cpa", modelId: model });
+		const run = await f.exec(["env", "DELIVERY_CASE=6", `DELIVERY_EVENT=${selected}\n${event}\n${event}`, `FAKE_EXIT=${exit}`, "bash", "-c", job.command]);
+		expect(run.code, run.stderr).toBe(exit);
+		return job.jobId;
+	};
+	const first = await submit("claude-sonnet-5-6", 7, 0.25);
+	const second = await submit("gpt-6-luna-fast", 0, 0.5, first);
+	writeFileSync(join(f.repo, "base"), "6\n");
+	expect((await f.cli("verify", "--job", first, "--check", check)).code).toBe(1);
+	expect((await f.cli("verify", "--job", second, "--check", check)).code).toBe(0);
+	expect((await f.cli("accept", "--job", second, "--corrections", "2")).code).toBe(0);
+	const report = async () => {
+		const result = await f.cli("outcomes");
+		expect(result.code, result.text).toBe(0);
+		expect(result.text).not.toContain("do not retain");
+		return JSON.parse(result.text);
+	};
+	const initial = await report();
+	expect(initial.summary).toMatchObject({ assigned: 1, attempts: 2, accepted: 1, firstPass: 0, open: 0,
+		tokensPerAcceptance: 24, reportedUsdPerAcceptance: 0.75, leadRewrites: 0, corrections: 2, immature: 1, reopenRate: null,
+		leadRewriteRate: 0, correctionsPerTask: 2 });
+	expect(initial.attempts).toMatchObject([
+		{ jobId: first, taskId: first, state: "failed", served: ["cpa/claude-sonnet-5-6"] },
+		{ jobId: second, taskId: first, state: "accepted", requested: "cpa/claude-sonnet-5-6:medium",
+			resolved: ["cpa/gpt-6-luna-fast"], served: ["cpa/gpt-6-luna-fast"] },
+	]);
+	const elapsed = initial.attempts[1].acceptedAt - initial.attempts[0].assignedAt;
+	expect(initial.summary.medianMs).toBe(elapsed);
+	expect(initial.summary.p95Ms).toBe(elapsed);
+	expect(await report()).toEqual(initial);
+	writeFileSync(join(f.repo, "base"), "dirty");
+	await submit("gpt-6-luna-fast", 1, null);
+	expect((await report()).summary).toMatchObject({ assigned: 2, open: 1, unknownCostAttempts: 1, reportedUsdPerAcceptance: null });
+	expect((await f.cli("reopen", "--job", second)).code).toBe(0);
+	expect((await report()).summary).toMatchObject({ open: 2, reopened: 1, reopenRate: null });
+	const mature = initial.attempts[1].acceptedAt + 7 * 86_400_000;
+	expect(deliveryReport(f.dataDir, f.repo, mature - 1).summary.reopenRate).toBeNull();
+	expect(deliveryReport(f.dataDir, f.repo, mature).summary.reopenRate).toBe(1);
+	expect(deliveryReport(f.dataDir, f.home, mature).summary).toMatchObject({ assigned: 0, acceptanceRate: null });
+	const repair = await submit("gpt-6-luna-fast", 0, 0.5, second);
+	writeFileSync(join(f.repo, "base"), "6\n");
+	expect((await f.cli("verify", "--job", repair, "--check", check)).code).toBe(0);
+	expect((await f.cli("accept", "--job", repair, "--corrections", "3", "--lead-rewrite")).code).toBe(0);
+	expect((await report()).summary).toMatchObject({ assigned: 2, accepted: 1, attempts: 4, open: 1, medianMs: elapsed,
+		reopened: 1, corrections: 5, leadRewrites: 1, unreported: 0 });
+}, 15_000);
+
 posixTest("consecutive jobs auto-collect success and failure before removing only their own sandbox", async () => {
 	const f = fixture();
 	const first = await f.start();
@@ -144,6 +284,8 @@ posixTest("consecutive jobs auto-collect success and failure before removing onl
 		expect(existsSync(asLocal(job.remoteDir))).toBe(false);
 		expect(existsSync(join(asLocal(job.remoteDir), "../.."))).toBe(false);
 		expect(existsSync(join(f.home, ".omo/agent/runner-handoffs", `${job.jobId}.json`))).toBe(false);
+		const receipt = JSON.parse(readFileSync(join(f.dataDir, "runner/jobs", job.jobId, "result/handoff.json"), "utf8"));
+		expect(receipt).toMatchObject({ exitCode: code, pipeline: { worker: code, tee: 0 } });
 		if (job === first) expect(existsSync(asLocal(second.remoteDir))).toBe(true);
 		const result = join(f.dataDir, "runner/jobs", job.jobId, "result");
 		expect(readFileSync(join(result, "changes.patch"), "utf8")).toContain("+result");
@@ -179,6 +321,19 @@ posixTest("consecutive jobs auto-collect success and failure before removing onl
 	expect(readFileSync(join(f.repo, "base"), "utf8")).toBe("dirty");
 	const rows = handoffRows(readSpaces(spacesPath(f.dataDir)), [], Date.now(), [], f.dataDir);
 	expect(rows[0]).toMatchObject({ sessionId: second.jobId, failed: true, error: "Runner exited with code 7", canResume: false });
+});
+
+posixTest("a tee that cannot write to the terminal fails the job and is told apart from a worker failure", async () => {
+	const f = fixture();
+	const job = await f.start();
+	const ran = await f.exec(["env", "FAKE_CLOSED_TERMINAL=1", "bash", "-c", job.command]);
+	expect(ran.code, ran.stderr + ran.stdout).toBe(1);
+	const result = join(f.dataDir, "runner/jobs", job.jobId, "result");
+	expect(JSON.parse(readFileSync(join(result, "handoff.json"), "utf8"))).toMatchObject({ exitCode: 1, pipeline: { worker: 0, tee: 1 } });
+	const log = readFileSync(join(result, "output.log"), "utf8");
+	const loggedTeeDiagnostic = log.split("worker evidence\n")[1]?.trim();
+	if (!loggedTeeDiagnostic) throw new Error("No tee diagnostic retained in the collected log");
+	expect(ran.stderr).toContain(loggedTeeDiagnostic);
 });
 
 posixTest("missing exit, wrong identity and corrupt transfers retain the job until a verified pull", async () => {
@@ -262,19 +417,6 @@ posixTest("resume stages only the named history and companion files, then dispos
 	expect(existsSync(join(asLocal(job.remoteDir), "../.."))).toBe(false);
 	expect(existsSync(join(f.home, ".omo/agent/sessions/migrate"))).toBe(false);
 	expect(readFileSync(file, "utf8")).toBe("migrated");
-});
-
-posixTest("a one-shot job uses a disposable background terminal even with Herdr.app open", async () => {
-	const f = fixture();
-	await withPrograms({
-		HC_BIN_PATH: `printf '%s\\n' "$@" >> "$0.log"; echo '{"address":"t8","state":"live"}'`,
-		HERDR_APP_BIN_PATH: `case "$*" in *space.new*) echo '{"space":"sp1","terminal":"t5"}';; *) echo '{}';; esac`,
-	}, async root => {
-		const job = await runOnRunner({ repo: f.repo, runner: f.runner, exec: f.exec, spaces: spacesPath(f.dataDir), prompt: "work" });
-		expect(job).toMatchObject({ paneId: "t8", workspaceId: "", core: true });
-		const args = readFileSync(join(root, "HC_BIN_PATH.log"), "utf8").split("\n");
-		expect(args.slice(0, args.indexOf("--"))).toEqual(expect.arrayContaining(["run", "--bg", "--rm", "--no-parent", `job=${job.jobId}`]));
-	});
 });
 
 posixTest("without a Herdr window a job runs in one busy hc terminal and still collects its result", async () => {

@@ -130,3 +130,65 @@ edits, and resolve overlaps before applying reviewed changes one at a time.
 Rerun each verifier and the combined checks on the intended target. Release the
 slot only after accounting for remote work. Report accepted outputs, failed or
 held jobs and remaining verification by ID; never count dispatch as completion.
+
+## 5. Verify behavior and record acceptance
+
+For a change with an independent check, prepare a trusted, self-contained
+`.mjs` file outside the checkout **before dispatch**. For example, if the
+product is a calculator CLI, a coordinator might save this as `total.mjs`:
+
+```js
+import { execFileSync } from "node:child_process";
+const total = execFileSync(process.execPath, ["calculator.js", "3", "2"], { encoding: "utf8" });
+console.log(JSON.stringify({ scenario: "three-times-two", passed: total.trim() === "6" }));
+```
+
+Set `$check` to the absolute path of the evaluator. The verifier's working
+directory is `$repo`, **not** the collected `result/` folder. Review the
+worker output and reproduce the intended tree there yourself before running
+the check. This runs local code, not a sandbox. Keep dependencies and private
+fixtures outside the worker's scope.
+Only the evaluator file's own bytes are pinned. To freeze additional inputs,
+use `max-eval/scripts/eval-lock.mjs` in the evaluator's workspace.
+
+```sh
+agent-mods runner run "$repo" "$brief" --to "$host" --check "$check"
+# Wait for collection. Review and integrate only the intended results yourself.
+agent-mods runner verify "$repo" --job "$uuid" --check "$check"
+# Review the evidence and use the product before making the decision.
+agent-mods runner accept "$repo" --job "$uuid" --corrections 0
+agent-mods runner outcomes "$repo"
+```
+
+`verify` needs the same evaluator, exit zero and one JSON object on stdout
+with `passed: true` and a short `scenario` ID (lowercase, digits, dots or
+hyphens). It times out after 120 seconds. Missing checks, a changed
+fingerprint or inconclusive results prevent acceptance. `accept` is a separate explicit
+lead decision. Neither command applies a patch, commits or publishes.
+
+The launcher records HEAD and the worker input delta. Verification compares
+the collected result against the coordinator's checkout before and after the
+check, and again at acceptance. The fingerprint covers Git-visible file
+content, deletions, executable bits and symlinks, not ignored files or the
+runner's excluded `.omo`, `.senpi`, `.agents` and `.mcp.json` paths.
+Use the same HEAD and preserve untracked inputs. Don't undo someone else's
+work to make a match. A different integration needs fresh evidence.
+
+The coordinator keeps `delivery.json` beside `result/` under the job ID.
+It records a decision for that result, not a continuing guarantee about
+later revisions. A lock after interruption means stop and reconcile the
+recorded process before any retry. A job without a pinned check is
+collection-only. `runner reopen "$repo" --job "$uuid"` records a regression;
+use `--retry-of "$uuid"` on a fresh run to link a retry after release.
+
+`--corrections N` reports human corrections since assignment or the previous
+acceptance, excluding required approvals. Add `--lead-rewrite` for lead
+rework; omit both if unknown. Repairs add their corrections; a task counts
+at most once toward the number requiring a rewrite.
+The outcomes report counts original tasks once, times first acceptance from
+the first assignment, and includes failures and retries in token and cost
+totals. A reopened task stays open until another acceptance. Only tasks
+observed for seven days enter the seven-day reopening rate. Unconfirmed
+jobs remain open. Missing or unreadable session records and unknown prices
+never establish free usage. Model-change records describe selection; only
+non-error, non-aborted assistant messages identify observed serving models.
