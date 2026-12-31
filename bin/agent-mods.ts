@@ -338,6 +338,7 @@ function controlRoom(store: UsageStore, agentDir: string): { render: (width: num
 				...(selected ? { selectedPane: selected.paneId } : {}),
 				...(selectedTask ? { selectedTask: selectedTask.id } : {}),
 				quota,
+				maxRows: process.stdout.rows || 40,
 			});
 		},
 		onKey: (key) => {
