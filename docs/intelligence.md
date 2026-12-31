@@ -84,9 +84,13 @@ for that request, before the turn ends. It must:
 3. leave files alone unless one of those checks fails on something required, and then fix only that
 4. send the whole report again
 
-You see both reports. The first one is not hidden. Text in tables, quotes and code does not count as an admission. The hook
-reads English and Korean wording only. **It does not see a wrong claim in a report that admits no gap**, and it
-cannot prove that a check was a good one. It grants no permission.
+You see both reports. The first one is not hidden. Text in tables, block quotes and code does not count as an admission.
+The English/Korean hook also checks concrete claims against this request's tool results. A test pass or count needs
+matching output, a named file creation needs a corresponding write or addition, and a PR number needs a receipt.
+An omitted requested PR or deferred verification can prompt follow-through. A code edit alone never authorizes publishing.
+Unresolved choices go back to an active question tool. Permission requests stay in chat. TX and this review share
+one retry when the previous review is present. These are reminders, not proof: incomplete or misleading output
+can fool the check, and it cannot verify arbitrary facts or test coverage.
 
 **Why at the end.** In 120 local sessions (2026-12-24) only 2 of 137 requests with edits started editing before looking at
 anything, so a gate before the first edit would add waiting and fix little. About 1 in 10 reports admitted an unchecked item.
