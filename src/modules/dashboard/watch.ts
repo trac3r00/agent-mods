@@ -8,7 +8,6 @@ import { agentTabLabel, jobTabLabel } from "./agents.ts";
 import { inboxDir, postMessage as postAgentMessage, takeReceipt } from "./agent-inbox.ts";
 import { isJobKey, jobKey } from "./jobs.ts";
 import { readJobs, readSlots, slotsPath, type AgentSlot, readOwner, type OwnerPointer } from "./config.ts";
-import { rosterDags } from "./dags.ts";
 import { emptyView, SessionLogFollower } from "./log.ts";
 import { agentLabel, renderAgentPane, renderJobPane, type SubagentView } from "./render.ts";
 
@@ -164,19 +163,16 @@ export class Subagents {
 		const recorded = record?.id === taskId ? record : undefined;
 		const expired = recorded && expiredTaskRecord(recorded, now);
 		if (!recorded || recorded.dagRunId || taskId.startsWith("dag:") || expired) {
-			const tasks = collectTasks(now, roots);
+			const nodeOwners = expired && recorded.dagRunId && recorded.dagNodeId ? new Map<string, string | undefined>() : undefined;
+			const tasks = collectTasks(now, roots, nodeOwners);
 			const workflow = tasks.find((task) => task.id === taskId && task.dagRunId);
 			if (workflow) return this.enrich(workflow, roots);
-			if (expired && recorded.dagRunId && recorded.dagNodeId) {
-				const node = tasks.find(task => task.id === `dag:${recorded.dagRunId}:${recorded.dagNodeId}` &&
-					task.dagRunId === recorded.dagRunId && task.dagNodeId === recorded.dagNodeId &&
+			if (nodeOwners && recorded) {
+				const node = tasks.find(task => nodeOwners.has(task.id) &&
+					(nodeOwners.get(task.id) ?? taskId) === taskId && task.dagRunId === recorded.dagRunId &&
+					task.dagNodeId === recorded.dagNodeId && task.sessions[0] && recorded.sessions.includes(task.sessions[0]) &&
 					(task.state === "running" || task.state === "queued"));
-				const parent = node?.sessions[0];
-				if (node && parent && recorded.sessions.includes(parent)) {
-					const run = rosterDags(roots, parent, now).find(dag => dag.id === recorded.dagRunId);
-					const owner = run?.nodes.find(entry => entry.id === recorded.dagNodeId);
-					if (owner && (!owner.taskId || owner.taskId === taskId)) return this.enrich(node, roots);
-				}
+				if (node) return this.enrich(node, roots);
 			}
 		}
 		try {

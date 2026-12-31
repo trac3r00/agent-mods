@@ -4,7 +4,7 @@ import { readCheckpoints } from "./checkpoints.ts";
 import type { TaskActivity, TaskState } from "./collect.ts";
 
 /** Merge native DAG nodes, including routes that failed before a child task existed. */
-export function addWorkflowTasks(tasks: Map<string, TaskActivity>, taskDir: string, now: number): void {
+export function addWorkflowTasks(tasks: Map<string, TaskActivity>, taskDir: string, now: number, nodeOwners?: Map<string, string | undefined>): void {
 	for (const { mtimeMs, raw } of readCheckpoints(join(dirname(taskDir), "dag", "runs"))) {
 		if (typeof raw.runId !== "string" || typeof raw.parentSessionId !== "string") continue;
 		const updated = typeof raw.updatedAt === "string" ? Date.parse(raw.updatedAt) : Number.NaN;
@@ -30,6 +30,7 @@ export function addWorkflowTasks(tasks: Map<string, TaskActivity>, taskDir: stri
 			const error = isRecord(node.error) ? node.error : undefined;
 			const started = typeof node.startedAt === "string" ? Date.parse(node.startedAt) : typeof node.createdAt === "string" ? Date.parse(node.createdAt) : Number.NaN;
 			const id = `dag:${raw.runId}:${node.id}`;
+			nodeOwners?.set(id, typeof node.taskId === "string" ? node.taskId : undefined);
 			tasks.set(id, {
 				id, name: node.id, summary: typeof node.label === "string" ? node.label : node.id,
 				state, updatedAt, depth: 1,

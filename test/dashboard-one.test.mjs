@@ -94,6 +94,23 @@ test("an expired project record cannot hide a running workflow in the global sto
 	assert.deepEqual(agents.one(id, now, cwd), active);
 	fs.unlinkSync(current);
 	assert.equal(agents.one(id, now, cwd).state, "done");
+
+	put(cwd, "completed", now - 3 * 3_600_000, { owner: { kind: "dag", runId: "run", nodeId: "a" } });
+	const checkpoint = (base, taskId, label) => {
+		const runs = join(base, ".omo", "senpi-task", "dag", "runs");
+		fs.mkdirSync(runs, { recursive: true });
+		fs.writeFileSync(join(runs, "run.json"), JSON.stringify({
+			schemaVersion: 1, runId: "run", parentSessionId: "main", status: "running",
+			nodes: [{ id: "a", state: "running", taskId, label }],
+		}));
+	};
+	checkpoint(cwd, id, "original");
+	checkpoint(home, "st_replacement", "other attempt");
+	assert.equal(agents.of("main", now, cwd)[0].summary, "other attempt");
+	assert.equal(agents.one(id, now, cwd).state, "done");
+	checkpoint(cwd, "st_replacement", "other attempt");
+	checkpoint(home, id, "current attempt");
+	assert.equal(agents.one(id, now, cwd).summary, "current attempt");
 });
 
 test("an expired DAG task follows only its own live checkpoint node", t => {
