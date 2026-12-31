@@ -12,6 +12,8 @@ private npm registry; the public npm package stopped at 0.3.0.
 
 ### Added
 
+- **Orchestrations checks a job report before it can be accepted.** `review-ready.mjs` fails a job with a missing report, a
+  missing or failed check, or anything left open. Report check lines now start with `exit <code>`.
 - **Herdr.app: the Claude Code panels do what the OmO ones do.** Change model and effort; spawn, message, stop and watch agents;
   start claude-mods teams, orchestrations and runner jobs; schedule a stop or pause; use skills, manage MCP servers and plugins; open
   Claude on a runner; resume a session that ended. The effort shown is the one in use, also before the first reply.
