@@ -1,4 +1,7 @@
 export const ADVICE = {
+  "placeholder-name": "name the binding after the value it holds rather than an example variable",
+  "self-assignment": "remove the no-op or assign the intended value",
+  "type-escape": "validate or narrow the value instead of bypassing the type check",
   "workaround-stacking": "check whether one retry policy can own the failure instead of multiplying attempts",
   "redundant-abstraction": "check whether both forwarding layers are needed, or call the underlying function directly",
   "silent-fallback": "check whether every failure means an empty result; handle expected errors and propagate the rest",
@@ -25,17 +28,27 @@ function windowAt(lines, start) {
 }
 
 export function structuralFindings(added, scan, { path, off }) {
+  const typescript = /\.(?:[cm]?ts|tsx)$/i.test(path);
   let span = {};
   const lines = added.map(({ number, text }, i) => {
     if (number !== added[i - 1]?.number + 1) span = {};
     const { literal, commentAt } = scan(text, "//", { regexLiterals: true, span });
-    const code = text.length <= 500 && commentAt < 0 && !literal.includes(1) ? text : undefined;
-    return { number, text, code };
+    if (text.length > 500) return { number, text, tokens: "" };
+    const code = commentAt < 0 && !literal.includes(1) ? text : undefined;
+    const tokens = code ?? text.slice(0, commentAt < 0 ? text.length : commentAt)
+      .replace(/./g, (c, i) => literal[i] ? "#" : c);
+    return { number, text, code, tokens };
   });
   const out = [];
   const forwards = new Map();
   const pipelines = new Map();
   for (const [i, line] of lines.entries()) {
+    const { tokens } = line;
+    if (/(?:^|[;{}\s])(?:const|let|var)\s+(?:foo|bar|baz|qux|foobar)\s*[:=;]/.test(tokens)) out.push({ line, kind: "placeholder-name" });
+    if (/^\s*([a-zA-Z_$][\w$]*)\s*=\s*\1\s*;/.test(tokens)) out.push({ line, kind: "self-assignment" });
+    if (typescript && /(?:=|\breturn\b|\()[^;]*\s+as\s+(?:any(?![\w$])|unknown\s+as\s+[\w$])/.test(tokens)) {
+      out.push({ line, kind: "type-escape" });
+    }
     if (!line.code) continue;
     if (STACKED_RETRY.test(line.code)) out.push({ line, kind: "workaround-stacking" });
     const start = line.code.search(/\b(try|while|for)\b/);

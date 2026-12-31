@@ -12,6 +12,21 @@ const silent = "try { return await load(id); } catch { return null; }";
 const pipeline = "const raw = read(id); const value = decode(raw); return normalize(value);";
 const examples = [
   {
+    kind: "placeholder-name",
+    match: 'const foo = "ready";',
+    clean: "const footer = row.foo; let data = result; const bar$ = 1;",
+  },
+  {
+    kind: "self-assignment",
+    match: "  count = count;",
+    clean: "count = count + 1;\nrow.count = row.count;\ncount = count\n  .trim();",
+  },
+  {
+    kind: "type-escape",
+    match: "const user = payload as unknown as User;",
+    clean: "const user = payload as unknown;\nimport { parse as any } from './parser';",
+  },
+  {
     kind: "workaround-stacking",
     match: stacked,
     clean: "return retry(() => load(id));",
@@ -63,6 +78,21 @@ test("comments, literals, unrelated languages, ignored paths and incomplete hunk
   assert.deepEqual(advisories("a.py", addedLines("", stacked)), []);
   assert.deepEqual(advisories("dist/a.js", addedLines("", stacked)), []);
   assert.deepEqual(advisories("fixtures/a.ts", addedLines("", silent), parseProject({ ignore: ["fixtures/**"] })), []);
+});
+
+test("token advice distinguishes executable declarations and casts from examples on mixed lines", () => {
+  const source = [
+    "// const foo = 1;", "/*", "count = count;", "*/",
+    "const sample = `", "return value as any;", "`;",
+    "const pattern = /const bar = [/] as any/;",
+    'const label = "const foo = 1;"; const baz = read(); // value as any',
+    "const row = read('id') as any; // pending schema",
+    "const ratio = total / count; // const foo = 1;",
+  ].join("\n");
+  const lines = addedLines("", source);
+  assert.deepEqual(advisories("a.ts", lines).map(({ number, kind }) => [number, kind]),
+    [[9, "placeholder-name"], [10, "type-escape"]]);
+  assert.deepEqual(advisories("a.js", lines).map(({ number }) => number), [9]);
 });
 
 test("bounded attempts, service loops and public adapters are not unconditional retries or private chains", () => {

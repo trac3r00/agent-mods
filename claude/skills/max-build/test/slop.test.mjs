@@ -168,6 +168,25 @@ test("untracked files count as added and setup errors exit 2", (t) => {
   assert.equal(bare.slop("check").code, 2);
 });
 
+test("Korean stock openings are not technical content", async () => {
+  const { proseFindings } = await import("../scripts/slop-core.mjs");
+  const issues = proseFindings("좋은 질문입니다. 결론부터 말씀드리자면, 실패했습니다.\n`좋은 질문입니다.`\n질문입니다.");
+  assert.deepEqual(issues.map(issue => issue.match), ["좋은 질문입니다", "결론부터 말씀드리자면"]);
+});
+
+test("prose flags filler phrases but not code, URLs or partial words", (t) => {
+  const w = workspace(t);
+  w.put("draft.md", [
+    "It is worth noting that latency fell.", "At the end of the day, tests passed.",
+    "It’s important to note the limit.", "Needless to say, it failed.",
+    "`Needless to say`", "~~~", "It is worth noting", "~~~",
+    "https://example.org/in-order-to", "It is important to notebook users.",
+  ].join("\n"));
+  const r = w.slop("prose", "draft.md");
+  assert.equal(r.code, 1);
+  assert.deepEqual(kinds(r.err), [1, 2, 3, 4].map((n) => `draft.md:${n} unslop#23 filler`));
+});
+
 test("prose mode flags unslop tells outside code and passes a plain Korean report", (t) => {
   const w = workspace(t);
   w.put("report.md", "Result \u2014 it works.\nWe delve into the cache.\nI hope this helps!\nThis serves as the entry point.\n");

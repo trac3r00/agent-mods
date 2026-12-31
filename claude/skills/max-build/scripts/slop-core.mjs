@@ -249,8 +249,8 @@ export const PROSE = [
   ["unslop#7 ai-vocabulary", new RegExp("\\b(additionally|crucial|delve|delves|delving|enhance|enhances|foster|fosters|landscape|pivotal|showcase|showcases|testament|underscore|underscores|vibrant)\\b", "i"), "use the plain word or cut it"],
   ["unslop#8 copula", new RegExp("\\b(serves as|stands as|boasts)\\b", "i"), "say is or has"],
   ["unslop#9 not-just", new RegExp("\\bnot (just|only)\\b[^.]*\\bbut\\b", "i"), "state the point"],
-  ["unslop#20 chatbot", new RegExp("i hope this helps|let me know if|feel free to|great question|happy to help", "i"), "delete it"],
-  ["unslop#23 filler", new RegExp("\\bin order to\\b|it is important to note|it's worth noting", "i"), "cut the filler"],
+  ["unslop#20 chatbot", /i hope this helps|let me know if|feel free to|great question|happy to help|^\s*좋은 질문입니다(?=[.!?\s]|$)/i, "delete it"],
+  ["unslop#23 filler", /\b(?:in order to|it(?: is|['’]s) (?:important to note|worth noting)|at the end of the day|needless to say|it goes without saying|due to the fact that)\b|결론부터 말씀드리자면/i, "cut the filler"],
   ["unslop#31 plain-word", new RegExp("\\b(utilize|utilizes|utilizing|leverage|leverages|leveraging)\\b", "i"), "say use"],
 ];
 
