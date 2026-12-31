@@ -11,11 +11,11 @@ import type { ProvenanceEntry, SkillCandidate, SkillManager, SkillOrigin } from 
 
 const run = promisify(execFile);
 const BUNDLED_SOURCE = "agent-mods (bundled)";
-/** Records written under the names this package had before. */
-const BUNDLED_SOURCES = [BUNDLED_SOURCE, "omo-mods (bundled)", "omo-extension (bundled)"];
+/** Records written before the extension was renamed from omo-extension to agent-mods. */
+const LEGACY_BUNDLED_SOURCE = "omo-extension (bundled)";
 
 export function isBundledSource(source: string | undefined): boolean {
-	return source !== undefined && BUNDLED_SOURCES.includes(source);
+	return source === BUNDLED_SOURCE || source === LEGACY_BUNDLED_SOURCE;
 }
 export interface ImportOptions {
 	names?: string[];

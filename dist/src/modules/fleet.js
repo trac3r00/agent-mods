@@ -119,7 +119,7 @@ export function compareFleet(rows) {
             add(`a non-interactive login shell runs ${login.path} (${login.version ?? "unknown"}) but an interactive one runs ${interactive.path ?? "nothing"} (${interactive.version ?? "unknown"})`, "make both shells resolve the same omo (PATH order in ~/.zprofile or ~/.zshenv)");
         }
         if (!facts.cliOnPath)
-            add("the agent-mods command is not on the login PATH", "run install.sh, or link ~/.local/bin/agent-mods to dist/bin/agent-mods.js");
+            add("the agent-mods command is not on the login PATH", "run ./install.sh omo and add ~/.local/bin to the login PATH");
         if (facts.agentMods.branch && facts.agentMods.branch !== "main" && facts.agentMods.branch !== "HEAD")
             add(`OmO loads agent-mods from branch ${facts.agentMods.branch}`, "register a main checkout (install.sh) or merge the branch");
         if (facts.agentMods.dirty)

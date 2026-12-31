@@ -22,14 +22,18 @@ function fixture(mode: "stale" | "source-only" | "mismatch") {
 	// Compile a tiny package with the real build config, not the entire application a second time in CI.
 	put("package.json", JSON.stringify({
 		name: "agent-mods", version: "1.2.3", type: "module", scripts: { build: "tsc -p tsconfig.build.json" },
-		bin: { "agent-mods": "./dist/bin/agent-mods.js" }, pi: { extensions: ["./src/index.ts"] },
+		bin: { "agent-mods": "./agent-mods.mjs" }, pi: { extensions: ["./src/index.ts"] },
 	}));
 	put("tsconfig.json", JSON.stringify({ compilerOptions: { module: "NodeNext", types: [] } }));
 	put("bin/agent-mods.ts", 'import { version } from "../src/index.ts"; console.log("agent-mods", version);');
 	put("src/index.ts", `export const version: string = "${mode === "mismatch" ? "0.0.0" : "1.2.3"}";`);
 	put("skills/example/SKILL.md", "fixture skill");
 	put("herdr-app/layouts/example.json", "{}");
-	for (const name of ["tsconfig.build.json", "bun.lock", "install.sh", "install.ps1"]) copyFileSync(join(root, name), join(repo, name));
+	for (const file of [".claude-plugin/plugin.json", "agents/reviewer.md", "bin/adapter", "hooks/hooks.json", "src/cli.ts", "skills/sample/SKILL.md", "install.sh", "uninstall.sh", "package.json", "LICENSE", "README.md"]) {
+		put(`claude/${file}`, file.endsWith(".json") ? "{}" : file);
+	}
+	put("claude/test/private.ts", "not for release");
+	for (const name of ["tsconfig.build.json", "bun.lock", "install.sh", "install.ps1", "agent-mods", "agent-mods.mjs", "agent-mods.cmd"]) copyFileSync(join(root, name), join(repo, name));
 	for (const name of ["LICENSE", "THIRD-PARTY-NOTICES.md", "README.md", "CHANGELOG.md"]) put(name, name);
 	mkdirSync(join(repo, "scripts"));
 	copyFileSync(join(root, "scripts/release-tree.mjs"), join(repo, "scripts/release-tree.mjs"));
@@ -57,10 +61,10 @@ test.each(["source-only", "stale"] as const)("the %s snapshot produces a working
 	expect(result.status, result.stdout + result.stderr).toBe(0);
 	const cli = join(output, "dist/bin/agent-mods.js");
 	expect(execFileSync("node", [cli, "--version"], { env, encoding: "utf8" })).toBe("agent-mods 1.2.3\n");
-	for (const path of ["src/index.ts", "skills/example/SKILL.md", "herdr-app/layouts/example.json", "install.sh", "install.ps1", "bun.lock"]) {
+	for (const path of ["src/index.ts", "skills/example/SKILL.md", "herdr-app/layouts/example.json", "install.sh", "install.ps1", "bun.lock", "claude/bin/adapter", "claude/skills/sample/SKILL.md", "claude/hooks/hooks.json"]) {
 		expect(readFileSync(join(output, path))).toEqual(readFileSync(join(repo, path)));
 	}
-	for (const path of [".git", ".host", "node_modules", "scripts", "dist/obsolete", "src/local.json", "dist/src/local.json", "skills/example/.env"]) {
+	for (const path of [".git", ".host", "node_modules", "scripts", "dist/obsolete", "src/local.json", "dist/src/local.json", "skills/example/.env", "claude/test"]) {
 		expect(existsSync(join(output, path)), path).toBe(false);
 	}
 	if (mode === "stale") expect(readFileSync(join(repo, "dist/bin/agent-mods.js"), "utf8")).toBe("throw new Error('stale');");

@@ -1,7 +1,7 @@
 import { extensionDataDir } from "../../shared/paths.js";
 import { blacklistConfigPath, blockedBy, parseBlacklistConfig, readBlacklistConfig, writeBlacklistConfig } from "./config.js";
 import { applyModelBlacklist } from "./runtime.js";
-const policyKey = Symbol.for("omo-mods.model-blacklist.runtime-policies");
+const policyKey = Symbol.for("agent-mods.model-blacklist.runtime-policies");
 const existingPolicies = Reflect.get(globalThis, policyKey);
 const runtimePolicies = existingPolicies instanceof WeakMap ? existingPolicies : new WeakMap();
 Reflect.set(globalThis, policyKey, runtimePolicies);

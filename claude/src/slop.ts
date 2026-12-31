@@ -51,7 +51,7 @@ export async function onEdited(input: Json, env = process.env): Promise<Json> {
 		if (removed.length) notes.push(`${path} no longer exports ${removed.join(", ")}. Check all callers before finishing.`);
 	}
 	if (found.length) notes.unshift(
-		`claude-mods: ${found.length} line${found.length === 1 ? "" : "s"} this edit added to ${path} need a change. Fix the cause, not the wording. A line the user asked for stays, with \`slop-ok: user asked\` on it:`,
+		`agent-mods: ${found.length} line${found.length === 1 ? "" : "s"} this edit added to ${path} need a change. Fix the cause, not the wording. A line the user asked for stays, with \`slop-ok: user asked\` on it:`,
 		...found.map((finding) => `- ${checker.describe(finding)}`),
 	);
 	if (!notes.length) return {};

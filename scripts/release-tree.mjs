@@ -6,7 +6,8 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const root = resolve(import.meta.dirname, "..");
-const runtime = ["package.json", "bun.lock", "install.sh", "install.ps1", "LICENSE", "THIRD-PARTY-NOTICES.md", "README.md", "CHANGELOG.md", "bin", "src", "skills", "herdr-app"];
+const runtime = ["package.json", "bun.lock", "agent-mods", "agent-mods.mjs", "agent-mods.cmd", "install.sh", "install.ps1", "LICENSE", "THIRD-PARTY-NOTICES.md", "README.md", "CHANGELOG.md", "bin", "src", "skills", "herdr-app"];
+const plugin = [".claude-plugin", "agents", "bin", "hooks", "skills", "src", "install.sh", "uninstall.sh", "package.json", "LICENSE", "README.md"].map(name => `claude/${name}`);
 const buildOnly = ["tsconfig.json", "tsconfig.build.json", "scripts"];
 const productCli = "scripts/formal-products.ts";
 const relativeImport = /(?:^(?:import|export)\b(?:[^"'`;=(]*\bfrom)?\s*|\bimport\s*\(\s*)["'](\.\.?\/[^"']+)["']/gm;
@@ -59,9 +60,14 @@ function verify(tree) {
 	for (const entry of pkg.pi.extensions) {
 		if (!lstatSync(join(tree, entry)).isFile()) throw new Error(`invalid extension: ${entry}`);
 	}
-	const cli = join(tree, "dist/bin/agent-mods.js");
+	const cli = join(tree, "agent-mods.mjs");
 	if (join(tree, pkg.bin["agent-mods"]) !== cli) throw new Error("CLI entry does not match install.sh");
 	chmodSync(cli, 0o755);
+	chmodSync(join(tree, "agent-mods"), 0o755);
+	for (const path of ["claude/bin/adapter", "claude/install.sh", "claude/uninstall.sh"]) chmodSync(join(tree, path), 0o755);
+	for (const path of ["claude/.claude-plugin/plugin.json", "claude/hooks/hooks.json", "claude/src/cli.ts"]) {
+		if (!lstatSync(join(tree, path)).isFile()) throw new Error(`Missing Claude adapter component: ${path}`);
+	}
 	const version = execFileSync(process.execPath, [cli, "--version"], { cwd: tree, encoding: "utf8", timeout: 15_000 });
 	if (version.trim() !== `agent-mods ${pkg.version}`) throw new Error(`CLI version does not match ${pkg.version}`);
 }
@@ -75,7 +81,7 @@ async function build(output) {
 		const tree = join(scratch, "tree");
 		mkdirSync(source);
 		const contracts = git("ls-tree", "--name-only", revision, "formal").trim() ? ["formal"] : [];
-		git("archive", "--format=tar", `--output=${join(scratch, "source.tar")}`, revision, "--", ...runtime, ...buildOnly, ...contracts);
+		git("archive", "--format=tar", `--output=${join(scratch, "source.tar")}`, revision, "--", ...runtime, ...plugin, ...buildOnly, ...contracts);
 		execFileSync("tar", ["-xf", "../source.tar"], { cwd: source });
 		const checks = await productRuntime(source);
 
@@ -85,7 +91,7 @@ async function build(output) {
 		execFileSync(npm, [...args, "--offline", "--no-update-notifier", "run", "build"], { cwd: source, stdio: "inherit" });
 
 		mkdirSync(tree);
-		for (const name of [...runtime, "dist"]) renameSync(join(source, name), join(tree, name));
+		for (const name of [...runtime, "claude", "dist"]) renameSync(join(source, name), join(tree, name));
 		for (const path of checks) cpSync(join(source, path), join(tree, path));
 		verify(tree);
 		renameSync(tree, output);

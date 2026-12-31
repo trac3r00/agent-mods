@@ -17,7 +17,7 @@ var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExte
 };
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { extensionPackageRoot, PACKAGE_NAME, PREVIOUS_NAME } from "../../shared/paths.js";
+import { extensionPackageRoot } from "../../shared/paths.js";
 import { runProcess } from "./process.js";
 import { MessagingError, unreachable } from "./types.js";
 export function parseToken(service, input) {
@@ -40,10 +40,10 @@ class FileTokens {
     constructor(dir) {
         this.dir = dir;
     }
-    async store(use, name = PACKAGE_NAME) {
+    async store(use) {
         try {
             const { secretStore } = await import(__rewriteRelativeImportExtension(pathToFileURL(join(extensionPackageRoot(), "skills/vaultwarden/scripts/secret-store.mjs")).href));
-            return await use(secretStore({ service: `${name}.messaging`, dir: this.dir }));
+            return await use(secretStore({ service: "agent-mods.messaging", dir: this.dir }));
         }
         catch (error) {
             throw new MessagingError("token_store", error instanceof Error ? error.message : String(error));
@@ -51,14 +51,7 @@ class FileTokens {
     }
     async get(service) {
         const token = await this.store((store) => store.get(service));
-        if (token !== undefined)
-            return parseToken(service, token);
-        const old = await this.store((store) => store.get(service), PREVIOUS_NAME);
-        if (old === undefined)
-            return undefined;
-        await this.set(service, old);
-        await this.store((store) => store.remove(service), PREVIOUS_NAME);
-        return parseToken(service, old);
+        return token === undefined ? undefined : parseToken(service, token);
     }
     async set(service, input) {
         const token = parseToken(service, input);
@@ -66,7 +59,6 @@ class FileTokens {
     }
     async remove(service) {
         await this.store((store) => store.remove(service));
-        await this.store((store) => store.remove(service), PREVIOUS_NAME);
     }
 }
 export function tokenStore(dataDir, platform = process.platform) {
@@ -78,18 +70,7 @@ export class Keychain {
         this.run = run;
     }
     async get(service) {
-        const token = await this.find(service, PACKAGE_NAME);
-        if (token !== undefined)
-            return token;
-        const old = await this.find(service, PREVIOUS_NAME);
-        if (old !== undefined) {
-            await this.set(service, old);
-            await this.delete(service, PREVIOUS_NAME);
-        }
-        return old;
-    }
-    async find(service, name) {
-        const result = await this.run({ command: "/usr/bin/security", args: ["find-generic-password", "-s", `${name}.messaging.${service}`, "-a", name, "-w"] });
+        const result = await this.run({ command: "/usr/bin/security", args: ["find-generic-password", "-s", `agent-mods.messaging.${service}`, "-a", "agent-mods", "-w"] });
         if (result.code === 44)
             return undefined;
         if (result.code !== 0)
@@ -111,11 +92,7 @@ export class Keychain {
         return "macOS Keychain";
     }
     async remove(service) {
-        await this.delete(service, PACKAGE_NAME);
-        await this.delete(service, PREVIOUS_NAME);
-    }
-    async delete(service, name) {
-        const result = await this.run({ command: "/usr/bin/security", args: ["delete-generic-password", "-s", `${name}.messaging.${service}`, "-a", name] });
+        const result = await this.run({ command: "/usr/bin/security", args: ["delete-generic-password", "-s", `agent-mods.messaging.${service}`, "-a", "agent-mods"] });
         if (result.code !== 0 && result.code !== 44)
             throw new MessagingError("keychain", "Cannot remove the token from Keychain. Unlock it and try again.");
     }

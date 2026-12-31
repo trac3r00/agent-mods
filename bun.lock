@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "omo-usage",
+      "name": "agent-mods",
       "dependencies": {
         "marked": "18.0.13",
       },

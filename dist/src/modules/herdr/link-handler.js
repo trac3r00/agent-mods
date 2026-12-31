@@ -3,11 +3,10 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writ
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { commandOnPath, extensionPackageRoot, extensionStateDir, PACKAGE_NAME, PREVIOUS_NAME, runningStandaloneOmo } from "../../shared/paths.js";
+import { commandOnPath, extensionPackageRoot, extensionStateDir, runningStandaloneOmo } from "../../shared/paths.js";
 const exec = promisify(execFile);
 export const LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
-/** Part of the signed app, so it keeps the name from before the rename. */
-export const LINK_HANDLER_ID = "local.omo-mods.file-open";
+export const LINK_HANDLER_ID = "local.agent-mods.file-open";
 export const linkHandlerPath = (platform = process.platform) => platform === "darwin" ? join(homedir(), "Applications", "OmoFileOpen.app") : join(extensionStateDir(), "omo-open.mjs");
 const run = async (file, args) => (await exec(file, args, { timeout: 10_000, maxBuffer: 1024 * 1024 })).stdout.trim();
 /** Read Launch Services' actual selected application, not merely a file or our installation receipt. */
@@ -28,11 +27,10 @@ export async function linkHandlerRegistered() {
 }
 function owned(path) {
     const plist = join(path, "Contents", "Info.plist");
-    return existsSync(plist) && /<key>CFBundleIdentifier<\/key>\s*<string>local\.omo-mods\.file-open<\/string>/.test(readFileSync(plist, "utf8"));
+    return existsSync(plist) && /<key>CFBundleIdentifier<\/key>\s*<string>local\.agent-mods\.file-open<\/string>/.test(readFileSync(plist, "utf8"));
 }
 const REGISTRY = "HKCU\\Software\\Classes\\omo-open";
 const DESKTOP_ENTRY = "agent-mods-open.desktop";
-const OLD_DESKTOP_ENTRY = "omo-mods-open.desktop";
 const SCHEME = "x-scheme-handler/omo-open";
 /** The program that runs the handler: links are opened by the desktop, which cannot set BUN_BE_BUN for a standalone OmO. */
 function scriptRuntime() {
@@ -44,7 +42,6 @@ function scriptRuntime() {
 /** Windows keeps the handler in the user's registry, Linux in a desktop entry; both start the same script. */
 export function scriptHandler(platform, script, execute, runtime = scriptRuntime, dataHome = process.env.XDG_DATA_HOME || join(homedir(), ".local", "share")) {
     if (platform === "win32") {
-        const mine = [script, script.replace(PACKAGE_NAME, PREVIOUS_NAME)];
         const command = () => execute("reg.exe", ["query", `${REGISTRY}\\shell\\open\\command`, "/ve"]).catch(() => "");
         return {
             register: async () => {
@@ -53,18 +50,13 @@ export function scriptHandler(platform, script, execute, runtime = scriptRuntime
                 await execute("reg.exe", ["add", `${REGISTRY}\\shell\\open\\command`, "/ve", "/d", `conhost.exe --headless "${runtime()}" "${script}" "%1"`, "/f"]);
             },
             unregister: async () => {
-                const current = await command();
-                if (mine.some((path) => current.includes(path)))
+                if ((await command()).includes(script))
                     await execute("reg.exe", ["delete", REGISTRY, "/f"]);
             },
-            selected: async () => {
-                const current = await command();
-                return mine.some((path) => current.includes(`"${path}"`));
-            },
+            selected: async () => (await command()).includes(`"${script}"`),
         };
     }
     const entry = join(dataHome, "applications", DESKTOP_ENTRY);
-    const oldEntry = join(dataHome, "applications", OLD_DESKTOP_ENTRY);
     const argument = (text) => `"${text.replace(/[\\"`$]/g, "\\$&").replaceAll("\\", "\\\\").replaceAll("%", "%%")}"`;
     return {
         register: async () => {
@@ -72,21 +64,14 @@ export function scriptHandler(platform, script, execute, runtime = scriptRuntime
             writeFileSync(entry, `[Desktop Entry]\nType=Application\nName=OmO file links\nNoDisplay=true\nExec=${argument(runtime())} ${argument(script)} %u\nMimeType=${SCHEME};\n`);
             try {
                 await execute("xdg-mime", ["default", DESKTOP_ENTRY, SCHEME]);
-                rmSync(oldEntry, { force: true });
             }
             catch (error) {
                 rmSync(entry, { force: true });
                 throw new Error(`xdg-mime could not register the handler; install xdg-utils (${error instanceof Error ? error.message.split("\n")[0] : String(error)})`);
             }
         },
-        unregister: async () => {
-            for (const file of [entry, oldEntry])
-                rmSync(file, { force: true });
-        },
-        selected: async () => {
-            const current = await execute("xdg-mime", ["query", "default", SCHEME]).catch(() => "");
-            return (current === DESKTOP_ENTRY && existsSync(entry)) || (current === OLD_DESKTOP_ENTRY && existsSync(oldEntry));
-        },
+        unregister: async () => rmSync(entry, { force: true }),
+        selected: async () => existsSync(entry) && await execute("xdg-mime", ["query", "default", SCHEME]).catch(() => "") === DESKTOP_ENTRY,
     };
 }
 async function scriptHandlerCommand(action, platform, script, source, execute, out) {
