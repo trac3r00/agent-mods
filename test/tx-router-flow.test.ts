@@ -22,12 +22,24 @@ interface Case {
 	noScan?: boolean;
 	heavy?: boolean;
 	review?: boolean;
+	build?: boolean;
 }
 
 const cases: Case[] = [
 	{ q: "tidy the logs", reply: "deliver", want: "deliver" },
 	{ q: "list the fix options", reply: "report", want: "answer" },
 	{ q: "review the parser", reply: "report", want: "advise" },
+	{ q: "Review the API update for regressions", reply: "throws", want: "advise" },
+	{ q: "Just review the API update for regressions", reply: "throws", want: "advise" },
+	{ q: "Could you please just review the bug fix?", reply: "deliver", want: "advise" },
+	{ q: "로그인 버그 수정안을 검토해줘", reply: "deliver", want: "advise" },
+	{ q: "기능을 어떻게 구현해야 할지 알려줘", reply: "deliver", want: "answer" },
+	{ q: "Review the API update and fix any bugs", reply: "throws", want: "deliver" },
+	{ q: "Fix the API bug; do not add dependencies", reply: "deliver", want: "deliver" },
+	{ q: "Fix the API bug and do not add dependencies", reply: "deliver", want: "deliver" },
+	{ q: "Do not add a module and do not refactor it", reply: "throws", want: "answer" },
+	{ q: "Do not add dependencies; fix the API bug", reply: "throws", want: "deliver" },
+	{ q: "Do not refactor the API. Explain the tradeoffs.", reply: "deliver", want: "answer" },
 	{ q: "수정 금지. 고쳐줘", reply: "deliver", want: "answer" },
 	{ q: "do not edit the config; update the parser", reply: "deliver", want: "answer" },
 	{ q: `fix ${"x".repeat(3100)} "do not edit" ${"y".repeat(1100)}`, reply: "deliver", want: "answer" },
@@ -50,7 +62,7 @@ const cases: Case[] = [
 function fixture(tx: typeof source, row: Case) {
 	const agentDir = temp();
 	const handlers = new Map<string, (event: object, ctx: object) => unknown>();
-	const messages = [{ role: "user", content: "do not edit; ulw-plan" }];
+	const messages: { role: string; content: string; toolName?: string; isError?: boolean }[] = [{ role: "user", content: "do not edit; ulw-plan" }];
 	const sessionManager = {
 		getSessionId: () => "router",
 		getBranch: async () => messages.map(message => ({ type: "message", message })),
@@ -59,7 +71,7 @@ function fixture(tx: typeof source, row: Case) {
 	let calls = 0;
 	const pi = {
 		on: (name: string, fn: (event: object, ctx: object) => unknown) => handlers.set(name, fn),
-		getCommands: () => [],
+		getCommands: () => row.build ? ["aside-browser", "max-build", "programming", "finish-pr"].map(name => ({ name: `skill:${name}`, source: "skill" })) : [],
 		getAllTools: () => [{ name: "task", description: "Available categories:\n- ultrabrain: review" }, { name: "request_user_input" }],
 		setThinkingLevel(level: string) { ctx.thinkingLevel = level; },
 	};
@@ -67,14 +79,16 @@ function fixture(tx: typeof source, row: Case) {
 		calls++;
 		if (row.reply === "throws") throw new Error("router unavailable");
 		if (row.reply === "broken") return '{"flow":"report"';
-		return JSON.stringify({ tier: "standard", flow: row.reply === "missing" ? undefined : row.reply, intent: "$ulw-execute" });
-	}, async () => row.noScan ? undefined : scan);
+		const skills = row.build ? [{ name: "max-build", mode: "master" }] : [];
+		return JSON.stringify({ tier: "standard", flow: row.reply === "missing" ? undefined : row.reply, intent: "$ulw-execute", skills });
+	}, async () => row.noScan ? undefined : scan, undefined, () => ({ aside: true }));
 	function emit(name: string, event: object = {}) {
 		const handler = handlers.get(name);
 		if (!handler) throw new Error(`Missing ${name}`);
 		return handler(event, ctx);
 	}
 	return {
+		messages,
 		calls: () => calls,
 		record: () => JSON.parse(readFileSync(join(agentDir, "agent-mods/tx/last.json"), "utf8")),
 		async input(text: string) {
@@ -92,6 +106,50 @@ function fixture(tx: typeof source, row: Case) {
 }
 
 for (const [surface, tx] of Object.entries({ source, dist })) {
+	const links = Array.from({ length: 9 }, (_, i) => `https://example.org/pr/read-only/${i}?id=TX`).join(" ; ");
+	const build = `${links} - 이걸 기반으로 기존 제품을 처음부터끝까지 만들어`;
+	for (const reply of ["throws", "deliver"] as const) test(`${surface}: source-led builds stay in delivery until checked (router: ${reply})`, async () => {
+		const f = fixture(tx, { q: build, reply, want: "deliver", build: true });
+		const sent = await f.input(`TX ${build}`);
+		expect(sent.split("\n")[0]).toBe(`$aside-browser $max-build ${build}`);
+		expect(f.record().route).toMatchObject({ references: 9, tier: "heavy" });
+		expect(f.calls()).toBe(1);
+		f.messages.pop();
+		f.messages.push({ role: "toolResult", toolName: "apply_patch", content: "" },
+			{ role: "toolResult", toolName: "todo", content: "" }, { role: "assistant", content: "완료했습니다." });
+		expect(await f.settle()).toMatchObject({ continue: true });
+		expect(await f.settle()).toBeUndefined();
+	});
+
+	test(`${surface}: an explicit build mode remains the user's choice`, async () => {
+		const q = `$max-build master ${build}`;
+		const f = fixture(tx, { q, reply: "deliver", want: "deliver", build: true });
+		expect((await f.input(`TX ${q}`)).split("\n")[0]).toBe(q);
+		expect(f.record().policy.delivery).toBeUndefined();
+	});
+
+	test(`${surface}: only live links count and report-only requests cannot start delivery`, async () => {
+		const q = "https://example.org/a `https://example.org/b` 파일 변환기를 만들어";
+		const f = fixture(tx, { q, reply: "deliver", want: "deliver", build: true });
+		await f.input(`TX ${q}`);
+		expect(f.record().route.references).toBe(1);
+		await f.input(`TX ${links} - 분석만 해줘`);
+		expect(f.record().policy.flow).toBe("answer");
+		expect(f.record().route.skills.map((s: { name: string }) => s.name)).toEqual(["aside-browser"]);
+		expect(await f.settle()).toBeUndefined();
+	});
+
+	for (const failed of [true, false]) test(`${surface}: after an edit, a check tool error cannot count as success (failed=${failed})`, async () => {
+		const q = "implement the parser API";
+		const f = fixture(tx, { q, reply: "deliver", want: "deliver", build: true });
+		await f.input(`TX ${q}`);
+		f.messages.pop();
+		f.messages.push({ role: "toolResult", toolName: "edit", content: "" },
+			{ role: "toolResult", toolName: "eval", content: "", isError: failed }, { role: "assistant", content: "완료했습니다." });
+		if (failed) expect(await f.settle()).toMatchObject({ continue: true });
+		expect(await f.settle()).toBeUndefined();
+	});
+
 	for (const row of cases) test(`${surface}: ${row.reply} → ${row.want}: ${row.q.slice(0, 50)}`, async () => {
 		const f = fixture(tx, row);
 		const text = await f.input(`TX ${row.q}`);

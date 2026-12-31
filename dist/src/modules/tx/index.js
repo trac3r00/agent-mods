@@ -5,20 +5,20 @@ import { loadEngine } from "../../shared/engine.js";
 import { harnessCommand, loadHarnessCore, runCheck } from "../../shared/harness.js";
 import { health } from "../../shared/health.js";
 import { extensionDataDir, extensionPackageRoot } from "../../shared/paths.js";
-import { BROWSER_SKILLS, browserInventory, isBrowserWork, probeBrowsers, routeBrowser } from "./browser.js";
-import { continuation, goAhead, priorTx, routingSubject, sessionHistory } from "./context.js";
-import { correction, namedReview, reportsProblem, resolveFlow, typedPlanner } from "./flow.js";
+import { browserInventory, isBrowserWork, probeBrowsers } from "./browser.js";
+import { continuation, goAhead, priorTx, sessionHistory } from "./context.js";
+import { deliveryRoute } from "./delivery.js";
+import { correction, namedReview, reportsProblem, resolveFlow, restrictedVerification, typedPlanner } from "./flow.js";
 import { detectTx, explicitSkills } from "./detect.js";
 import { dictionaryPrompt, parseDictionary } from "./dictionary.js";
-import { effort } from "./effort.js";
 import { withTxHighlight } from "./highlight.js";
 import { compactTxSkills } from "./skills.js";
-import { classifierPrompt, composeMessage, containRoute, parseRoute, ruleRoute, THINKING } from "./route.js";
+import { composeMessage, containRoute, ruleRoute, THINKING } from "./route.js";
+import { categoriesFrom, connectorsFrom, routeRequest } from "./routing.js";
+export { categoriesFrom, connectorsFrom, routeRequest };
 const CLASSIFY_TIMEOUT_MS = 10_000;
 /** Small-model names as whole id parts, so "gemini" never reads as "mini". */
 const FAST = /(?:^|[-_/.])(?:haiku|flash|mini|nano|lite|small|spark)(?=$|[-_/.\d])/i;
-const GENERIC_MCP = new Set(["mcp_list_resources", "mcp_read_resource"]);
-const MAX_GROUP_TOOLS = 6;
 /** Marks the editor factory TX installed, so a second session_start wraps the original editor, not TX's own. */
 const OURS = Symbol("tx.editor"), WRAPS = Symbol("tx.wraps");
 function readConfig(agentDir) {
@@ -89,78 +89,6 @@ const modelClassify = (configured, { timeoutMs, maxTokens, reasoning, keepPartia
     }
     throw new Error(`no router model answered: ${refusals.join("; ") || "timed out"}`);
 };
-/** Categories as the `task` tool lists them ("- name: description" lines after "Available categories"). */
-export function categoriesFrom(tools) {
-    const description = tools.find((t) => t.name === "task")?.description ?? "";
-    const start = description.indexOf("Available categories");
-    if (start < 0)
-        return [];
-    const out = [];
-    for (const match of description.slice(start).matchAll(/^\s*- ([a-z][\w-]*): (.+)$/gm))
-        out.push({ name: match[1], description: match[2] });
-    return out;
-}
-/**
- * MCP servers (`mcp_<server>_<tool>`, or a namespace) and deferred extension tools by search group; core tools are
- * always there and not listed.
- */
-export function connectorsFrom(tools) {
-    const groups = new Map();
-    for (const tool of tools) {
-        if (GENERIC_MCP.has(tool.name))
-            continue;
-        const mcp = /^mcp_{1,2}([^_]+)_/.exec(tool.name)?.[1];
-        const key = tool.namespace?.name ?? (mcp ? `mcp_${mcp}` : tool.exposure === "search" ? tool.searchGroup : undefined);
-        if (!key)
-            continue;
-        const group = groups.get(key) ?? { description: tool.namespace?.description ?? "", tools: [] };
-        group.tools.push(tool.name);
-        groups.set(key, group);
-    }
-    return [...groups].map(([name, g]) => ({
-        name,
-        description: `${g.description ? `${g.description} ` : ""}tools: ${g.tools.slice(0, MAX_GROUP_TOOLS).join(", ")}${g.tools.length > MAX_GROUP_TOOLS ? ", ..." : ""}`,
-    }));
-}
-/**
- * The model and the rules may pick any browser skill, and each ships its own "prefer me" default. The browser policy
- * overrides them: other browser skills are dropped and the policy's skill, when it has one, leads.
- */
-function withBrowser(route, request, catalog, explicit, browsers) {
-    const browser = routeBrowser(request, browsers ?? browserInventory(catalog.skills.map((s) => s.name)), explicit);
-    if (!browser)
-        return route;
-    const browserSkills = new Set(Object.values(BROWSER_SKILLS));
-    const chosen = browser.choice && browser.choice !== "webview" ? BROWSER_SKILLS[browser.choice] : undefined;
-    const others = route.skills.filter((pick) => !browserSkills.has(pick.name));
-    const skills = explicit.length > 0 ? route.skills : [...(chosen ? [{ name: chosen, mode: null }] : []), ...others].slice(0, 3);
-    return { ...route, skills, browser };
-}
-export async function routeRequest(input, catalog, classify, browsers) {
-    const { request, history } = typeof input === "string" ? { request: input, history: [] } : input;
-    const subject = routingSubject(request, history);
-    const explicit = explicitSkills(request);
-    let route;
-    try {
-        const choices = explicit.length ? { ...catalog, skills: catalog.skills.filter(s => explicit.includes(s.name)) } : catalog;
-        const raw = await classify(classifierPrompt(request, choices, history));
-        const parsed = raw ? parseRoute(raw, catalog) : undefined;
-        if (parsed) {
-            const { tier, reason } = effort(subject, parsed.tier);
-            route = {
-                ...parsed, tier, reason: history.length || tier !== parsed.tier ? reason : parsed.reason,
-                delegation: tier === "quick" ? [] : parsed.delegation,
-            };
-        }
-        else
-            route = { ...ruleRoute(subject, catalog), fallback: raw ? "unreadable router reply" : "empty router reply" };
-    }
-    catch (error) {
-        route = { ...ruleRoute(subject, catalog), fallback: history.length ? "router unavailable" : redactSecrets(error instanceof Error ? error.message : String(error)) };
-    }
-    const routed = explicit.length > 0 ? { ...route, skills: explicit.map((name) => ({ name, mode: null })), via: "explicit" } : route;
-    return withBrowser(routed, subject, catalog, explicit, browsers);
-}
 function gitRoot(cwd) {
     for (let dir = cwd; dir; dir = dirname(dir)) {
         if (existsSync(join(dir, ".git")))
@@ -280,12 +208,13 @@ export default function txModule(pi, _hub, classify, scanner = loadScan, rewrite
         const external = config.model && config.model.split("/")[0] !== ctx.model?.provider;
         const history = external || resume ? [] : await sessionHistory(ctx.sessionManager, config.context, request);
         const root = gitRoot(ctx.cwd);
+        const explicit = explicitSkills(request, catalog.skills);
         const rewrite = rewriter ?? (classify ? undefined : modelClassify(config.model, RESTATE));
         const wanted = config.dictionary && rewrite && !resume && !continuation(request) && !typedPlanner(request) && ruleRoute(request, catalog).tier !== "quick";
         const restated = wanted ? restate(request, history, root, prompt => rewrite(prompt, ctx, AbortSignal.timeout(RESTATE.timeoutMs + 1_000))) : undefined;
         const routed = resume
             ? { ...ruleRoute(request, catalog), tier: resume, reason: "active TX follow-through" }
-            : await routeRequest({ request, history }, catalog, prompt => router(prompt, ctx, signal), browserInventory(catalog.skills.map(s => s.name), isBrowserWork(request, explicitSkills(request)) ? probe() : {}));
+            : await routeRequest({ request, history }, catalog, prompt => router(prompt, ctx, signal), browserInventory(catalog.skills.map(s => s.name), isBrowserWork(request, explicit) ? probe() : {}));
         if (routed.fallback)
             health.recordError("tx router", new Error(routed.fallback));
         const policy = {
@@ -294,17 +223,21 @@ export default function txModule(pi, _hub, classify, scanner = loadScan, rewrite
         };
         if (policy.flow === "deliver")
             policy.review = namedReview(request, catalog.categories);
-        if (root)
+        if (restrictedVerification(request))
+            policy.verification = "restricted";
+        if (root && !policy.verification) {
             policy.harness = harnessCommand("check");
-        if (root && routed.tier !== "quick" && reportsProblem(request))
-            policy.dogfood = join(extensionPackageRoot(), "skills/max-test/dogfood/MODE.md");
+            if (routed.tier !== "quick" && reportsProblem(request))
+                policy.dogfood = join(extensionPackageRoot(), "skills/max-test/dogfood/MODE.md");
+        }
         const dictionary = routed.tier === "quick" || policy.flow === "plan" ? undefined : await restated;
-        const explicit = explicitSkills(request);
         const { excluded, ...selected } = routed;
         const already = root && routed.tier !== "quick" && policy.flow === "deliver" ? await existing(request, dictionary, root) : [];
         let choice = { ...(explicit.length ? selected : routed), ...(dictionary ? { dictionary } : {}), ...(already.length ? { existing: already } : {}) };
-        if (policy.flow === "plan" && !explicit.length)
-            choice = { ...choice, skills: [] };
+        const prepared = deliveryRoute(choice, { request, catalog, policy });
+        choice = prepared.route;
+        if (prepared.delivery)
+            policy.delivery = prepared.delivery;
         if (policy.review)
             choice = { ...choice, delegation: choice.delegation.map(step => ({ ...step, parallel: false })) };
         const route = containRoute(choice, request, explicit, policy, scan);

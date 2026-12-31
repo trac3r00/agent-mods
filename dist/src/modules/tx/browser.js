@@ -1,5 +1,6 @@
 import { commandOnPath } from "../../shared/paths.js";
 import { asideBin } from "../aside/aside-app.js";
+import { withoutLinks } from "./detect.js";
 export const BROWSER_SKILLS = { aside: "aside-browser", ego: "ego-browser", omowright: "browser" };
 const NAME = { aside: "Aside", ego: "ego-browser", omowright: "the omowright browser skill", webview: "Bun.WebView" };
 /**
@@ -33,7 +34,8 @@ const refused = (any) => new RegExp(`(?:don'?t use|do not use|never use|without|
 const INTENT = /\b(?:browser|browse|website|web ?site|web ?page|url|navigate|screenshots?|scrape|crawl|dogfood)\b|https?:\/\/|\b[a-z0-9-]+\.(?:com|org|io|net|dev|app|ai|co|kr)\b|브라우저|웹\s*사이트|웹\s*페이지|사이트|스크린샷|크롤|스크랩/i;
 const SIGNIN = /sign(?:ed)?[- ]?in|log(?:ged)?[- ]?in|my account|내 계정|로그인/i;
 const ISOLATED = /isolated|throwaway|(?:fresh|clean|separate|new) profile|incognito|private window|headless|stealth|bot[- ]?(?:scored|protected)|scrape|crawl|격리|새 프로필|시크릿|스크랩|크롤/i;
-const LOCAL = /localhost|127\.0\.0\.1|file:\/\/|dev server|local (?:app|build|page|site|preview)|storybook|로컬/i;
+const LOCAL = /localhost|127\.0\.0\.1|dev server|local (?:app|build|page|site|preview)|storybook|로컬/i;
+const LOCAL_URL = /\b(?:file:\/\/|https?:\/\/(?:localhost|127\.0\.0\.1)(?=[:/?#\s]|$))/i;
 /** Browser skills named by `$skill` / `/skill:` tokens count as an explicit choice. */
 export function explicitBrowserSkills(skills) {
     return Object.entries(BROWSER_SKILLS).filter(([, name]) => skills.includes(name)).map(([id]) => id);
@@ -51,11 +53,12 @@ export function isBrowserWork(request, explicitSkills = []) {
  * entry that is not installed, unavailable or refused by the user is skipped, never replaced by a forbidden kind.
  */
 export function routeBrowser(request, inventory, explicitSkills = []) {
-    const explicit = namedBrowsers(request, explicitSkills);
     if (!isBrowserWork(request, explicitSkills))
         return undefined;
-    const kind = ISOLATED.test(request) ? "isolated" : SIGNIN.test(request) ? "signin" : LOCAL.test(request) ? "qa" : "browse";
-    const ready = (id) => inventory[id] === "ready" && !refused(MENTION[id].any).test(request);
+    const intent = withoutLinks(request);
+    const explicit = namedBrowsers(intent, explicitSkills);
+    const kind = ISOLATED.test(intent) ? "isolated" : SIGNIN.test(intent) ? "signin" : LOCAL.test(intent) || LOCAL_URL.test(request) ? "qa" : "browse";
+    const ready = (id) => inventory[id] === "ready" && !refused(MENTION[id].any).test(intent);
     const choice = explicit.find(ready);
     if (choice)
         return { kind, choice, via: "explicit", reason: `you asked for ${NAME[choice]}` };

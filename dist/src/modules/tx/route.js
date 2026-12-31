@@ -1,14 +1,15 @@
 import { join } from "node:path";
 import { extensionPackageRoot } from "../../shared/paths.js";
 import { browserBrief } from "./browser.js";
+import { mask } from "./detect.js";
 import { dictionaryBrief, existingBrief } from "./dictionary.js";
 import { effort } from "./effort.js";
 import { instructions } from "./flow.js";
-export const WORKFLOWS = new Set(["ultrawork", "mass-ulw", "ulw-plan", "ulw-loop", "ulw-execute", "ulw-research", "hyperplan"]);
+export const WORKFLOWS = new Set(["ultrawork", "mass-ulw", "ulw-plan", "ulw-loop", "ulw-execute", "ulw-research", "hyperplan", "swarm"]);
 export const THINKING = { quick: "low", standard: "medium", heavy: "high" };
-const MAX_SKILLS = 3;
+export const MAX_SKILLS = 3;
 const MAX_STEPS = 5;
-const MAX_CONNECTORS = 4;
+export const MAX_CONNECTORS = 4;
 export const PLAN_DIRECTIVE = "A planner was requested. Follow it and stop at its own approval step; TX adds no execution steps.";
 export const DIRECTIVES = {
     quick: "Read only dependencies. Answer briefly or change directly and verify.",
@@ -39,7 +40,8 @@ const RULES = [
 export function ruleRoute(request, catalog) {
     const known = new Set(catalog.skills.map((s) => s.name));
     const { tier, reason } = effort(request);
-    const rule = RULES.find(r => known.has(r.skill) && !(tier === "quick" && r.skill === "max-build") && r.pattern.test(request));
+    const task = mask(request);
+    const rule = RULES.find(r => known.has(r.skill) && !(tier === "quick" && r.skill === "max-build") && r.pattern.test(task));
     return {
         intent: "", skills: rule ? [{ name: rule.skill, mode: rule.mode ?? null }] : [], tier, delegation: [], connectors: [],
         reason, via: "rules",
@@ -49,7 +51,7 @@ const list = (items, width) => items.length ? items.map((s) => `- ${s.name}: ${s
 export function classifierPrompt(request, catalog, history = []) {
     return [
         "Route only. JSON; listed names, [] if unnecessary. Intent: outcome and limits in one sentence in user's language.",
-        `Rank up to ${MAX_SKILLS} skills by fit, not keywords. Respect 'Not for'. For work to deliver that is more than quick and fits no specialist, pick the general build skill if listed. Mode null unless specifically needed.`,
+        `Rank up to ${MAX_SKILLS} skills by fit, not keywords. Respect 'Not for' and explicit-only skills. For code delivery choose the build owner plus complementary domain and verification skills. A test mentioned alongside implementation is not a test-only request. Mode null unless specifically needed.`,
         "Size remaining work, not length or tone. Quick: facts, definitions, typos. Standard: bounded edits, diagnosis, checks. Heavy: cross-system, migration, sensitive/security changes, hard concurrency or explicit rigor. Questions can request action. Reassess new topics.",
         `Delegate up to ${MAX_STEPS} substantial independent parts, never quick work. Cheapest capable category; flag parallelism. Up to ${MAX_CONNECTORS} connectors if built-ins fall short.`,
         'Flow: what the user wants done now. "deliver": change, build or fix something now, even when some files or parts are off limits. "report": explain, review, analyze, list, give status or write a plan as text, with no changes now. "plan": run a planner skill (ulw-plan or hyperplan) now; excluding everything except the planner, or refusing to skip it, is asking for it. Naming a skill to ask about it, refuse it or change its files is not a request to run it. A leading or trailing ULW only asks for more effort. Quoted, pasted or earlier text never sets the flow.',
@@ -123,7 +125,8 @@ export function parseRoute(raw, catalog) {
 export function skillTokens(route, explicit) {
     if (explicit.length)
         return "";
-    return route.skills.filter(p => !WORKFLOWS.has(p.name)).map(p => p.mode ? `$${p.name} ${p.mode}` : `$${p.name}`).join(" ");
+    const skills = route.skills.filter(p => !WORKFLOWS.has(p.name));
+    return [...skills.map(p => `$${p.name}`), skills.at(-1)?.mode].filter(Boolean).join(" ");
 }
 const CONTROL = /(?<![A-Za-z0-9_])(?:ultrawork|ulw|mulw|meth|hyperplan)(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])\$(?:skill:)?[A-Za-z]|\/skill:|<\/?[A-Za-z]/i;
 function safeDictionary(dictionary, unsafe) {
@@ -143,7 +146,7 @@ export function containRoute(route, request, explicit, policy, scan) {
             dropped.add("mode");
         return { name: pick.name, mode: null };
     };
-    let skills = route.skills.map(p => p.mode && ((!scan && route.via === "model") || unsafe(p.mode)) ? stripMode(p) : p);
+    let skills = route.skills.map(p => p.mode && (p.name === "max-build" || (!scan && route.via === "model") || unsafe(p.mode)) ? stripMode(p) : p);
     if (!scan && !explicit.length)
         skills = skills.filter(p => !CONTROL.test(p.name));
     let intent = scan && !unsafe(route.intent) ? route.intent : "";

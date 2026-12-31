@@ -9,11 +9,16 @@ import { ASSISTANT_QUESTION, WORDING_ROWS } from "./tx-corpus.ts";
 import { useTempDir } from "./tmp.ts";
 
 const temp = useTempDir("tx-flow-");
-function fixture(config: object = {}, tools = ["request_user_input", "read"]) {
+interface Routing {
+	readonly skills: readonly string[];
+	readonly reply?: string;
+}
+
+function fixture(config: object = {}, tools = ["request_user_input", "read"], routing?: Routing) {
 	const agentDir = temp();
 	writeJsonAtomic(join(agentDir, "agent-mods", "tx.json"), config);
 	const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
-	const messages: { role: string; content: string }[] = [];
+	const messages: { role: string; content: string; toolName?: string; isError?: boolean }[] = [];
 	const manager = {
 		getSessionId: () => "s1", getLeafId: () => "leaf",
 		getBranch: async () => messages.map(message => ({ type: "message", message })),
@@ -22,14 +27,15 @@ function fixture(config: object = {}, tools = ["request_user_input", "read"]) {
 	let calls = 0;
 	tx({
 		on: (event: string, handler: (event: unknown, ctx: unknown) => unknown) => handlers.set(event, handler),
-		getCommands: () => [{ name: "skill:max-build", source: "skill" }],
-		getAllTools: () => tools.map(name => ({ name })), getActiveTools: () => tools, setThinkingLevel() {},
+		getCommands: () => (routing?.skills ?? ["max-build"]).map(name => ({ name: `skill:${name}`, source: "skill" })),
+		getAllTools: () => tools.map(name => name === "task" ? { name, description: "Available categories:\n- deep: Deep lane" } : { name }), getActiveTools: () => tools, setThinkingLevel() {},
 	} as unknown as ExtensionAPI, undefined, async () => {
 		calls++;
-		return '{"tier":"standard","intent":"Report only"}';
+		return routing ? routing.reply : '{"tier":"standard","intent":"Report only"}';
 	});
 	return {
 		messages, calls: () => calls, handlers, agentDir, manager,
+		last: () => JSON.parse(readFileSync(join(agentDir, "agent-mods/tx/last.json"), "utf8")),
 		async input(text: string, attribution = "user") {
 			const result = await handlers.get("input")!({ source: "interactive", attribution, text }, ctx) as { action: string; text?: string };
 			messages.push({ role: "user", content: result.text ?? text });
@@ -42,6 +48,99 @@ function fixture(config: object = {}, tools = ["request_user_input", "read"]) {
 		},
 	};
 }
+
+const coding = ["max-build", "programming", "debugging", "max-test", "max-fast", "refactor", "frontend", "visual-qa", "swarm"];
+const thin = JSON.stringify({ tier: "quick", flow: "deliver", skills: [] });
+
+test.each([
+	["결제 모듈을 새 아키텍쳐로 리팩토링해줘", undefined, "heavy", ["max-build", "refactor", "programming"]],
+	["프론트엔드 대시보드에 필터 추가하고 회귀 테스트도 작성해줘", undefined, "standard", ["max-build", "frontend", "visual-qa"]],
+	["add pagination to the products API", undefined, "standard", ["max-build", "programming"]],
+	["로그인 버그를 고쳐줘", thin, "standard", ["max-build", "debugging", "programming"]],
+	["캐시 모듈 구조 개선해줘", thin, "standard", ["max-build", "programming"]],
+	["구독 API 구현해줘", '{"tier":"standard","skills":["swarm"]}', "standard", ["max-build", "programming"]],
+	["debugging 없이 로그인 버그를 고쳐줘", thin, "standard", ["max-build", "programming"]],
+	["테스트 추가해줘", undefined, "standard", ["max-test"]],
+	["지금 프로젝트에 인증 기능 구현 ㄱㄱ", undefined, "heavy", ["max-build", "programming"]],
+	["앱 디자인을 구현해주세요", '{"tier":"standard","flow":"deliver","skills":["frontend","visual-qa"]}', "standard", ["max-build", "frontend", "visual-qa"]],
+	["화면 말고 CLI와 API를 추가하고 기존 아키텍처를 개선해주세요.", undefined, "heavy", ["max-build", "programming"]],
+	["로그인 화면 테스트만 진행해줘", undefined, "standard", ["max-test"]],
+	["로그인 화면 테스트만 진행해줘", thin, "standard", ["max-test"]],
+	["프론트엔드 화면 만들어줘. 회귀 테스트도 작성해줘.", undefined, "standard", ["max-build", "frontend", "visual-qa"]],
+	["UI 성능을 최적화해줘", undefined, "standard", ["max-fast"]],
+	["UI 성능을 최적화해줘", thin, "standard", ["max-fast"]],
+	["새로운 화면을 빠르게 구현해줘", thin, "standard", ["max-build", "frontend", "visual-qa"]],
+	["파일 변환기를 만들어줘", thin, "standard", ["max-build"]],
+	["구독 API 고쳐줘. 테스트는 실행하지 마.", undefined, "standard", ["max-build", "programming"]],
+	["권한 관리를 개선해주세요", thin, "heavy", ["max-build", "programming"]],
+	["인증 API를 만들고 단위 테스트 작성해줘", undefined, "heavy", ["max-build", "max-test", "programming"]],
+	["프로젝트를 분석해서 최적화 진행", thin, "standard", ["max-fast"]],
+] as const)("TX delivers %s through installed skills even without a usable skill selection", async (request, reply, tier, wanted) => {
+	const f = fixture({}, [], { skills: coding, reply });
+	const result = await f.input(`TX ${request}`);
+	expect(result.text?.split("\n")[0]).toBe([...wanted.map(name => `$${name}`), request].join(" "));
+	expect(f.last()).toMatchObject({ policy: { flow: "deliver" }, route: { tier } });
+	if (tier === "heavy") expect(f.last().policy.delivery).toBe("architecture");
+	expect(f.calls()).toBe(1);
+});
+
+test.each([
+	["$max-test dogfood 로그인 버그 고쳐줘", thin],
+	["고치지 마. 결제 모듈 아키텍처 분석만 해줘", thin],
+	["do not add caching to the API, explain the tradeoffs", undefined],
+	["리팩토링 방법 설명만 해줘", undefined],
+	["$ulw-plan 결제 API 구현해줘", thin],
+	["fix a typo in the API title", thin],
+	["구현하고 작업이 느려졌는데 왜 그런지 설명만 해줘", thin],
+	["기능을 구현하고 작업이 느려졌어. 왜 그럴까?", undefined],
+	["버그가 왜 생기는지 분석만 해줘", thin],
+	["캐시 구현 방법만 설명해줘", thin],
+	["기능 수정하지 말고 원인 알려줘", thin],
+	["no changes, just review the proposed fix", undefined],
+] as const)("automatic coding skills leave explicit, report, planner and quick requests alone: %s", async (text, reply) => {
+	const f = fixture({}, [], { skills: coding, reply });
+	expect((await f.input(`TX ${text}`)).text?.split("\n")[0]).toBe(text);
+	expect(f.last().policy.delivery).toBeUndefined();
+});
+
+test("an inline swarm invocation leaves worker selection to the skill, including a misleading router draft", async () => {
+	const f = fixture({}, ["task"], { skills: coding, reply: '{"tier":"heavy","flow":"deliver","skills":["max-build"],"delegation":[{"category":"deep","part":"work"}]}' });
+	const request = "API 구현해주세요 $swarm";
+	expect((await f.input(`TX ${request}`)).text?.split("\n")[0]).toBe(request);
+	expect(f.last().route).toMatchObject({ via: "explicit", skills: [{ name: "swarm" }], delegation: [] });
+});
+
+test("a verification restriction survives the final edit", async () => {
+	const f = fixture({}, [], { skills: coding, reply: thin });
+	await f.input("TX 필터 API 구현해줘. 테스트는 실행하지 마.");
+	f.messages.push({ role: "toolResult", toolName: "edit", isError: false, content: "" }, { role: "assistant", content: "반영했습니다." });
+	expect(await f.settle()).toBeUndefined();
+});
+
+test("only installed skills are added and library reference work uses the available docs connector", async () => {
+	const f = fixture({}, ["mcp_context7_query-docs"], { skills: ["programming"], reply: thin });
+	const result = await f.input("TX implement the cache API using the latest library docs");
+	expect(result.text?.split("\n")[0]).toBe("$programming implement the cache API using the latest library docs");
+	expect(f.last().route.connectors).toEqual(["mcp_context7"]);
+});
+
+test("a refused docs connector stays out even if the classifier returns it", async () => {
+	const f = fixture({}, ["mcp_context7_query-docs"], { skills: coding, reply: '{"flow":"deliver","tier":"standard","connectors":["mcp_context7"]}' });
+	await f.input("TX implement the API from the latest library docs without Context7");
+	expect(f.last().route.connectors).toEqual([]);
+});
+
+test.each([
+	["apply_patch", false, true], ["edit", false, true], ["write", true, false], ["eval", false, false], ["request_user_input", false, false],
+] as const)("an unchecked final edit gets one verification turn, respecting %s (error=%s)", async (toolName, isError, needsCheck) => {
+	const f = fixture({}, [], { skills: coding, reply: thin });
+	await f.input("TX implement pagination in the API");
+	f.messages.push({ role: "toolResult", toolName: "write", content: "", isError: false },
+		{ role: "toolResult", toolName, content: "", isError }, { role: "assistant", content: "구현했습니다." });
+	expect(await f.settle("completed", [{}])).toBeUndefined();
+	if (needsCheck) expect(await f.settle()).toMatchObject({ continue: true, entries: [{ type: "custom_message" }] });
+	expect(await f.settle()).toBeUndefined();
+});
 
 for (const row of WORDING_ROWS.filter(row => row.level === "purpose")) {
 	test(`${row.id} follow-through respects the requested scope: ${row.q}`, async () => {

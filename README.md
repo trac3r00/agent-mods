@@ -373,16 +373,28 @@ OmO does, then hands the agent a routing brief:
   agent extends, replaces or deletes them instead of building a second one. This is a word match without a model call.
 - **Reported problems.** A request about something broken points the agent at `max-test dogfood`: replay what the person
   did, then vary what could have mattered.
+- **Code delivery.** For a nontrivial coding request, TX checks the proposed skills against the work. A thin or
+  unavailable router can still select `max-build` with `debugging` for a defect, `refactor` for a structural change,
+  `frontend` and `visual-qa` for a UI, or `programming` for code. TX asks the lead to trace the real owner,
+  define success and failure, implement through callers and recheck after editing. Heavy changes add a design
+  comparison, state ownership, invariants and recovery. These are instructions, not a guarantee of correctness.
+  `TX 인증 기능 구현 ㄱㄱ` requests delivery; `TX 로그인 화면 테스트만 진행해줘` is test work, not a UI build.
+- **Building from references.** Try `TX https://example.org/a https://example.org/b 이걸 기반으로 변환기를 만들어`.
+  TX keeps the browser and build steps together even without a code keyword. It counts HTTP(S) links outside
+  code and asks the agent to connect each observation to a decision or flag inaccessible or irrelevant material.
+  A link is not permission to act. Heavy builds also ask for the important design choices, alternatives and
+  checks on combined work. Automatic `max-build` starts with your request, not a router-proposed subcommand.
+  Type `TX $max-build master …` to select that mode yourself.
 - **Skills.** Up to three installed skills, each with a mode only when the request asks for exactly that mode. The
   message becomes `$<skill> [mode] … <request>`, so OmO loads every chosen skill natively. A skill you name yourself
-  (`TX $max-qa …`) wins. With explicit picks, only their catalog descriptions go to the classifier;
+  (`TX $max-qa …`, or a recognized inline `$swarm`) wins. With explicit picks, only their catalog descriptions go to the classifier;
   browser availability and delegation choices still use the full inventory. TX never adds OmO's workflow skills
-  (`ultrawork`, `mass-ulw`, `ulw-plan`, `ulw-loop`, `ulw-execute`, `ulw-research`, `hyperplan`); type one yourself to
+  (`ultrawork`, `mass-ulw`, `ulw-plan`, `ulw-loop`, `ulw-execute`, `ulw-research`, `hyperplan`) or `swarm`; type one yourself to
   use it. Router text or a mode that would read as a workflow command is dropped.
 - **Subagents.** For standard and heavy work, up to five parts worth delegating, each with the cheapest OmO category
   that can do it (read from the `task` tool) and whether it can run in parallel.
-- **Connectors.** Up to four MCP servers or deferred tool groups the work needs (for example `mcp_context7` for
-  current library docs).
+- **Connectors.** Up to four MCP servers or deferred tool groups the work needs. When coding needs current library
+  docs, TX can recover an available `mcp_context7` even if the router omitted it. Refusing Context7 removes that choice.
 - **Browser.** One policy replaces each browser skill's own "prefer me" default. A browser you name (`use ego-browser`,
   `$aside-browser`, `Bun.WebView`) wins; "don't use Aside" or "ego-browser 말고" removes it. Otherwise Aside leads, then
   ego-browser, the omowright `browser` skill and `Bun.WebView`, skipping any that is not installed or not running.
@@ -435,14 +447,16 @@ Continuations like `TX 계속` also use those rules for flow.
 For implementation TX asks the agent to keep working after a progress update.
 For investigation it asks for a structured choice before starting extra work,
 when the question tool is available. Recognized change bans (for example `수정 금지`
-or `do not edit`) always block delivery, while some other ways to forbid changes,
-such as `고치지 마`, are left to the router. "~만" ("only") wording follows the
-router's answer. When the wording rules decide, only `보고만`, `분석만`, `조사만`,
-`검토만`, `계획만`, `설명만` and `리서치만` are treated as report-only (except forms
-like `계획만 말고`). `고치지 마` has no protection in those rules either, so
-`수정 금지` is the sure way.
+or `do not edit`), `고치지 마` and report-only wording such as `분석만` take precedence
+over a delivery suggestion. `계획만 말고 구현해줘` still asks for changes.
+Scope matters: `테스트는 수정하지 말고 버그만 고쳐줘` requests the fix.
 If a completed model turn ends with a recognized bare continuation
 question or implementation promise, TX can request **one** corrective turn.
+An automatically routed build can use that same turn to check a final successful
+`edit`, `write` or `apply_patch`, including when the next and last `eval`, `bash` or `powershell` result
+is a tool error. TX ignores `todo` bookkeeping. It asks the agent to reconcile uncertain effects, not replay
+the command. It cannot tell whether a successful tool call ran tests or whether they passed.
+Recognized test bans suppress this verification retry.
 This can use another model request. Cancellation, queued input, an actual
 question-tool result, recognized permission requests, planner requests and
 implementation requests with a named review (both below) suppress that retry.
@@ -473,7 +487,7 @@ It drops the router's intent, delegation and skill modes, and recognizes only pl
 | --- | --- | --- |
 | `view` | `OMO_TX_VIEW` | `inside` traces callers and invariants, `outside` checks a cold user journey and failure, `both` combines them. `auto` adds both on heavy work or resumption. |
 | `dictionary` | `OMO_TX_DICTIONARY` | `off` skips the restatement and its extra model call. On by default. |
-| `tools` | `OMO_TX_TOOLS` | `discover` prompts tool and skill discovery; `minimal` discourages redundant lookups. `auto` asks for discovery on work without a skill or connector. |
+| `tools` | `OMO_TX_TOOLS` | `discover` prompts tool and skill discovery; `minimal` discourages redundant lookups. `auto` looks for missing evidence on code delivery and work without a skill or connector. |
 
 These are guidance, not access controls. The decision record includes the
 resolved policy. They do not grant permissions or disable required checks.
