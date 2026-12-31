@@ -35,6 +35,20 @@ and linked procedures cost context only when loaded.
 
 ## Routing clusters
 
+The [maintenance prompt collection](../skills/max-build/references/maintenance.md)
+has ten ready-to-adapt requests with links to their sources. Use
+`$max-build prompt ask <idea>` to write one without running it. To perform
+one audit, ask the owning skill directly:
+
+| Question | Start here |
+| --- | --- |
+| Can we retain history? Which code or comments are dispensable? | `max-build` [audit prompts and evidence](../skills/max-build/references/maintenance.md) |
+| Which project principle and experiment would settle a design choice? | `max-build` [decision log](../skills/max-build/references/judgment.md#10-decision-log) |
+| Are we waiting on tools, compute or the product? What costs money? | `max-fast` [diagnosis and offline timing example](../skills/max-fast/references/diagnosis.md) |
+| Can we reproduce a repeated agent failure? | `$max-eval build` [session replay](../skills/max-eval/references/build.md#session-replay) |
+| Which open items still need attention? | `$finish-pr triage <repo>` [read-only queue review](../skills/finish-pr/references/triage.md) |
+| Which tests caught real faults? What shortens the CI critical path? | `max-test` [evidence review](../skills/max-test/ci-test-rebuild/references/audit.md) |
+
 `max-build`, `max-test`, `max-fast` and `max-qa` accept normal requests and
 explicit calls. `max-eval` requires explicit invocation.
 Describe the result; no mode name is required. Selection is a model decision,

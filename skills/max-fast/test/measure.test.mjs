@@ -86,6 +86,56 @@ describe("compare", () => {
 });
 
 describe("cli", () => {
+  test("waits ranks solo time, counts overlap once per run and excludes idle gaps", () => {
+    const entries = [
+      { run: 1, tool: "lint", startMs: 5, endMs: 8 },
+      { run: 2, tool: "lint", startMs: 0, endMs: 2 },
+      { run: 1, tool: "build", startMs: 0, endMs: 10 },
+      { run: 1, tool: "lint", startMs: 3, endMs: 7 },
+      { run: 1, tool: "build", startMs: 20, endMs: 24 },
+      { run: 1, tool: "build", startMs: 24, endMs: 26 },
+      { run: 1, tool: "build", startMs: 21, endMs: 22 },
+    ];
+    const result = cli("waits", json("calls.json", entries));
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), {
+      kind: "waits", runs: 2, calls: 7, callMs: 26, busyMs: 18, overlapMs: 6,
+      tools: [
+        { tool: "build", calls: 4, callMs: 17, soloMs: 10 },
+        { tool: "lint", calls: 3, callMs: 9, soloMs: 2 },
+      ],
+    });
+  });
+
+  test("waits rejects invalid spans, extra fields and free text without echoing row contents", () => {
+    const row = { run: 0, tool: "lint", startMs: 1, endMs: 4 };
+    for (const input of [
+      "private-payload", "[]", JSON.stringify([row, { ...row, endMs: 0 }]),
+      '[{"run":0,"tool":"lint","startMs":1700000000000.0001,"endMs":1700000000000}]',
+      '[{"run":1.0000000000000001,"tool":"lint","startMs":1,"endMs":4}]',
+      JSON.stringify([row, { ...row, startMs: null }]),
+      JSON.stringify([{ ...row, args: "private-payload" }]),
+      JSON.stringify([{ ...row, tool: "lint private-payload" }]),
+    ]) {
+      const result = spawnSync(process.execPath, [SCRIPT, "waits", "-"], { input, encoding: "utf8" });
+      assert.equal(result.status, 2, result.stderr);
+      assert.equal(result.stdout, "");
+      assert.doesNotMatch(result.stderr, /private-payload/);
+    }
+  });
+
+  test("waits accepts stdin and the result cannot be used as a benchmark", () => {
+    const input = JSON.stringify([{ run: 0, tool: "search", startMs: 120, endMs: 131 }]);
+    const result = spawnSync(process.execPath, [SCRIPT, "waits", "-"], { input, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.busyMs, 11);
+    const path = json("report.json", report);
+    const compared = cli("compare", path, path, "--min-gain", "1");
+    assert.equal(compared.status, 2);
+    assert.equal(compared.stdout, "");
+  });
+
   test("compare exits 0 on a pass and 1 on a fail, with a JSON verdict", () => {
     const b = json("before.json", timed([100, 101, 99]));
     const a = json("after.json", timed([10, 10, 10]));

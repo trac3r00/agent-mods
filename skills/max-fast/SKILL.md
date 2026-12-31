@@ -2,7 +2,7 @@
 name: max-fast
 description: "Speed up code or shrink it without breaking behavior. Use for latency, throughput or deleting half the code. Not for slow tests or CI (max-test)."
 metadata:
-  version: "1.3.0"
+  version: "1.4.0"
   status: "1.0 speed benchmark only; new selection behavior not yet compared"
 ---
 
@@ -13,6 +13,11 @@ usable result. For “search is slow”, trace the query through retrieval,
 ranking and rendering. Time to first response can improve while time to
 the correct results gets worse. Use the profiler to locate the cost, then
 check the same query, result IDs and ordering at the original endpoint.
+
+For historical compute or tool waits, an open-ended speed hunt or a cost audit,
+use [diagnosis](references/diagnosis.md). `measure.mjs waits` summarizes
+sanitized timings offline. An audit stops at evidence and proposed experiments;
+do not run the change procedure or the comparison command below.
 
 - **Diagnosis only:** report the workload, baseline and measured bottleneck.
   Stop before editing. If attribution is uncertain, say what remains unknown.

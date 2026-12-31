@@ -2,7 +2,7 @@
 name: max-build
 description: "Build and verify a finished deliverable end to end; modes prompt and master. Use for feature or product work. Not for QA alone (max-qa)."
 metadata:
-  version: "2.13.0"
+  version: "2.14.0"
   status: "unbenchmarked"
 ---
 
@@ -76,15 +76,15 @@ schema, auth and migration changes as decisions, not incidental cleanup.
 
 ### Choose the work and references
 
-Read [native.md](references/native.md) for the owner, size and available tools.
-State size, turn budget and triggered references in one line. Resolve names
-below under `references/`. Read only the matching sections with the project
-files. Revisit the choice when evidence changes it.
+Read [native.md](references/native.md) for the owner, size and tools.
+State size, budget and references in one line. Read matching sections under
+`references/` with the project files. Revisit as evidence changes.
 
 | Decision | Read |
 | --- | --- |
 | Terse or doubtful intent, before asking; past failures or reverts | intent.md; history-memory.md |
-| Complex work where an unproven premise or competing approaches could change the solution | intent.md §2 (First principles) |
+| Maintenance prompts, history retention, slop or comment audit | [maintenance.md](references/maintenance.md) |
+| Competing designs or a doubtful premise | intent.md §2 (First principles) |
 | Design trade-off or irreversible choice; product spanning screens | judgment.md; finished-product.md |
 | UI layout and interaction; TUI, debugging, refactoring, data, Git or loops | ui-probe.md; embedded-playbooks.md |
 | Parser, codec, validator, protocol or state machine | oracles.md |
