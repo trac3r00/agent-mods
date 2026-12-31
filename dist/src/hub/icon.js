@@ -20,23 +20,25 @@ function chunk(type, data) {
     return Buffer.concat([head, body, tail]);
 }
 export function iconPng(size) {
-    const rows = [];
+    const stride = 1 + size * 3;
+    const pixels = Buffer.alloc(size * stride);
     const center = (size - 1) / 2;
     const radius = size * 0.3;
+    const background = Buffer.from([10, 12, 16]);
+    const foreground = Buffer.from([155, 140, 255]);
     for (let y = 0; y < size; y++) {
-        const row = Buffer.alloc(1 + size * 3);
-        for (let x = 0; x < size; x++) {
-            const inside = Math.abs(x - center) + Math.abs(y - center) <= radius;
-            const [r, g, b] = inside ? [155, 140, 255] : [10, 12, 16];
-            row.set([r, g, b], 1 + x * 3);
+        const offset = y * stride + 1;
+        pixels.fill(background, offset, offset + size * 3);
+        const inset = Math.ceil(center + Math.abs(y - center) - radius);
+        if (2 * inset < size) {
+            pixels.fill(foreground, offset + 3 * inset, offset + 3 * (size - inset));
         }
-        rows.push(row);
     }
     const header = Buffer.alloc(13);
     header.writeUInt32BE(size, 0);
     header.writeUInt32BE(size, 4);
     header.set([8, 2, 0, 0, 0], 8);
-    return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", header), chunk("IDAT", deflateSync(Buffer.concat(rows))), chunk("IEND", Buffer.alloc(0))]);
+    return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", header), chunk("IDAT", deflateSync(pixels)), chunk("IEND", Buffer.alloc(0))]);
 }
 export const MANIFEST = JSON.stringify({
     name: "OmO",
