@@ -60,12 +60,34 @@ function windowForecast(window: UsageWindow, rows: readonly HistoryRow[], now: n
 /** The window that will run dry first at the recent pace; otherwise the one with quota about to expire unused. */
 export function forecastAccount(account: AccountUsage, rows: readonly HistoryRow[], now: number): AccountForecast | undefined {
 	const mine = rows.filter((row) => row.p === account.provider && row.a === account.account);
+	return forecastFromRows(account, mine, now);
+}
+
+function forecastFromRows(account: AccountUsage, mine: readonly HistoryRow[], now: number): AccountForecast | undefined {
 	const forecasts = account.windows
 		.filter((window) => window.id !== "extra_usage")
 		.map((window) => windowForecast(window, mine, now))
 		.filter((forecast): forecast is AccountForecast => forecast !== undefined);
 	const dry = forecasts.filter((f) => f.runsOutAt !== undefined).sort((a, b) => (a.runsOutAt ?? 0) - (b.runsOutAt ?? 0))[0];
 	return dry ?? forecasts.find((f) => f.unusedAtReset !== undefined);
+}
+
+export function forecastLookup(rows: readonly HistoryRow[], now: number): (account: AccountUsage) => AccountForecast | undefined {
+	const byProvider = new Map<string, Map<string, HistoryRow[]>>();
+	for (const row of rows) {
+		let byAccount = byProvider.get(row.p);
+		if (!byAccount) {
+			byAccount = new Map();
+			byProvider.set(row.p, byAccount);
+		}
+		let mine = byAccount.get(row.a);
+		if (!mine) {
+			mine = [];
+			byAccount.set(row.a, mine);
+		}
+		mine.push(row);
+	}
+	return (account) => forecastFromRows(account, byProvider.get(account.provider)?.get(account.account) ?? [], now);
 }
 
 function longestReset(account: AccountUsage): number | undefined {
