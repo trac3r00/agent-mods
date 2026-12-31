@@ -156,7 +156,7 @@ private npm registry; the public npm package stopped at 0.3.0.
 
 ### Fixed
 
-- The dashboard drops a DAG checkpoint as soon as its file mode changes, even on a filesystem that leaves the change time alone after `chmod`.
+- The dashboard rereads a DAG checkpoint when its file mode changes, so a `chmod` that revokes access is noticed even when the change time stays put.
 - Two quick `/mods` calls open one dashboard instead of starting two servers, and a session that ends while the dashboard is
   still starting no longer leaves its server running.
 - In a project with `.harness.json`, every `git push` and `gh pr create` in a command is checked, not only the first, and `--tags` and
