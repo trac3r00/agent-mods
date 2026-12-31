@@ -1,7 +1,7 @@
 ---
 name: optimize-omo-config
 description: "Inventory real OmO model access and draft evidence-backed routing proposals. Use when asked to optimize model routing. Not for first-run setup (onboarding)."
-version: 1.1.0
+version: 1.2.0
 ---
 
 # Optimize OmO configuration
@@ -21,10 +21,11 @@ of fabricated scores. If the user is away under `watcher`, record missing budget
 access or approval in plain text and keep going with independent inventory and
 analysis rather than opening question tools.
 
-"Routing", "a category" and "an agent" resolve to named records in the active
-config's native block: `[native].categories.<name>` and `[native].agents.<name>`
-(or an existing `[senpi]` block when no `[native]` exists). Record names are
-schema-driven, not a closed list, so take them from the installed host.
+"Routing", "a category" and "an agent" resolve to named records under
+`categories.<name>` and `agents.<name>`, at the root of a config file or in its
+`[native]` block (`[senpi]` when no `[native]` exists). A user file and project
+files can each define them. Record names are schema-driven, not a closed list, so
+take them from the installed host.
 
 ## Capture the real host
 
@@ -50,6 +51,22 @@ schema-driven, not a closed list, so take them from the installed host.
    test budget. Report every unavailable or unknown candidate with its reason, not
    just the winners.
 
+5. Ask the installed resolver which routes the config produces. Write each config
+   file as normalized JSON and the available models as `[{"provider", "id"}]`,
+   then run:
+
+   ```sh
+   node scripts/routes.mjs --resolver HOST/plugin/runtime/category-coverage/index.js \
+     --models models.json --config user.json --draft project.json
+   ```
+
+   List every config file in merge order: user file first (`{}` if there is
+   none), then project files from farthest to nearest. Pass the one file you may
+   edit as `--draft` and the rest as `--config`. Add `--profile NAME` if
+   `OMO_PROFILE` is set. The files are staged in a temporary home with prompt text
+   redacted; nothing live is read or written and no model is called. Exit 0 means
+   the host reported no findings, 1 means review the findings, 2 is invalid input.
+
 Each signal proves less than it looks like:
 
 | Signal | Doesn't prove |
@@ -69,15 +86,17 @@ model name, marketing tier, another provider's alias or OAuth availability.
 
 Create a local snapshot matching `references/snapshot.schema.json`. It's
 normalized JSON, not a live JSONC file. Keep the existing configuration unchanged
-as `existingConfig` and identify the actual active `[native]` or `[senpi]` block.
-Mark the target inventory complete only after inspecting the host. Snapshot
+as `existingConfig` (the `--draft` file) and copy the `effective` object from
+`routes.mjs` into `nativeContract.effective`. List exactly the targets it reports.
+Set `nativeContract.block` to where a target that nothing owns yet should go:
+`root`, or the harness block the file already has. Snapshot
 evidence must be real: the test fixtures are synthetic and **must never be used as
 recommendations or capability evidence**.
 
 For each target define one versioned `comparisonSet`: the same tasks, grading
 rubric, tool conditions and cost basis for every candidate. Record measured
-quality (0-100), trial count, strengths, weaknesses, observed time, cost per run
-and source references. Two benchmarks aren't interchangeable just because both
+quality (0-100), trial count, reasoning effort (`effort`), strengths, weaknesses,
+observed time, cost per run and source references. Two benchmarks aren't interchangeable just because both
 report a percentage. Unknown weaknesses stay unknown. `local:` references must
 resolve to an actual retained evidence ledger; the helper checks their shape, not
 the truth of their contents.
@@ -128,20 +147,28 @@ Freshness is measured against the snapshot's `capturedAt`, not today's clock. An
 old snapshot is replay evidence only: refresh access, balance and model-fact
 checks before claiming current usability or preparing an application-ready draft.
 
-Legacy `model`/`fallback_models`, per-model object settings, disabled targets and
-model-dependent overrides are never silently discarded. Their candidate rankings
-stay visible, but config replacement is marked `needs-review`. Resolve those cases
-against the current host contract and validate the resulting draft explicitly.
-Unrelated config and custom targets stay unchanged.
+Each recommendation's `route` separates what the host runs (`hostChain`) from the
+file layer and scope that own the choice (`owner`) and the configured models with
+their effort (`incumbents`). An accepted change is written where the owner is.
+Retained models keep their alias; a different measured effort is written out as
+`{model, reasoning}`. `changedTargets` is empty for a no-op.
+
+Targets the planner can't edit safely are marked `needs-review` and left
+unchanged, with their rankings still visible. `references/native-contract.md`
+lists the reasons. Resolve those cases against the current host contract and
+validate the resulting draft explicitly. Unrelated config and custom targets stay
+unchanged.
 
 ## Validate and independently review
 
 1. Run the helper twice and compare canonical output and snapshot hash. Run its
    tests, inspect the actual diff, and account for every requested role/category.
-2. Parse the proposed full config with the installed host's native validator or
-   supported dry-run. The helper validates only its snapshot/routing contract, not
-   every native config field. If the native validator can't be invoked safely,
-   report exactly which validation is missing and keep the proposal unapproved.
+2. Run `routes.mjs` again with `proposedConfig` as the `--draft` file. Require exit
+   0, or account for each finding, and check that every changed target's `runtime`
+   starts with its selected chain. That covers model exclusions too. `plan.mjs`
+   alone validates only its snapshot/routing contract, not every native config
+   field. If the native validator can't be invoked safely, report exactly which
+   validation is missing and keep the proposal unapproved.
 3. Get an independent review: OmO's native `review-work` skill, or a reviewer child
    (`omo-native-gate-reviewer`) on a different model from the one that wrote the
    proposal. Give it the sanitized proposal, policy, evidence ledger, current
