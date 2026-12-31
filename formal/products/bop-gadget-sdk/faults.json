@@ -1,0 +1,33 @@
+[
+  {
+    "guard": "queue room for a whole turn",
+    "file": "esp32/components/omo/omo_chat_gateway.c",
+    "from": "xQueueCreate(8,",
+    "to": "xQueueCreate(3,",
+    "breaks": "acceptedTurnIsAlwaysAnswered",
+    "steps": [
+      "begin",
+      "release",
+      "heardArrives",
+      "textArrives",
+      "connectionDies",
+      "poll"
+    ]
+  },
+  {
+    "guard": "the queue reset of an accepted turn",
+    "file": "esp32/components/omo/omo_chat_gateway.c",
+    "from": "    xQueueReset(s_events);\n    memset(&s_turn, 0, sizeof(s_turn));",
+    "to": "    memset(&s_turn, 0, sizeof(s_turn));",
+    "breaks": "acceptedTurnHearsOnlyItself",
+    "steps": [
+      "begin",
+      "uploadStalls",
+      "release",
+      "poll",
+      "begin",
+      "release",
+      "poll"
+    ]
+  }
+]

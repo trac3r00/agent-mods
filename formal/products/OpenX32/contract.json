@@ -1,0 +1,14 @@
+{
+  "sources": [
+    "src/confirm.rs",
+    "src/model.rs",
+    "src/params.rs",
+    "src/osc.rs",
+    "src/routing.rs",
+    "src/routing_opts.rs",
+    "src/console_params.rs",
+    "src/setup_params.rs"
+  ],
+  "model": "formal/products/OpenX32/contract.tla.ts",
+  "property": "SettledScreenMatchesMixer"
+}

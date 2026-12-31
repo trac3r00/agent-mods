@@ -204,7 +204,7 @@ test("a wrong stored password fails cleanly and leaves no session", async (t) =>
 test("a Keychain item not written by setup is reported, not used", { skip: !MAC && "Keychain items exist only on macOS" }, async (t) => {
   const f = await fixture(t);
   const kc = JSON.parse(readFileSync(join(f.dir, "keychain.json"), "utf8"));
-  kc["claude-mods-vaultwarden|" + HOST + "/master_password"] = "70c3a4";
+  kc["claude-mods-vaultwarden|" + HOST + "/master_password"] = "not-from-setup";
   writeFileSync(join(f.dir, "keychain.json"), JSON.stringify(kc));
   assert.equal((await f.json(["ensure"])).body.status, "keychain_error");
 });

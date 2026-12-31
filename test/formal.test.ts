@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import type { ExtensionAPI } from "@code-yeongyu/senpi";
 import { checkModel, loadModels, MANIFEST, selectedModels } from "../src/modules/intelligence/formal.ts";
 import { registerFormal } from "../src/modules/intelligence/formal-hook.ts";
@@ -50,7 +51,7 @@ test("React models track paired configs and reject escaping config links", async
 	if (linkFile(outside, join(root, "formal/Gate.cfg"))) await expect(checkModel(gate, { root })).rejects.toThrow("project-local");
 });
 
-function session(check?: typeof checkModel) {
+function session(check?: typeof checkModel, limits?: Parameters<typeof registerFormal>[2]) {
 	const { root, put } = project();
 	const handlers = new Map<string, Handler>();
 	const messages: string[] = [];
@@ -67,7 +68,7 @@ function session(check?: typeof checkModel) {
 	registerFormal(pi, check ?? (async (file) => {
 		ran.push(file);
 		return { status: "violation", detail: "firstSpent -> enableApi -> decide" };
-	}));
+	}), limits);
 	const start = () => handlers.get("agent_start")?.({}, ctx);
 	const end = (event = {}) => handlers.get("agent_end")?.(event, ctx);
 	return { put, messages, ran, start, end, revoke: () => { trust = false; } };
@@ -130,31 +131,43 @@ test("unified-TLA reports a shared edit once without merging two independent pro
 	expect(s.messages[0]).toContain("react-tla formal/Gate.tla");
 });
 
-test("shared edits overlap two checks and report in manifest order", async () => {
+test("a deferred edit is reported, then checked at the end of the next turn without another edit", async () => {
+	let busy: string | undefined = "this host is busy";
+	let released = 0;
+	const s = session(undefined, async () => ({ slot: { acquire: async () => busy, release: () => { released++; } } }));
+	await s.start();
+	s.put("router.ts", "edit");
+	await s.end();
+	expect(s.ran).toEqual([]);
+	expect(s.messages[0]).toContain("[deferred] not checked: this host is busy");
+	busy = undefined;
+	await s.start();
+	await s.end();
+	expect(s.ran).toEqual([model]);
+	await s.start();
+	await s.end();
+	expect(s.ran).toHaveLength(1);
+	expect(released).toBe(2);
+});
+
+test("shared edits run one check at a time in manifest order", async () => {
 	const files = [model, "second.tla.ts", "third.tla.ts"] as const;
-	const second = Promise.withResolvers<void>();
 	const completed: string[] = [];
 	let running = 0, peak = 0;
 	const s = session(async file => {
 		peak = Math.max(peak, ++running);
-		if (file === model) await second.promise;
+		await setImmediate();
 		completed.push(file);
-		if (file === files[1]) second.resolve();
 		running--;
 		return { status: "bounded", detail: "ok" };
 	});
 	s.put(MANIFEST, JSON.stringify(Object.fromEntries(files.map(file => [file, ["router.ts"]]))));
 	await s.start();
 	s.put("router.ts", "edit");
-	const deadline = setTimeout(() => second.resolve(), 2000);
-	try {
-		await s.end();
-		expect(completed).toEqual([files[1], files[0], files[2]]);
-		expect(peak).toBe(2);
-		expect([...(s.messages[0]?.match(/[\w/]+\.tla\.ts/g) ?? [])]).toEqual([...files]);
-	} finally {
-		clearTimeout(deadline);
-	}
+	await s.end();
+	expect(completed).toEqual([...files]);
+	expect(peak).toBe(1);
+	expect([...(s.messages[0]?.match(/[\w/]+\.tla\.ts/g) ?? [])]).toEqual([...files]);
 });
 
 posixTest("partial searches are inconclusive even with exit zero and a completed queue", async () => {
