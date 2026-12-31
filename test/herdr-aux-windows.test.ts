@@ -42,6 +42,7 @@ function host() {
 		focused: () => focus, panes: () => [pane], spaces: () => [space],
 		layout: () => ({ id: "panel", hidden: true, children: [{ id: "panel-body" }] }),
 		layoutOptions: () => ({}),
+		settings: () => ({ zoom: 1 }),
 		run: (cmd: string, args: { child?: string }) => effects.push(args.child ?? cmd),
 		watchFolder: (dir: string) => new Promise<string[]>((resolve) => watches.set(dir, resolve)),
 		readTextFile: async (path: string) => {

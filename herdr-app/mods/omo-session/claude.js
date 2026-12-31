@@ -618,7 +618,7 @@ export async function openClaudeMonitor(focus, taskId, name, cx) {
 export function claudeLaunch(commands, kind, text, model) {
   if (kind === "agent") return `Start one background subagent with the Agent tool for this task, then carry on with what you were doing. Task: ${text}`;
   const command = kind === "team" ? commands?.team : commands?.orchestrate;
-  if (!command) throw new Error("needs claude-mods: run its install.sh, then start Claude again");
+  if (!command) throw new Error("needs agent-mods: run its install.sh, then start Claude again");
   if (kind !== "team" && !/(?:^|[-_.])(astra|fable|mythos)(?:$|[-_.])/i.test(String(model ?? "").split("/").pop().split(":")[0].trim())) throw new Error("orchestrations plans only on Astra, Fable or Mythos. Switch the model in HUD, then try again");
   return `${command} ${kind === "runner" ? "Run this as one job on a runner (--where runner). " : ""}${text}`;
 }

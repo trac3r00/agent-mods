@@ -511,10 +511,13 @@ export default class Agents extends View {
   }
 
   // A file under the data folder: here, or on that machine (relative to its home) through herdr-core; null when absent.
-  readData(rel, on) {
-    return on
-      ? remoteText(`.omo/agent/agent-mods/${rel}`, on).catch(() => null)
-      : readTextFile(`${this.dir}/${rel}`).catch(() => null);
+  async readData(rel, on) {
+    try {
+      return await (on ? remoteText(`.omo/agent/agent-mods/${rel}`, on) : readTextFile(`${this.dir}/${rel}`));
+    } catch (error) {
+      if (typeof error?.message === "string" || typeof error === "string") return null;
+      throw error;
+    }
   }
 
   // Right-click on an agent or sub-agent row: what the Spaces list offers for its space, plus the agent's own actions.

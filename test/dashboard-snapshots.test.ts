@@ -9,10 +9,17 @@ import { rosterAgents, rosterRunners, writeRoster } from "../src/modules/dashboa
 import { Subagents } from "../src/modules/dashboard/watch.ts";
 import { JobBook } from "../src/modules/dashboard/jobs.ts";
 import { HEARTBEAT_MS, readJobs, writeJobs } from "../src/modules/dashboard/config.ts";
-import { readSessionAccount } from "../src/modules/dashboard/hud.ts";
+import { hudTotals, readSessionAccount } from "../src/modules/dashboard/hud.ts";
 import { sessionIdentityPath } from "../src/modules/usage/store.ts";
 
 const box = useTempDir("dashboard-snapshots-");
+
+test("HUD publishing preserves measured zeros without inventing missing usage or requests", () => {
+	expect(hudTotals(undefined)).toEqual({});
+	expect(hudTotals({ input: 100, output: 20, cacheRead: NaN, cacheWrite: -1, latestCacheHitRate: Infinity })).toEqual({ input: 100, output: 20 });
+	expect(hudTotals({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, latestCacheHitRate: 0 }, 0))
+		.toEqual({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, latestCacheHitRate: 0, requests: 0 });
+});
 
 test("HUD account uses the model provider's session selection rather than its routing pin", () => {
 	const root = box();

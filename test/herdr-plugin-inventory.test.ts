@@ -25,11 +25,16 @@ function host() {
 		[`${ROOT}/dashboard/plugins/t2.json`, snapshot("s2", { mcp: [{ name: "context7", kind: "stdio", target: "npx", source: `${HOME}/.omo/agent/mcp.json`, removable: true, status: "connected" }] })],
 	]);
 	const remote = new Map<string, string>([
-		["bob-mini:.omo/agent/agent-mods/dashboard/plugins/t9.json", JSON.stringify(snapshot("b9", { skills: [skill("bop", "/Users/bob/.agents/skills/bop/SKILL.md")], prompts: [] }))],
+		["bob-mini:.omo/agent/agent-mods/dashboard/plugins/t9.json", JSON.stringify(snapshot("b9", {
+			skills: [skill("bop", "/Users/bob/.agents/skills/bop/SKILL.md")], prompts: [],
+			mcp: [{ name: "bob-tools", source: "engine", status: "failed" }],
+		}))],
 		["bob-mini:/Users/bob/.agents/skills/bop/SKILL.md", "---\nname: bop\n---\n# Bop on bob-mini"],
 	]);
 	const hcCalls: string[] = [], execCalls: string[] = [], writes: string[] = [];
-	let focus: { space: string; tab: string; pane: string | null; terminal: string | null; shown: null } | null = null;
+	let focus: { space: string; tab: string; pane: string | null; terminal: string | null; shown: string | null } | null = null;
+	let machine: string | null = null;
+	let gate: Promise<void> | undefined;
 	const panes = [{ terminal: "t1", tab: "a", pane: "p1", app: "omo" }, { terminal: "t2", tab: "b", pane: "p2", app: null, program: { key: "shell" } },
 		{ terminal: "t3", tab: "c", pane: "p3", app: null, program: { key: "zsh" } }];
 	const terminals = [
@@ -61,7 +66,7 @@ function host() {
 		TextView: { markdown: (_id: string, text: string) => { drawn.push(text); return chain; } },
 		appHome: () => `${HOME}/.config/herdr-app`, home: () => HOME, settings: () => ({}), theme: () => new Proxy({}, { get: () => "#111111" }),
 		window: () => ({ visible: true, platform: "macos" }), nextCommand: () => new Promise(() => {}), watchFolder: () => new Promise(() => {}),
-		machines: () => machines, terminals: () => terminals, panes: () => panes, focused: () => focus, spaces: () => [],
+		machines: () => machines, terminals: () => terminals, panes: () => panes, focused: () => focus, spaces: () => [{ id: "sp", active: true, machine }],
 		readTextFile: async (path: string) => {
 			if (path.endsWith("/paths.json")) return null;
 			if (!local.has(path)) throw new Error("missing");
@@ -71,6 +76,7 @@ function host() {
 		core: { hc: async (args: string[]) => {
 			const key = `${args[3]}:${args.at(-1)}`;
 			hcCalls.push(key);
+			if (gate) await gate;
 			return remote.has(key) ? { code: 0, stdout: remote.get(key), stderr: "" } : { code: 1, stdout: "", stderr: "no such file" };
 		} },
 		exec: async (command: string, args: string[], options: { on?: string }) => {
@@ -101,15 +107,21 @@ function host() {
 		handler(null, cx);
 		await flush();
 	};
-	return { api, view, cx, local, remote, hcCalls, execCalls, writes, draw, click, clicks, setFocus: (terminal: string | null) => { focus = terminal ? { space: "sp", tab: panes.find((p) => p.terminal === terminal)!.tab, pane: "p", terminal, shown: null } : null; } };
+	return { api, view, cx, local, remote, hcCalls, execCalls, writes, draw, click, clicks,
+		hold: (pending: Promise<void>) => { gate = pending; },
+		space: (name: string | null) => { machine = name; focus = null; },
+		setFocus: (terminal: string | null, shown: string | null = null) => {
+			focus = terminal ? { space: "sp", tab: panes.find(p => p.terminal === terminal)?.tab ?? "remote", pane: "p", terminal, shown } : null;
+		} };
 }
 
-test("every machine's skills and MCP servers are grouped by source, with each host's missing data explained", async () => {
+test("only this host contributes sessions, sources and counts; missing data stays on its own host", async () => {
 	const h = host();
 	await h.draw();
 	const inv = h.view.inventory(h.cx);
-	expect(inv.hosts.map((x: { on: string | null }) => x.on)).toEqual([null, "bob-mini", "imac", "quiet", "win"]);
-	const [here, bob, imac, quiet, win] = inv.hosts;
+	expect(inv.hosts.map((x: { on: string | null }) => x.on)).toEqual([null]);
+	expect(h.hcCalls).toEqual([]);
+	const [here] = inv.hosts;
 	expect(here).toMatchObject({ sessions: 2, published: 2, notice: null });
 	expect(here.skills.map((g: { label: string }) => g.label)).toEqual(["~/.agents/skills", "~/.omo/agent/skills", "Prompt templates"]);
 	// One entry per skill even though both sessions publish it.
@@ -117,32 +129,48 @@ test("every machine's skills and MCP servers are grouped by source, with each ho
 	expect(here.skills[0].items[0]).toMatchObject({ name: "herdr", sessions: ["t1", "t2"] });
 	expect(here.mcp.map((g: { label: string }) => g.label)).toEqual(["~/.omo/agent/mcp.json", "OmO engine"]);
 	expect(here.mcp[0].items[0]).toMatchObject({ name: "context7", statuses: ["idle", "connected"] });
+	expect(inv.counts).toEqual({ skills: 2, prompts: 1, mcp: 2 });
+	const visit = async (name: string) => {
+		h.space(name);
+		const text = await h.draw();
+		expect(text).not.toContain("This computer");
+		expect(text).not.toContain("herdr skill");
+		const result = h.view.inventory(h.cx);
+		expect(result.hosts).toHaveLength(1);
+		return result.hosts[0];
+	};
+	const bob = await visit("bob-mini");
 	expect(bob).toMatchObject({ sessions: 1, published: 1, notice: null });
 	expect(bob.skills[0]).toMatchObject({ label: "~/.agents/skills", items: [{ name: "bop", sessions: ["bob-mini/t9"] }] });
+	expect(h.view.inventory(h.cx).counts).toEqual({ skills: 1, prompts: 0, mcp: 1 });
+	const imac = await visit("imac"), quiet = await visit("quiet"), win = await visit("win");
 	expect(imac.notice).toContain("imac is not connected");
 	expect(quiet.notice).toContain("No OmO session is running on quiet");
 	expect(win.notice).toContain("No plugin snapshot from win (1 OmO session)");
-	expect(inv.counts).toEqual({ skills: 3, prompts: 1, mcp: 4 });
 	// The offline machine is never read and an SSH client's launcher terminal is not taken for a session there.
 	expect(h.hcCalls.some((call) => call.startsWith("imac:") || call.includes("/t8.json"))).toBe(false);
 	expect(h.api.shortPath(h.api.skillSource("C:\\Users\\me\\.agents\\skills\\x\\SKILL.md"))).toBe("~\\.agents\\skills");
 	expect(h.api.skillSource("/opt/prompts/flat.md")).toBe("/opt/prompts");
 });
 
-test("without a focused session the panel browses all machines read-only and previews a remote SKILL.md on its machine", async () => {
+test("without a focused session a remote space previews only its own SKILL.md read-only", async () => {
 	const h = host();
+	h.space("bob-mini");
 	const text = await h.draw();
-	for (const shown of ["This computer", "bob-mini", "imac is not connected", "No plugin snapshot from win", "No OmO session in this tab"]) expect(text).toContain(shown);
-	await h.click("inv-skill-head-1-0-0");
+	expect(text).toContain("bob-mini");
+	expect(text).not.toContain("This computer");
+	await h.click("inv-skill-head-0-0-0");
 	const opened = await h.draw();
 	expect(opened).toContain("# Bop on bob-mini");
 	expect(h.execCalls).toContain("cat bob-mini:/Users/bob/.agents/skills/bop/SKILL.md");
 	expect(opened).toContain("focus an OmO session on bob-mini that lists it");
 	expect([...h.clicks.keys()].some((id) => id.startsWith("inv-skill-add-"))).toBe(false);
 	expect(h.writes).toEqual([]);
+	h.space(null);
+	expect(await h.draw()).not.toContain("Bop on bob-mini");
 });
 
-test("a focused session keeps its own view, and All machines adds only to that session for a skill it lists", async () => {
+test("a focused session keeps its own view and can only add skills on its host", async () => {
 	const h = host();
 	h.setFocus("t1");
 	expect(await h.draw()).toContain("This computer");
@@ -158,13 +186,44 @@ test("a focused session keeps its own view, and All machines adds only to that s
 	await h.click("inv-skill-add-0-0-0");
 	expect(h.writes).toHaveLength(1);
 	expect(h.writes[0]).toStartWith(`${ROOT}/dashboard/requests/t1/`);
-	// bob-mini's skill is not t1's: no add.
-	h.view.open = null;
-	await h.click("inv-skill-head-1-0-0");
-	await h.draw();
-	expect([...h.clicks.keys()].some((id) => id === "inv-skill-add-1-0-0")).toBe(false);
+	expect(await h.draw()).not.toContain("bob-mini");
+	expect(h.clicks.has("inv-skill-head-1-0-0")).toBe(false);
+	expect(h.hcCalls).toEqual([]);
 	await h.click("scope-session");
 	expect(await h.draw()).not.toContain("This computer");
+});
+
+test("a late remote response cannot replace local Skills, MCP servers or failed counts", async () => {
+	const h = host();
+	const gate = Promise.withResolvers<void>();
+	h.hold(gate.promise);
+	h.setFocus("t1", "bob-mini/t9");
+	expect(await h.draw()).toContain("Reading plugin snapshots from bob-mini");
+	expect(h.hcCalls).toContain("bob-mini:.omo/agent/agent-mods/dashboard/plugins/t9.json");
+	h.setFocus("t1");
+	gate.resolve();
+	const local = await h.draw();
+	expect(local).toContain("herdr skill");
+	expect(local).not.toContain("bop skill");
+	expect(local).not.toContain("1 failed");
+	await h.click("view-mcp");
+	const localMcp = await h.draw();
+	expect(localMcp).toContain("context7");
+	expect(localMcp).not.toContain("bob-tools");
+	h.setFocus("bob-mini/t9");
+	const remoteMcp = await h.draw();
+	expect(remoteMcp).toContain("bob-tools");
+	expect(remoteMcp).not.toContain("context7");
+	expect(remoteMcp).not.toContain("rea\n");
+	await h.click("view-skills");
+	const remote = await h.draw();
+	expect(remote).toContain("bop skill");
+	expect(remote).not.toContain("herdr skill");
+	expect(remote).toContain("1 failed");
+	await h.click("scope-session");
+	expect(await h.draw()).toContain("bop skill");
+	h.setFocus("t1");
+	expect(await h.draw()).not.toContain("bop skill");
 });
 
 test("a pending removal, an open add form and a drawn action never reach another or a replaced session", async () => {
@@ -236,7 +295,7 @@ test("session view supports 1-click skill use, type filters, and jumping from fa
 	expect(h.clicks.has("mcp-reconnect-1")).toBe(true);
 });
 
-test("plugins filters failed MCP in All machines, reconciles active/disabled counts, avoids stuck prompt filter and double empty states", async () => {
+test("plugins filters failed MCP on the current host, reconciles active/disabled counts, avoids stuck prompt filter and double empty states", async () => {
 	const h = host();
 	h.local.set(`${ROOT}/dashboard/plugins/t1.json`, snapshot("s1", {
 		prompts: [],

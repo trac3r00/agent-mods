@@ -148,8 +148,6 @@ const TERMINAL_NOTICE = "senpi-terminal:notification";
 const JOB_EVENT_LIMIT = 200;
 const FINAL_OUTPUT_LINES = 40;
 export const JOB_OUTPUT_ENTRY = "agent-mods.job-output";
-/** Sessions saved before the rename. */
-const OLD_JOB_OUTPUT_ENTRY = "omo-mods.job-output";
 
 /** Native tool results can arrive before the terminal completion notice. */
 export function backgroundOutput(event: ToolResultEvent): { id: string; lines: string[] } | undefined {
@@ -301,7 +299,7 @@ export function applyEntry(view: SessionView, entry: unknown): void {
 		return;
 	}
 	if (foldQuestionEntry(view, entry)) return;
-	if (entry.type === "custom" && (entry.customType === JOB_OUTPUT_ENTRY || entry.customType === OLD_JOB_OUTPUT_ENTRY)) {
+	if (entry.type === "custom" && entry.customType === JOB_OUTPUT_ENTRY) {
 		const data = isRecord(entry.data) ? entry.data : undefined;
 		if (typeof data?.id === "string" && Array.isArray(data.lines)) {
 			for (const line of data.lines.slice(-FINAL_OUTPUT_LINES)) {

@@ -1,9 +1,3 @@
-// Agent: a full-tab live monitor of one OmO subagent. Reads the feed agent-mods publishes for the task
-// (<data>/dashboard/feeds/<task>.json; watched here, polled on another machine): a header (agent, model, state, elapsed,
-// tokens and cost, context, progress), its todo phases and a timeline of everything it did (thinking, text, tool calls,
-// user messages, errors); click a row to expand it, right-click to inspect and copy it. Talks to the owning OmO session
-// through <data>/dashboard/requests/<owner>/ (message, stop), answered in <owner>.result.json. Opened by the Agents panel
-// (agent open) or by hand: herdr-app do tab.new '{"mod":"omo-agent-view","props":{"taskId":"st_..."}}'
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";

@@ -1,8 +1,3 @@
-// OmO: the session in the focused tab: what it is doing, where (folder, branch, session id, last run, clock), its
-// model and effort (click to pick another: a scrolling list of providers that fold open to their models, each
-// opening its effort levels), context and spend, its todo list, goal and stuck-turn watchdog. Reads what agent-mods publishes for each OmO terminal under
-// <data>/dashboard (hud/, owners/, plugins/) and <data>/control/watchdog/<session>.json; the session answers each
-// request in dashboard/requests/<terminal>.result.json (latest answer plus recent receipts).
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, TextView, InputState, Input } from "gpui-base";
@@ -148,10 +143,12 @@ function parseJson(raw) {
 
 async function readResult(dir, on, id, via) {
   const rel = `dashboard/requests/${safe(id)}.result.json`;
-  const raw = on || via
-    ? await readRemote(`.omo/agent/agent-mods/${rel}`, on, via).catch(() => null)
-    : await readTextFile(`${dir}/${rel}`).catch(() => null);
-  return parseJson(raw);
+  try {
+    return parseJson(await (on || via ? readRemote(`.omo/agent/agent-mods/${rel}`, on, via) : readTextFile(`${dir}/${rel}`)));
+  } catch (error) {
+    if (typeof error?.message === "string" || typeof error === "string") return null;
+    throw error;
+  }
 }
 
 // OmO's own goal store for a session: <sessionDir>/extensions/goal/<encoded session id>.json, whose objective may end
@@ -468,8 +465,6 @@ export default class OmoSession extends View {
     return { ...base, via, hud, plugins, watchdog, socket };
   }
 
-  // A terminal that `agent-mods runner` opened runs OmO on a runner over ssh: the launching machine's runner/spaces.json
-  // names its handoff and runner, and that session publishes its files there as handoff-<id>.
   runnerOf(on, id, workspace, cx) {
     const spaces = this.readFile("runner/spaces.json", on, cx);
     const space = Array.isArray(spaces) && [...spaces].reverse().find(s => s?.paneId === id || (on && s?.paneId === `${on}/${id}`));
@@ -483,7 +478,10 @@ export default class OmoSession extends View {
       const receipt = this.readFile(`runner/jobs/${space.jobId}/result/handoff.json`, on, cx);
       const row = Array.isArray(rows) && rows.find(r => r?.runner === space.runner && r.jobId === space.jobId);
       const ended = receipt?.id === space.jobId && receipt.cwd === space.remoteDir && receipt.state === "ended";
-      const state = ended ? (receipt.exitCode === 0 ? "completed" : "failed")
+      const decision = ended && receipt.result ? this.readFile(`runner/jobs/${space.jobId}/delivery.json`, on, cx) : null;
+      const verdict = decision?.jobId === space.jobId && decision.result === receipt.result &&
+        ["verified", "accepted", "reopened", "rejected", "inconclusive", "stale"].includes(decision.state) ? decision.state : "collected, not verified";
+      const state = ended ? (!Number.isInteger(receipt.exitCode) ? "unknown" : receipt.exitCode === 0 ? verdict : "failed")
         : row && Date.now() - row.checkedAt < 180_000 ? row.state
         : Date.now() - space.openedAt < 180_000 ? "starting" : "unknown";
       return { id: `handoff-${space.jobId}`, openedAt: space.openedAt, job: { ...row, state, runner: space.runner, cwd: space.remoteDir,
@@ -817,17 +815,22 @@ export default class OmoSession extends View {
 
     const ctxPct = typeof hud.context?.percent === "number" ? hud.context.percent : null;
     const totals = hud.totals;
-    const prompt = totals ? totals.input + totals.cacheRead + totals.cacheWrite : 0;
+    const counts = [totals?.input, totals?.cacheRead, totals?.cacheWrite, totals?.output];
+    const measured = counts.filter(Number.isFinite);
+    const prompt = counts.slice(0, 3).every(Number.isFinite) ? totals.input + totals.cacheRead + totals.cacheWrite : null;
     const sessionHit = prompt > 0 ? (totals.cacheRead / prompt) * 100 : null;
+    const partial = measured.length !== counts.length;
+    const tokens = measured.length ? compact(measured.reduce((sum, n) => sum + n, 0)) + (partial ? "+" : "") : "–";
     const usage = receipt ? null : v_flex()
-      .child(section("mods/workspace-chrome/monitor.svg", "CONTEXT", ctxPct === null ? found.claude && hud.context ? `${compact(hud.context.tokens)} tokens` : "" : `${compact(hud.context.tokens)} / ${compact(hud.context.window)}`))
+      .child(section("mods/workspace-chrome/monitor.svg", "CONTEXT", ctxPct === null ? Number.isFinite(hud.context?.tokens) ? `${compact(hud.context.tokens)} tokens` : "Unavailable" : `${compact(hud.context.tokens)} / ${compact(hud.context.window)}`))
       .when(ctxPct !== null, (el) => el.child(h_flex().gap(14).items_center()
         .child(div().flex_none().w(76).text_size(28).font_semibold().text_color(level(ctxPct)).child(`${ctxPct.toFixed(0)}%`))
         .child(div().flex_1().min_w(0).child(meter("ctx-meter", ctxPct, level(ctxPct))))))
       .when(Boolean(totals), (el) => el.child(h_flex().pt(14).gap(10)
         .child(tile("req", "REQUESTS", typeof totals.requests === "number" ? String(totals.requests) : "–", "this session"))
-        .child(tile("hit", "CACHE HIT", typeof totals.latestCacheHitRate === "number" ? `${totals.latestCacheHitRate.toFixed(1)}%` : "–", sessionHit === null ? "last request" : `last · ${sessionHit.toFixed(1)}% session`, typeof totals.latestCacheHitRate === "number" ? level(100 - totals.latestCacheHitRate) : t.dim))
-        .child(tile("tok", "TOKENS", compact(totals.input + totals.output + totals.cacheRead + totals.cacheWrite), `in ${compact(totals.input)} · out ${compact(totals.output)}`))))
+        .child(tile("hit", "CACHE HIT", Number.isFinite(totals.latestCacheHitRate) ? `${totals.latestCacheHitRate.toFixed(1)}%` : "–", sessionHit === null ? "last request" : `${sessionHit.toFixed(1)}% session`, Number.isFinite(totals.latestCacheHitRate) ? level(100 - totals.latestCacheHitRate) : t.dim))
+        .child(tile("tok", "TOKENS", tokens, Number.isFinite(totals.input) && Number.isFinite(totals.output)
+          ? `in ${compact(totals.input)} · out ${compact(totals.output)}` : measured.length ? "Partial count" : "Unavailable"))))
       .when(Boolean(found.claude) && typeof hud.cost === "number", (el) => el.child(h_flex().pt(10).child(tile("cost", "API PRICE", `$${hud.cost.toFixed(2)}${hud.costFresh ? "" : "+"}`, hud.costFresh ? "what this session costs at API prices" : "last recorded; the newest replies are not in it yet"))));
 
     const todos = (Array.isArray(hud.todos) ? hud.todos : []).filter((p) => (p.tasks ?? []).length);

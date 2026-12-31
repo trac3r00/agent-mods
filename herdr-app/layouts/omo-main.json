@@ -223,12 +223,6 @@
       "description": "Show the HUD tab (the focused OmO or Claude Code session) in the right panel.",
       "default": true
     },
-    "panel_quota": {
-      "kind": "switch",
-      "label": "Quota tab",
-      "description": "Show the Quota tab in the right panel.",
-      "default": true
-    },
     "panel_agents": {
       "kind": "switch",
       "label": "Agents tab",
@@ -437,13 +431,6 @@
                           "type": "block",
                           "content": {
                             "mod": "omo-session"
-                          }
-                        },
-                        {
-                          "id": "quota",
-                          "type": "block",
-                          "content": {
-                            "mod": "omo-quota"
                           }
                         },
                         {

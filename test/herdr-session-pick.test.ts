@@ -218,7 +218,6 @@ test.each(PANELS)("%s reads a file again when an earlier read never answered", a
 	}
 });
 
-// `agent-mods runner` on bob-mini opened terminal t7 running OmO on omo-runner-02, which publishes as handoff-h7.
 test("omo-session shows a runner session through the launching machine's runner records, over ssh", async () => {
 	const bob = new Map<string, string>([
 		[".omo/agent/agent-mods/runner/spaces.json", JSON.stringify([{ runner: "omo-runner-02", paneId: "t7", handoffId: "h7", remoteDir: "/src", workspaceId: "w", openedAt: 1 }, { runner: "omo-runner-02", paneId: "t8", remoteDir: "/src", workspaceId: "w", openedAt: 2 }])],
@@ -289,6 +288,10 @@ test.each(["t7", "bob-mini/t7"])("isolated runner %s reads its launcher's job, w
 		expect(await pick()).toMatchObject({ job: { state: "offline" } });
 		const result = join(dir, "runner", "jobs", id, "result");
 		mkdirSync(result, { recursive: true });
+		writeFileSync(join(result, "handoff.json"), JSON.stringify({ id, cwd, state: "ended", exitCode: 0, updatedAt: now, result: "a".repeat(64) }));
+		expect(await pick()).toMatchObject({ job: { state: "collected, not verified", exitCode: 0 } });
+		writeFileSync(join(result, "../delivery.json"), JSON.stringify({ jobId: id, state: "verified", result: "a".repeat(64) }));
+		expect(await pick()).toMatchObject({ job: { state: "verified" } });
 		writeFileSync(join(result, "handoff.json"), JSON.stringify({ id, cwd, state: "ended", exitCode: 7, updatedAt: now }));
 		expect(await pick()).toMatchObject({ job: { state: "failed", exitCode: 7 } });
 		expect(calls.every(c => c === "bob-mini:cat")).toBe(true);
