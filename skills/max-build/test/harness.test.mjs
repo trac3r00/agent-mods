@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { removedExports, usersOf } from "../scripts/harness-core.mjs";
 import { env, repo } from "./harness-project.mjs";
 
 const rule = (extra) => JSON.stringify({ goals: ["stay small"], rules: [{ id: "no-orm", level: "block", paths: ["src/**"], pattern: "\\bprisma\\b", why: "SQL stays visible.", instead: "write the query", ...extra }] });
@@ -105,6 +106,15 @@ test("tests are found through imports, script URLs and helpers, and an unreached
   const { out } = r.harness("check");
   assert.ok(out.includes("tests to run: test/api.test.js test/cli.test.js"), out.join("\n"));
   assert.deepEqual(out.filter((line) => line.startsWith("no test reaches")), ["no test reaches src/alone.js within 3 imports -> add one, or say how it was checked"]);
+});
+
+test("a body-only edit does not search the project for broken imports", (t) => {
+  const files = new Map([["src/a.ts", "export const a = 2;"], ["src/b.ts", 'import { a } from "./a.ts";']]);
+  const visits = t.mock.method(files, Symbol.iterator);
+  const removed = removedExports("export const a = 1;", files.get("src/a.ts"));
+  assert.deepEqual(usersOf("src/a.ts", removed, files), []);
+  assert.equal(visits.mock.callCount(), 0);
+  assert.deepEqual(usersOf("src/a.ts", ["a"], files), [{ path: "src/b.ts", number: 1, name: "a" }]);
 });
 
 test("a removed export with users blocks; a deleted file still named in docs is stale", (t) => {

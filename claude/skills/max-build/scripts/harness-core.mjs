@@ -176,6 +176,7 @@ export function removedExports(before, after) {
 
 export function usersOf(path, names, files) {
   const wanted = new Set(names);
+  if (wanted.size === 0) return [];
   const out = [];
   for (const [from, text] of files) {
     if (from === path || !SCRIPT.test(from)) continue;
