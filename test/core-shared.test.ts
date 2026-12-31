@@ -15,6 +15,7 @@ import { engineEntryCandidates } from "../src/shared/engine.ts";
 import { brandFromCommandLine, engineRootsFor, isSessionHost, omoAiRootFrom, omoVersion } from "../src/shared/paths.ts";
 import { onBeforeAgentStart } from "../src/shared/preview.ts";
 import { checkOmoUpdate, checkStandaloneUpdate, compareReleaseVersions } from "../src/shared/omo-update.ts";
+import { compareEngineVersions } from "../src/shared/versions.ts";
 import { readOmoVersionInfo, refreshOmoVersionInfo, versionCachePath } from "../src/shared/version.ts";
 
 const roots: string[] = [];
@@ -407,4 +408,11 @@ test("host update answers take precedence and prereleases never use registry fal
 	expect(await checkOmoUpdate("5.1.46-beta.1", { hostCheck: async () => undefined, fetchImpl })).toEqual({ source: "none" });
 	expect(requests).toBe(1);
 	expect(compareReleaseVersions("5.1.46-beta.1", "5.1.45")).toBeUndefined();
+});
+
+test("engine builds order by day, then by build serial", () => {
+	expect(compareEngineVersions("2026.12.9", "2026.12.19-12")).toBeLessThan(0);
+	expect(compareEngineVersions("2026.12.23-4", "2026.12.23")).toBeGreaterThan(0);
+	expect(compareEngineVersions("2026.12.23-4", "2026.12.22-7")).toBeGreaterThan(0);
+	expect(compareEngineVersions("2026.12.23-4", "2026.12.23-4")).toBe(0);
 });
