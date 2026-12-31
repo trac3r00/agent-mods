@@ -1,4 +1,9 @@
 {
+  "formal/arranger.tla.ts": [
+    "src/modules/herdr/arranger.ts",
+    "test/arranger-reads.test.mjs",
+    "test/ui-herdr.test.ts"
+  ],
   "formal/premise.tla.ts": [
     "src/modules/intelligence/premise.ts",
     "test/intelligence-premise.test.ts"
