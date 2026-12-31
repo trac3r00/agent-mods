@@ -348,7 +348,7 @@ with patch.object(module, "run_script", side_effect=fake):
 result = {}
 for name, body in bodies.items():
     # Run only the guard, against an application that is certainly not running: it must refuse natively.
-    guard = body.split("\n")[0].replace('"Spotify"', '"ClaudeModsNoSuchAppQA"')
+    guard = body.split("\n")[0].replace('"Spotify"', '"AgentModsNoSuchAppQA"')
     guarded = guard.startswith("if application")
     native = subprocess.run(["osascript", "-e", guard], capture_output=True, text=True) if guarded else None
     result[name] = {"guarded": guarded, "refuses": bool(native and native.returncode != 0 and "9902" in native.stderr)}

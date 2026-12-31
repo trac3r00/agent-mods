@@ -121,7 +121,7 @@ the saved password, report it and stop; don't try other items.
 
 ## Security model (tell the user when setting up)
 
-- The master password and API key sit in the macOS login Keychain as `claude-mods-vaultwarden` items (base64
+- The master password and API key sit in the macOS login Keychain as `agent-mods-claude-vaultwarden` items (base64
   behind a `vw1:` prefix, written over stdin). Windows keeps them in files encrypted for this account
   (DPAPI), Linux in the desktop keyring, or, where none answers, in unencrypted files only this account can
   read; both sit in `secrets/` beside the session file. Any program running as this user can read them while

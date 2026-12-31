@@ -80,12 +80,12 @@ async function fixture(t, { state = "loggedin", keychain = true } = {}) {
   writeFileSync(join(dir, "security"), FAKE_SECURITY, { mode: 0o755 });
   writeFileSync(join(dir, "items.json"), JSON.stringify(ITEMS));
   writeFileSync(join(dir, "state"), state);
-  const secrets = secretStore({ service: "claude-mods-vaultwarden", dir: join(dir, "state-dir", "secrets"), ...(WINDOWS ? {} : { run: async () => ({ code: 127, stdout: "", stderr: "" }) }) });
+  const secrets = secretStore({ service: "agent-mods-claude-vaultwarden", dir: join(dir, "state-dir", "secrets"), ...(WINDOWS ? {} : { run: async () => ({ code: 127, stdout: "", stderr: "" }) }) });
   if (keychain && !MAC) for (const [name, value] of Object.entries({ client_id: CLIENT_ID, client_secret: CLIENT_SECRET, master_password: PASSWORD })) await secrets.set(HOST + "/" + name, value);
   if (keychain && MAC) writeFileSync(join(dir, "keychain.json"), JSON.stringify({
-    ["claude-mods-vaultwarden|" + HOST + "/client_id"]: stored(CLIENT_ID),
-    ["claude-mods-vaultwarden|" + HOST + "/client_secret"]: stored(CLIENT_SECRET),
-    ["claude-mods-vaultwarden|" + HOST + "/master_password"]: stored(PASSWORD),
+    ["agent-mods-claude-vaultwarden|" + HOST + "/client_id"]: stored(CLIENT_ID),
+    ["agent-mods-claude-vaultwarden|" + HOST + "/client_secret"]: stored(CLIENT_SECRET),
+    ["agent-mods-claude-vaultwarden|" + HOST + "/master_password"]: stored(PASSWORD),
   }));
   const withoutKeyring = dir;
   const system = Object.fromEntries(["SystemRoot", "PATHEXT", "TEMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA"].flatMap((name) => process.env[name] ? [[name, process.env[name]]] : []));
@@ -204,7 +204,7 @@ test("a wrong stored password fails cleanly and leaves no session", async (t) =>
 test("a Keychain item not written by setup is reported, not used", { skip: !MAC && "Keychain items exist only on macOS" }, async (t) => {
   const f = await fixture(t);
   const kc = JSON.parse(readFileSync(join(f.dir, "keychain.json"), "utf8"));
-  kc["claude-mods-vaultwarden|" + HOST + "/master_password"] = "not-from-setup";
+  kc["agent-mods-claude-vaultwarden|" + HOST + "/master_password"] = "not-from-setup";
   writeFileSync(join(f.dir, "keychain.json"), JSON.stringify(kc));
   assert.equal((await f.json(["ensure"])).body.status, "keychain_error");
 });
