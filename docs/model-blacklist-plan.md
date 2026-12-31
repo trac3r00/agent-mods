@@ -1,5 +1,12 @@
 # Model blacklist: gated implementation plan
 
+> Role: the plan and checklist of the original implementation, kept as recorded. It is
+> not a task list to resume: the unchecked boxes are its state at the time, and its
+> counts, versions and gaps are not current. Use the [live guide](model-blacklist.md) for
+> behavior, commands, source files and current tests, and the
+> [verification record](model-blacklist-qa.md) for outcomes. Do not rerun the delegation
+> or inference probes below without the user's approval; they spend quota.
+
 ## User and ideal state
 
 The user is the owner of this OmO installation. They want to keep OmO's shipped
@@ -25,7 +32,8 @@ The ideal state is:
 
 - `DESIGN.md` and `CONTRIBUTING.md` were read before changes.
 - `package.json` defines `npm run check`: typecheck, build, Bun tests, skill tests.
-  There is no separate lint command.
+  There is no separate lint command. (Historical: `check` now runs
+  `scripts/compat.ts --check`, and the older chain is `check:linked`.)
 - Baseline `omo doctor` reports all 10 task categories usable, but exits 1:
   expected senpi `2026.10.10-11`, found global package `2026.10.10-6`.
   This mismatch predates this work; upgrading is outside scope.

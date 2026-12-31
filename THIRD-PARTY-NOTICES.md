@@ -1,7 +1,7 @@
 # Third-party notices
 
-omo-mods itself is under the [MIT License](LICENSE). Its runtime-repair recipes and patches in `src/modules/repair/` (and the
-built copies in `dist/`) contain short excerpts of Senpi and OmO, **modified by omo-mods**. The hushout and tstack sections name the
+agent-mods itself is under the [MIT License](LICENSE). Its runtime-repair recipes and patches in `src/modules/repair/` (and the
+built copies in `dist/`) contain short excerpts of Senpi and OmO, **modified by agent-mods**. The hushout and tstack sections name the
 files adapted from them. All of these stay under their own licenses.
 
 ## Senpi

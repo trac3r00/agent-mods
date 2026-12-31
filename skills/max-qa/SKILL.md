@@ -19,6 +19,7 @@ choice remains unclear. Use the named mode or select by requested output.
 
 | What the user needs | Procedure |
 | --- | --- |
+| Check an Apple app or Safari layout across Mac, iPhone and iPad | Run the `$max-test` Apple matrix for the requested destinations, then exercise the journey. A text match alone does not prove layout quality. |
 | Does this release work? | [dft](dft/MODE.md): exercise real journeys. Do not create a release script. |
 | What will count as done? | [loe](loe/MODE.md): define observable acceptance criteria and exclusions before work. |
 | Build a reusable release check | [preflight](preflight/MODE.md): derive one script from the roadmap and Rules.md. |
