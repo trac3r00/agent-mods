@@ -429,8 +429,8 @@ test("current MCP refresh preserves running summaries and still invalidates idle
 		activeToolNamesChanged&&this._extensionBindingPromptReadiness===void 0&&(this._noteCompactionInvalidated(),this.abortCompaction(),this._incrementMessageRevision());
 	}`;
 	put(path, stock);
-	expect((await hotfixStatus(f.engineRoot, fix)).state).toBe("not-applicable");
-	put(join(f.engineRoot, "package.json"), JSON.stringify({ name: "@code-yeongyu/senpi", version: "2026.12.19-12" }));
+	put(join(f.engineRoot, "package.json"), JSON.stringify({ name: "@code-yeongyu/senpi", version: "2026.12.23-4" }));
+	expect((await hotfixStatus(f.engineRoot, fix)).state).toBe("pending");
 	const options = { stateRoot: f.stateRoot };
 	await applyHotfix(f.engineRoot, fix, options);
 	const { refresh } = await import(path);
@@ -452,6 +452,19 @@ test("current MCP refresh preserves running summaries and still invalidates idle
 	}
 	await revertHotfix(f.engineRoot, fix, options);
 	expect(readFileSync(path, "utf8")).toBe(stock);
+});
+
+test("hotfix edit sets follow the engine bytes, not a version key", async () => {
+	const source = readFileSync(new URL("../src/modules/repair/hotfix.ts", import.meta.url), "utf8");
+	expect(source.includes("versionEdits"), "match hotfix variants from the file bytes; a version key skips later engines that kept the same code").toBe(false);
+	const f = fixture();
+	const fix = HOTFIXES.find((entry) => entry.id === "compaction-tool-refresh")!;
+	const path = join(f.engineRoot, fix.dir, "session-worker.js");
+	put(path, `export function refresh(activeToolNamesChanged) {
+		activeToolNamesChanged&&this._extensionBindingPromptReadiness===void 0&&(this._noteCompactionInvalidated(),this.abortCompaction(),this._incrementMessageRevision());
+	}`);
+	put(join(f.engineRoot, "package.json"), JSON.stringify({ name: "@code-yeongyu/senpi", version: "2026.12.22-7" }));
+	expect((await hotfixStatus(f.engineRoot, fix)).state).toBe("pending");
 });
 
 test("late MCP registration cannot cancel a paused turn or stale its summary", async () => {

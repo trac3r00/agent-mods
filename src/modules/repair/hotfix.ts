@@ -42,7 +42,8 @@ export interface Hotfix {
 	readonly summary: string;
 	readonly dir: string;
 	readonly edits: readonly HotfixEdit[];
-	readonly versionEdits?: Readonly<Record<string, readonly HotfixEdit[]>>;
+	/** Alternate exact edits for a later engine whose bytes changed. The matching set is chosen from the file, never from a version key. */
+	readonly variants?: readonly (readonly HotfixEdit[])[];
 }
 
 function toolRefresh(invalidate: string): HotfixEdit {
@@ -115,7 +116,7 @@ export const HOTFIXES: readonly Hotfix[] = [
 		summary: "Keep a running summary and its continuation when late MCP registration refreshes the active tools",
 		dir: join("dist", "bundle", "chunks"),
 		edits: [toolRefresh("")],
-		versionEdits: { "2026.12.19-12": [toolRefresh("this._noteCompactionInvalidated(),")] },
+		variants: [[toolRefresh("this._noteCompactionInvalidated(),")]],
 	},
 	{
 		id: "host-session-reclaim",
@@ -184,11 +185,16 @@ function engineVersion(engineRoot: string): string {
 
 type ScannedFile = HotfixFileStatus & { readonly edits: readonly HotfixEdit[]; text: string };
 
-function bundleEdits(root: string, hotfix: Hotfix): readonly HotfixEdit[] {
-	const variants = hotfix.versionEdits;
-	if (!variants) return hotfix.edits;
-	const version = engineVersion(root);
-	return Object.hasOwn(variants, version) ? variants[version]! : hotfix.edits;
+function editSets(hotfix: Hotfix): readonly (readonly HotfixEdit[])[] {
+	return hotfix.variants ? [hotfix.edits, ...hotfix.variants] : [hotfix.edits];
+}
+
+/** The edit set whose before or after text is in this file. Two matching sets is a conflict: the file is not one reviewed shape. */
+function matchingEdits(text: string, hotfix: Hotfix): readonly HotfixEdit[] | "conflict" | undefined {
+	const hits = editSets(hotfix).filter((edits) => edits.some(({ before, after }) => text.includes(before) || text.includes(after)));
+	if (hits.length === 0) return undefined;
+	if (hits.length > 1) return "conflict";
+	return hits[0];
 }
 
 async function scan(engineRoot: string, hotfix: Hotfix): Promise<{ files: ScannedFile[]; conflicts: string[] }> {
@@ -196,11 +202,15 @@ async function scan(engineRoot: string, hotfix: Hotfix): Promise<{ files: Scanne
 	const files: ScannedFile[] = [];
 	const conflicts: string[] = [];
 	if (!existsSync(dir)) return { files, conflicts };
-	const edits = bundleEdits(engineRoot, hotfix);
 	for (const name of readdirSync(dir).filter((entry) => entry.endsWith(".js")).sort()) {
 		const path = join(dir, name);
 		const text = await readFile(path, "utf8");
-		if (!edits.some(({ before, after }) => text.includes(before) || text.includes(after))) continue;
+		const edits = matchingEdits(text, hotfix);
+		if (!edits) continue;
+		if (edits === "conflict") {
+			conflicts.push(path);
+			continue;
+		}
 		const result = classify(text, edits);
 		if (result === "conflict") conflicts.push(path);
 		else if (result) files.push({ path, edits, pending: result.pending, text });
@@ -269,7 +279,8 @@ export async function revertHotfix(engineRoot: string, hotfix: Hotfix, options: 
 		let restored = readFileSync(backup, "utf8");
 		for (const sibling of HOTFIXES) {
 			if (sibling.id === hotfix.id || sibling.dir !== hotfix.dir) continue;
-			const edits = bundleEdits(engineRoot, sibling);
+			const edits = matchingEdits(file.text, sibling);
+			if (!edits || edits === "conflict") continue;
 			const live = classify(file.text, edits);
 			if (!live || live === "conflict" || live.pending.length) continue;
 			const base = classify(restored, edits);
@@ -361,7 +372,7 @@ export async function ensureHotfixes(engineRoot: string, dataDir: string, agentD
 	const targets = checkedTargets(engineRoot, agentDir);
 	const stamp = (): string => targets.flatMap((root) => HOTFIXES.map((hotfix) => {
 		const dir = join(root, hotfix.dir);
-		const variant = hotfix.versionEdits ? digest(JSON.stringify(bundleEdits(root, hotfix))) : "";
+		const variant = hotfix.variants ? digest(JSON.stringify(editSets(hotfix))) : "";
 		return `${root}/${hotfix.id}:${variant}:${existsSync(dir) ? `${statSync(dir).mtimeMs}:${digest(readdirSync(dir).sort().join("\n"))}` : 0}`;
 	})).join("|");
 	try {

@@ -157,6 +157,7 @@ private npm registry; the public npm package stopped at 0.3.0.
 ### Fixed
 
 - The dashboard rereads a DAG checkpoint when its file mode changes, so a `chmod` that revokes access is noticed even when the change time stays put.
+- The compaction hotfix applies on senpi 2026.12.22-7 and 2026.12.23-4. It used to run only on 2026.12.19-12, because the alternate edit was keyed by that one version.
 - Two quick `/mods` calls open one dashboard instead of starting two servers, and a session that ends while the dashboard is
   still starting no longer leaves its server running.
 - In a project with `.harness.json`, every `git push` and `gh pr create` in a command is checked, not only the first, and `--tags` and

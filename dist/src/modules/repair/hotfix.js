@@ -90,7 +90,7 @@ export const HOTFIXES = [
         summary: "Keep a running summary and its continuation when late MCP registration refreshes the active tools",
         dir: join("dist", "bundle", "chunks"),
         edits: [toolRefresh("")],
-        versionEdits: { "2026.12.19-12": [toolRefresh("this._noteCompactionInvalidated(),")] },
+        variants: [[toolRefresh("this._noteCompactionInvalidated(),")]],
     },
     {
         id: "host-session-reclaim",
@@ -143,12 +143,17 @@ function engineVersion(engineRoot) {
         return "unknown";
     }
 }
-function bundleEdits(root, hotfix) {
-    const variants = hotfix.versionEdits;
-    if (!variants)
-        return hotfix.edits;
-    const version = engineVersion(root);
-    return Object.hasOwn(variants, version) ? variants[version] : hotfix.edits;
+function editSets(hotfix) {
+    return hotfix.variants ? [hotfix.edits, ...hotfix.variants] : [hotfix.edits];
+}
+/** The edit set whose before or after text is in this file. Two matching sets is a conflict: the file is not one reviewed shape. */
+function matchingEdits(text, hotfix) {
+    const hits = editSets(hotfix).filter((edits) => edits.some(({ before, after }) => text.includes(before) || text.includes(after)));
+    if (hits.length === 0)
+        return undefined;
+    if (hits.length > 1)
+        return "conflict";
+    return hits[0];
 }
 async function scan(engineRoot, hotfix) {
     const dir = join(engineRoot, hotfix.dir);
@@ -156,12 +161,16 @@ async function scan(engineRoot, hotfix) {
     const conflicts = [];
     if (!existsSync(dir))
         return { files, conflicts };
-    const edits = bundleEdits(engineRoot, hotfix);
     for (const name of readdirSync(dir).filter((entry) => entry.endsWith(".js")).sort()) {
         const path = join(dir, name);
         const text = await readFile(path, "utf8");
-        if (!edits.some(({ before, after }) => text.includes(before) || text.includes(after)))
+        const edits = matchingEdits(text, hotfix);
+        if (!edits)
             continue;
+        if (edits === "conflict") {
+            conflicts.push(path);
+            continue;
+        }
         const result = classify(text, edits);
         if (result === "conflict")
             conflicts.push(path);
@@ -232,7 +241,9 @@ export async function revertHotfix(engineRoot, hotfix, options = {}) {
         for (const sibling of HOTFIXES) {
             if (sibling.id === hotfix.id || sibling.dir !== hotfix.dir)
                 continue;
-            const edits = bundleEdits(engineRoot, sibling);
+            const edits = matchingEdits(file.text, sibling);
+            if (!edits || edits === "conflict")
+                continue;
             const live = classify(file.text, edits);
             if (!live || live === "conflict" || live.pending.length)
                 continue;
@@ -335,7 +346,7 @@ export async function ensureHotfixes(engineRoot, dataDir, agentDir, options = {}
     const targets = checkedTargets(engineRoot, agentDir);
     const stamp = () => targets.flatMap((root) => HOTFIXES.map((hotfix) => {
         const dir = join(root, hotfix.dir);
-        const variant = hotfix.versionEdits ? digest(JSON.stringify(bundleEdits(root, hotfix))) : "";
+        const variant = hotfix.variants ? digest(JSON.stringify(editSets(hotfix))) : "";
         return `${root}/${hotfix.id}:${variant}:${existsSync(dir) ? `${statSync(dir).mtimeMs}:${digest(readdirSync(dir).sort().join("\n"))}` : 0}`;
     })).join("|");
     try {
