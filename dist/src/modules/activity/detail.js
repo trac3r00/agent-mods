@@ -48,6 +48,20 @@ function optional(key, value) {
     return value === undefined ? {} : { [key]: value };
 }
 const TAIL_BYTES = 96 * 1024;
+function sessionNames(path, listing) {
+    const cached = listing?.get(path);
+    if (cached)
+        return cached;
+    let names;
+    try {
+        names = readdirSync(path);
+    }
+    catch {
+        names = [];
+    }
+    listing?.set(path, names);
+    return names;
+}
 function tail(path) {
     const fd = openSync(path, "r");
     try {
@@ -97,26 +111,13 @@ export class SessionLocator {
     constructor(root) {
         this.root = root;
     }
-    find(sessionId) {
+    find(sessionId, listing) {
         const cached = this.cache.get(sessionId);
         if (cached)
             return cached;
         const suffix = `_${sessionId}.jsonl`;
-        let dirs;
-        try {
-            dirs = readdirSync(this.root);
-        }
-        catch {
-            return undefined;
-        }
-        for (const dir of dirs) {
-            let files;
-            try {
-                files = readdirSync(join(this.root, dir));
-            }
-            catch {
-                continue;
-            }
+        for (const dir of sessionNames(this.root, listing)) {
+            const files = sessionNames(join(this.root, dir), listing);
             const hit = files.find((file) => file.endsWith(suffix));
             if (hit) {
                 const path = join(this.root, dir, hit);
@@ -126,8 +127,8 @@ export class SessionLocator {
         }
         return undefined;
     }
-    live(sessionId, contextWindow) {
-        const path = this.find(sessionId);
+    live(sessionId, contextWindow, listing) {
+        const path = this.find(sessionId, listing);
         if (!path)
             return undefined;
         try {

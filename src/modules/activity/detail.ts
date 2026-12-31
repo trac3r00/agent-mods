@@ -61,6 +61,21 @@ function optional<K extends string>(key: K, value: number | undefined): Partial<
 
 const TAIL_BYTES = 96 * 1024;
 
+export type SessionListing = Map<string, readonly string[]>;
+
+function sessionNames(path: string, listing?: SessionListing): readonly string[] {
+	const cached = listing?.get(path);
+	if (cached) return cached;
+	let names: readonly string[];
+	try {
+		names = readdirSync(path);
+	} catch {
+		names = [];
+	}
+	listing?.set(path, names);
+	return names;
+}
+
 function tail(path: string): string {
 	const fd = openSync(path, "r");
 	try {
@@ -109,23 +124,12 @@ export class SessionLocator {
 		this.root = root;
 	}
 
-	find(sessionId: string): string | undefined {
+	find(sessionId: string, listing?: SessionListing): string | undefined {
 		const cached = this.cache.get(sessionId);
 		if (cached) return cached;
 		const suffix = `_${sessionId}.jsonl`;
-		let dirs: string[];
-		try {
-			dirs = readdirSync(this.root);
-		} catch {
-			return undefined;
-		}
-		for (const dir of dirs) {
-			let files: string[];
-			try {
-				files = readdirSync(join(this.root, dir));
-			} catch {
-				continue;
-			}
+		for (const dir of sessionNames(this.root, listing)) {
+			const files = sessionNames(join(this.root, dir), listing);
 			const hit = files.find((file) => file.endsWith(suffix));
 			if (hit) {
 				const path = join(this.root, dir, hit);
@@ -136,8 +140,8 @@ export class SessionLocator {
 		return undefined;
 	}
 
-	live(sessionId: string, contextWindow?: number): TaskLive | undefined {
-		const path = this.find(sessionId);
+	live(sessionId: string, contextWindow?: number, listing?: SessionListing): TaskLive | undefined {
+		const path = this.find(sessionId, listing);
 		if (!path) return undefined;
 		try {
 			return liveFromLog(tail(path), contextWindow);
