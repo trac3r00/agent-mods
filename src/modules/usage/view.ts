@@ -5,7 +5,7 @@ import { headroomPercent } from "./policy.ts";
 import { ANTHROPIC_PROVIDER, CODEX_PROVIDER } from "./pool.ts";
 import { type ProviderStatus, StatusCache } from "./providers/status.ts";
 import type { SessionIdentity, UsageEvent, UsageStore } from "./store.ts";
-import type { AccountUsage, ModelInfo, SteeringReport, UsageConfig } from "./types.ts";
+import type { AccountUsage, ModelInfo, Snapshot, SteeringReport, UsageConfig } from "./types.ts";
 import { CURSOR_PROVIDER } from "./providers/cursor.ts";
 import { readOmoVersionInfo, type OmoVersionInfo } from "../../shared/version.ts";
 import type { RepairStatus } from "../repair/engine.ts";
@@ -107,63 +107,7 @@ export function buildDashboard(input: {
 	const { store, now } = input;
 	const config = store.config();
 	const snapshot = store.snapshot();
-	const owned = store.owned();
-	const reports = new Map<string, SteeringReport>(snapshot.steering.map((r) => [r.provider, r]));
-	const forecastFor = forecastLookup(store.history(now - 6 * 3_600_000), now);
-	const providers: ProviderView[] = [];
-	const otherSubscriptions = [...new Set(snapshot.accounts.filter((a) => a.source === "subscription" && a.provider !== CODEX_PROVIDER && a.provider !== ANTHROPIC_PROVIDER).map((a) => a.provider))];
-	for (const id of [CODEX_PROVIDER, ANTHROPIC_PROVIDER, ...otherSubscriptions]) {
-		const identity = input.identity?.[id];
-		const cached = snapshot.accounts.filter((a) => a.provider === id);
-		const accounts = identity?.accounts?.map<AccountUsage>((member) => {
-			const reading = cached.find((a) => a.account === member.name);
-			return reading ? { ...reading, ...(member.label ? { label: member.label } : {}) } : {
-				provider: id, account: member.name, label: member.label ?? member.name,
-				source: "subscription", windows: [], subLimits: [], models: [], tier: "unknown", fetchedAt: 0,
-			};
-		}) ?? cached;
-		if (accounts.length === 0) continue;
-		const report = reports.get(id);
-		const pin = identity === undefined ? report?.pin : identity.pin;
-		const priority = effectivePriority(config.accountPriority[id] ?? [], accounts, config.autopilot);
-		const rank = (name: string): number => {
-			const index = priority.indexOf(name);
-			return index === -1 ? priority.length + accounts.findIndex((a) => a.account === name) : index;
-		};
-		const views = accounts
-			.map((account): AccountView => {
-				const ours = owned.find((b) => b.provider === id && b.name === account.account && b.blockedUntil > now);
-				const headroom = headroomPercent(account);
-				const forecast = account.error ? undefined : forecastFor(account);
-				const note = forecastNote(forecast, now);
-				const subLimits = id === CURSOR_PROVIDER ? account.subLimits.filter((window) => window.id !== "auto") : account.subLimits;
-				return {
-					...account,
-					subLimits,
-					...(forecast ? { forecast } : {}),
-					...(note ? { forecastNote: note } : {}),
-					active: identity?.lastUsed === account.account,
-					...(headroom === undefined ? {} : { headroom }),
-					...(ours ? { blockedUntil: ours.blockedUntil, blockReason: ours.reason } : {}),
-					blockedByUs: ours !== undefined,
-					priorityRank: rank(account.account),
-					provenance: readingProvenance(account, now, config.pollSeconds),
-				};
-			})
-			.sort((a, b) => a.priorityRank - b.priorityRank);
-		providers.push({
-			id,
-			title: TITLES[id] ?? id,
-			...(identity?.lastUsed === undefined ? {} : { lastUsed: identity.lastUsed }),
-			...(pin === undefined ? {} : { pin }),
-			pinObserved: identity !== undefined,
-			...(report?.manualPin === undefined ? {} : { manualPin: report.manualPin }),
-			...(report?.pinReason === undefined ? {} : { pinReason: report.pinReason }),
-			...(report?.needPercent === undefined ? {} : { needPercent: report.needPercent }),
-			notes: report?.notes ?? [],
-			accounts: views,
-		});
-	}
+	const providers = providerViews(input, config, snapshot, "dashboard");
 	const summary = summarize(input.ledgerDays, now);
 	const models = Object.values(store.models());
 	const byProvider = new Map<string, { available: number; total: number }>();
@@ -259,6 +203,77 @@ export function buildDashboard(input: {
 	};
 }
 
+function providerViews(input: {
+	store: UsageStore;
+	now: number;
+	identity?: Readonly<SessionIdentity["providers"]>;
+}, config: UsageConfig, snapshot: Snapshot, mode: "status" | "dashboard"): ProviderView[] {
+	const { store, now } = input;
+	const owned = mode === "dashboard" ? store.owned() : [];
+	const reports = new Map<string, SteeringReport>(snapshot.steering.map((r) => [r.provider, r]));
+	let forecastFor: ReturnType<typeof forecastLookup> | undefined;
+	const providers: ProviderView[] = [];
+	const otherSubscriptions = [...new Set(snapshot.accounts.filter((a) => a.source === "subscription" && a.provider !== CODEX_PROVIDER && a.provider !== ANTHROPIC_PROVIDER).map((a) => a.provider))];
+	for (const id of [CODEX_PROVIDER, ANTHROPIC_PROVIDER, ...otherSubscriptions]) {
+		const identity = input.identity?.[id];
+		const cached = snapshot.accounts.filter((a) => a.provider === id);
+		const accounts = identity?.accounts?.map<AccountUsage>((member) => {
+			const reading = cached.find((a) => a.account === member.name);
+			return reading ? { ...reading, ...(member.label ? { label: member.label } : {}) } : {
+				provider: id, account: member.name, label: member.label ?? member.name,
+				source: "subscription", windows: [], subLimits: [], models: [], tier: "unknown", fetchedAt: 0,
+			};
+		}) ?? cached;
+		if (accounts.length === 0) continue;
+		const report = reports.get(id);
+		const pin = identity === undefined ? report?.pin : identity.pin;
+		const priority = effectivePriority(config.accountPriority[id] ?? [], accounts, config.autopilot);
+		const rank = (name: string): number => {
+			const index = priority.indexOf(name);
+			return index === -1 ? priority.length + accounts.findIndex((a) => a.account === name) : index;
+		};
+		const views = accounts
+			.map((account): AccountView => {
+				const ours = owned.find((b) => b.provider === id && b.name === account.account && b.blockedUntil > now);
+				const headroom = headroomPercent(account);
+				const active = identity?.lastUsed === account.account;
+				let forecast: AccountForecast | undefined;
+				if ((active || mode === "dashboard") && !account.error && account.windows.some((window) => window.id !== "extra_usage")) {
+					forecastFor ??= forecastLookup(store.history(now - 6 * 3_600_000), now);
+					forecast = forecastFor(account);
+				}
+				const note = mode === "dashboard" ? forecastNote(forecast, now) : undefined;
+				const subLimits = id === CURSOR_PROVIDER ? account.subLimits.filter((window) => window.id !== "auto") : account.subLimits;
+				return {
+					...account,
+					subLimits,
+					...(forecast ? { forecast } : {}),
+					...(note ? { forecastNote: note } : {}),
+					active,
+					...(headroom === undefined ? {} : { headroom }),
+					...(ours ? { blockedUntil: ours.blockedUntil, blockReason: ours.reason } : {}),
+					blockedByUs: ours !== undefined,
+					priorityRank: rank(account.account),
+					provenance: readingProvenance(account, now, config.pollSeconds),
+				};
+			})
+			.sort((a, b) => a.priorityRank - b.priorityRank);
+		providers.push({
+			id,
+			title: TITLES[id] ?? id,
+			...(identity?.lastUsed === undefined ? {} : { lastUsed: identity.lastUsed }),
+			...(pin === undefined ? {} : { pin }),
+			pinObserved: identity !== undefined,
+			...(report?.manualPin === undefined ? {} : { manualPin: report.manualPin }),
+			...(report?.pinReason === undefined ? {} : { pinReason: report.pinReason }),
+			...(report?.needPercent === undefined ? {} : { needPercent: report.needPercent }),
+			notes: report?.notes ?? [],
+			accounts: views,
+		});
+	}
+	return providers;
+}
+
 function spendState(analytics: AnalyticsData | undefined, config: UsageConfig, now: number): DashboardState["spend"] {
 	const spend = analytics ? apiSpend(analytics.models, now) : { today: 0, month: 0, byProvider: {} };
 	const capReached = capBreach(config.spendCap, spend);
@@ -296,7 +311,7 @@ export function quotaLines(state: DashboardState): string[] {
 	});
 }
 
-export function statusLine(state: DashboardState): string | undefined {
+export function statusLine(state: Pick<DashboardState, "providers" | "generatedAt">): string | undefined {
 	const parts = state.providers.map((provider) => {
 		const short = SHORT[provider.id] ?? provider.id;
 		const active = provider.accounts.find((a) => a.active);
@@ -310,5 +325,9 @@ export function statusLine(state: DashboardState): string | undefined {
 	});
 	const text = parts.filter(Boolean).join(" · ");
 	return text ? `⛁ ${text}` : undefined;
+}
+
+export function compactStatusLine(store: UsageStore, config: UsageConfig, identity: SessionIdentity["providers"], now: number): string | undefined {
+	return statusLine({ generatedAt: now, providers: providerViews({ store, identity, now }, config, store.snapshot(), "status") });
 }
 

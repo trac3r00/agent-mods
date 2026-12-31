@@ -18,7 +18,7 @@ import { renderDashboard, type ThemeLike } from "./render.ts";
 import { UsageStore } from "./store.ts";
 import { sessionIdentityPath, type SessionIdentity } from "./store.ts";
 import type { SteeringReport } from "./types.ts";
-import { buildDashboard, statusLine, type DashboardState } from "./view.ts";
+import { buildDashboard, compactStatusLine, type DashboardState } from "./view.ts";
 
 const STATUS_KEY = "agent-mods.usage";
 
@@ -143,12 +143,14 @@ export class UsageRuntime {
 
 	updateStatus(ctx: ExtensionContext | undefined = this.lastCtx): void {
 		if (!ctx?.hasUI || !this.parts) return;
-		if (!this.parts.store.config().statusLine) {
+		const { store } = this.parts;
+		const config = store.config();
+		if (!config.statusLine) {
 			ctx.ui.setStatus(STATUS_KEY, undefined);
 			return;
 		}
 		try {
-			ctx.ui.setStatus(STATUS_KEY, statusLine(this.dashboard()));
+			ctx.ui.setStatus(STATUS_KEY, compactStatusLine(store, config, this.identity, Date.now()));
 		} catch {
 			ctx.ui.setStatus(STATUS_KEY, undefined);
 		}
