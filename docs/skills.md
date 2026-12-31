@@ -161,7 +161,7 @@ column matches `skills/groups.json`.
 
 `max-test` and `max-qa` share one procedure and runner for mobile apps,
 [`max-test/references/mobile.md`](../skills/max-test/references/mobile.md). Each skill names it in one conditional
-line, so other tasks do not load it. It needs [OpenPeach](https://www.npmjs.com/package/openpeach), which agent-mods
+line, so other tasks do not load it. It needs [OpenPeach](https://www.npmjs.com/package/@openpeach/cli), which agent-mods
 neither bundles nor installs, and checks a web preview, not a device.
 
 ## Relationship to init-deep

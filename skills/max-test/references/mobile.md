@@ -2,8 +2,9 @@
 
 For React Native, Expo and SwiftUI apps only. A web site, server or CLI task never needs this file.
 
-`mobile.mjs` builds the app with [OpenPeach](https://www.npmjs.com/package/openpeach), an optional tool you do not
-install for the user, serves the static preview on this computer and drives it in headless Chrome.
+`mobile.mjs` builds the app with [OpenPeach](https://www.npmjs.com/package/@openpeach/cli), an optional tool you do not
+install for the user (the package is `@openpeach/cli`; never install the bare `openpeach` package, an unrelated TUI
+framework), serves the static preview on this computer and drives it in headless Chrome.
 `<max-test>` below is the folder above this file's folder.
 
 ```sh

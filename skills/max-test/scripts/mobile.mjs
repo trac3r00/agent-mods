@@ -356,7 +356,7 @@ async function main(argv) {
 	const app = detect(project);
 	if (!app) throw new Stop(2, "not a mobile project (no react-native or expo dependency, no SwiftUI package or Xcode project): this runner does not apply; nothing was run or written");
 	const openpeach = fromEnv(process.env.OPENPEACH_BIN, () => onPath("openpeach"));
-	if (!openpeach) throw new Stop(3, "not run: OpenPeach was not found. Install it yourself (npm i -g openpeach, needs Bun) or set OPENPEACH_BIN");
+	if (!openpeach) throw new Stop(3, "not run: OpenPeach was not found. Install it yourself (npm i -g @openpeach/cli, needs Bun) or set OPENPEACH_BIN");
 	const chrome = fromEnv(process.env.AGENT_MODS_CHROME, findChrome);
 	if (!chrome) throw new Stop(3, "not run: no Chrome, Chromium or Edge was found. Install one or set AGENT_MODS_CHROME to its program");
 	const steps = readFlow(flow);
