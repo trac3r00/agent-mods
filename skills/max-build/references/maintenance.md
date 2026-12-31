@@ -6,6 +6,9 @@ running it, use `$max-build prompt ask <idea>` instead. For example:
 Use only the requested scope. These are starting points, not a checklist to
 run on every build. If a named skill isn't installed, say which check is missing.
 
+For nine more examples, including historical regression coverage, review
+quality and restarting a drifting task, see [field notes](field-notes.md).
+
 These adapt [Theo's ten prompts](https://x.com/theo/status/2136193752117252340).
 The links go to the individual originals. Their deadlines, spend, machine
 access, PR and merge instructions are not permissions. Report missing evidence;

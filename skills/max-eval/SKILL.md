@@ -3,7 +3,7 @@ name: max-eval
 description: "Build an evaluation or improve a measured outcome. Use only as $max-eval [build|tune] <goal>. Not for auditing results (eval-integrity)."
 disable-model-invocation: true
 metadata:
-  version: "1.4.0"
+  version: "1.5.0"
   status: "Offline replay and lock tested; agent performance unbenchmarked"
   source: "https://claude.dev/blog/automating-eval-design-and-hillclimbing/"
 ---
@@ -27,6 +27,8 @@ Use `$max-eval` or `/skill:max-eval` with the same arguments.
 
 For repeated agent mistakes, start with [session replay](references/build.md#session-replay)
 inside the build procedure. A historical complaint is not a reproduced failure.
+For a code reviewer, measure [review outcomes](references/build.md#review-outcomes)
+instead of agreement with previous reviewers.
 
 An evaluation is reusable when its runner command, versioned cases, calibrated
 grader, configuration, baseline and trial records still measure this goal.

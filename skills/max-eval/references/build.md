@@ -17,6 +17,24 @@ invocation and task success. Include requests that should not trigger.
 Agree with the user on the population, slices, primary metric, unacceptable
 failures, smallest useful change and treatment of ambiguous inputs.
 
+## Review outcomes
+
+When evaluating a reviewer, [Kush's distinction](https://x.com/kushxg/status/2112693802402189429)
+matters: reproducing old review comments is not the same as preventing
+defects. Freeze what was visible at the reviewed revision. Keep the actual
+discussion, fixes, reverts and incident reports on the evaluator's side.
+
+- For findings, group duplicates by defect. Adjudicate against the code,
+  reproduction and contract. Track actionable, incorrect and unresolved
+  findings separately. A thumbs-up or a matching human comment isn't proof.
+- For reviewed changes, track confirmed corrections before merge and linked
+  regressions or reverts within a fixed follow-up window. Untouched feedback
+  may still be right. Inspect the cause of a revert. Include a known missed
+  defect and a clean change that should get no finding.
+- Use comparable risk and size groups. Show denominators for findings and
+  changes separately. Missing follow-up or an open window is unknown, not
+  incident-free. Observed outcomes alone do not establish causality.
+
 ## Session replay
 
 For [recurring failures from agent history](https://x.com/theo/status/2136193760891724100),

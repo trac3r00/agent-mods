@@ -12,6 +12,12 @@ as an executable check that fails when the bug comes back, and turns each
 unstated assumption into a stated, checked one. "Every" and "all" are the
 target; a measured partial result is a valid outcome, a faked one is not.
 
+**Coverage audit only:** for “how many past bugs would these checks catch?”,
+use [guardrails](references/guardrails.md) with the inventory from step 1
+and any permitted replay evidence. Stop before authoring tests or rules.
+For an implementation request, the same report can compare the existing
+checks with a proposed change after step 5.
+
 ## Inputs and output
 
 Use the named target (function, module, repository; default the repository),

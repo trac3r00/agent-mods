@@ -35,8 +35,10 @@ and linked procedures cost context only when loaded.
 
 ## Routing clusters
 
-The [maintenance prompt collection](../skills/max-build/references/maintenance.md)
-has ten ready-to-adapt requests with links to their sources. Use
+The [maintenance collection](../skills/max-build/references/maintenance.md)
+has ten repository audits. [Nine more prompts](../skills/max-build/references/field-notes.md)
+pair Korean requests with their sources, including context recovery, a
+single progress report for related work and QA scenarios. Use
 `$max-build prompt ask <idea>` to write one without running it. To perform
 one audit, ask the owning skill directly:
 
@@ -46,6 +48,9 @@ one audit, ask the owning skill directly:
 | Which project principle and experiment would settle a design choice? | `max-build` [decision log](../skills/max-build/references/judgment.md#10-decision-log) |
 | Are we waiting on tools, compute or the product? What costs money? | `max-fast` [diagnosis and offline timing example](../skills/max-fast/references/diagnosis.md) |
 | Can we reproduce a repeated agent failure? | `$max-eval build` [session replay](../skills/max-eval/references/build.md#session-replay) |
+| Did the reviewer find actionable defects? | `$max-eval build` [review outcomes](../skills/max-eval/references/build.md#review-outcomes) |
+| Can two skills share a procedure without widening permissions? | `$init skill` [inventory review](../skills/init/skill/MODE.md#review-an-existing-inventory) |
+| Which past bugs would our checks detect? | `$max-test bugs` [offline guardrail coverage](../skills/max-test/bugs/references/guardrails.md) |
 | Which open items still need attention? | `$finish-pr triage <repo>` [read-only queue review](../skills/finish-pr/references/triage.md) |
 | Which tests caught real faults? What shortens the CI critical path? | `max-test` [evidence review](../skills/max-test/ci-test-rebuild/references/audit.md) |
 
