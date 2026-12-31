@@ -18,7 +18,7 @@ import { readWatchdogState } from "../control/watch-state.js";
 import { nowLine } from "./now.js";
 import { Subagents } from "./watch.js";
 import { HandoffWatch } from "../runner/handoffs.js";
-import { rosterAgents, rosterRunners, writeRoster } from "./roster.js";
+import { rosterAgents, writeRoster } from "./roster.js";
 import { captureStatuses, HudExtras } from "./hud-extras.js";
 import { handlePanelRequest, PanelRequests } from "./requests.js";
 import { pluginsSnapshot, writePlugins } from "./plugins.js";
@@ -28,7 +28,7 @@ import { routeTaskWidget } from "./task-widget.js";
 import { applyMcpRequest, McpQueue } from "./mcp.js";
 import { applyAgentRequest } from "./agent-requests.js";
 import { addAutomation, cancelAutomation, publishAutomations } from "./automations.js";
-import { applyRunnerRequest, canPullRunner } from "./runner-requests.js";
+import { applyRunnerRequest, runnerRoster } from "./runner-requests.js";
 import { applyBotRequest } from "../bots/index.js";
 import { AgentFeeds } from "./feeds.js";
 import { nativeAgentTabs, openAgentMonitor } from "./monitor-tab.js";
@@ -167,7 +167,6 @@ export default function dashboardModule(pi, hub) {
         if (!dataDir || !owner || ctx.mode !== "tui" || !inHerdr() || !subagents || !handoffs)
             return;
         const now = Date.now();
-        const rosterDataDir = dataDir;
         const sessionId = ctx.sessionManager.getSessionId();
         const scope = goalScope(ctx.sessionManager.getSessionDir(), sessionId);
         jobBook.setScope(sessionId, scope?.id);
@@ -176,8 +175,7 @@ export default function dashboardModule(pi, hub) {
         const snapshot = {
             sessionId, updatedAt: now,
             subagents: rosterAgents(agents, dags),
-            runners: rosterRunners(handoffs.rows(now)).map((row) => ({ ...row, canPull: canPullRunner(rosterDataDir, row.id, ctx.cwd) })),
-            runnerHosts: handoffs.hosts(),
+            ...runnerRoster(handoffs, dataDir, ctx.cwd, now),
             dags,
         };
         writeRoster(dataDir, owner, snapshot);

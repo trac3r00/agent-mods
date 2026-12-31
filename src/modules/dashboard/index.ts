@@ -20,7 +20,7 @@ import { readWatchdogState } from "../control/watch-state.ts";
 import { nowLine } from "./now.ts";
 import { Subagents } from "./watch.ts";
 import { HandoffWatch } from "../runner/handoffs.ts";
-import { rosterAgents, rosterRunners, writeRoster } from "./roster.ts";
+import { rosterAgents, writeRoster } from "./roster.ts";
 import { captureStatuses, HudExtras } from "./hud-extras.ts";
 import { handlePanelRequest, PanelRequests } from "./requests.ts";
 import { pluginsSnapshot, writePlugins } from "./plugins.ts";
@@ -30,7 +30,7 @@ import { routeTaskWidget } from "./task-widget.ts";
 import { applyMcpRequest, McpQueue } from "./mcp.ts";
 import { applyAgentRequest } from "./agent-requests.ts";
 import { addAutomation, cancelAutomation, publishAutomations } from "./automations.ts";
-import { applyRunnerRequest, canPullRunner } from "./runner-requests.ts";
+import { applyRunnerRequest, runnerRoster } from "./runner-requests.ts";
 import { applyBotRequest } from "../bots/index.ts";
 import { AgentFeeds } from "./feeds.ts";
 import { nativeAgentTabs, openAgentMonitor } from "./monitor-tab.ts";
@@ -163,7 +163,6 @@ export default function dashboardModule(pi: ExtensionAPI, hub: Hub): void {
 		const owner = selfPane();
 		if (!dataDir || !owner || ctx.mode !== "tui" || !inHerdr() || !subagents || !handoffs) return;
 		const now = Date.now();
-		const rosterDataDir = dataDir;
 		const sessionId = ctx.sessionManager.getSessionId();
 		const scope = goalScope(ctx.sessionManager.getSessionDir(), sessionId);
 		jobBook.setScope(sessionId, scope?.id);
@@ -172,8 +171,7 @@ export default function dashboardModule(pi: ExtensionAPI, hub: Hub): void {
 		const snapshot = {
 			sessionId, updatedAt: now,
 			subagents: rosterAgents(agents, dags),
-			runners: rosterRunners(handoffs.rows(now)).map((row) => ({ ...row, canPull: canPullRunner(rosterDataDir, row.id, ctx.cwd) })),
-			runnerHosts: handoffs.hosts(),
+			...runnerRoster(handoffs, dataDir, ctx.cwd, now),
 			dags,
 		};
 		writeRoster(dataDir, owner, snapshot);

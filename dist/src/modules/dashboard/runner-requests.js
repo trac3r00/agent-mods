@@ -2,11 +2,12 @@ import { existsSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { runnerCommand } from "../runner/cli.js";
 import { configPath, readRunnerConfig, remoteSrcDir } from "../runner/config.js";
-import { readStatusCache, writeStatusCache } from "../runner/handoffs.js";
+import { readRunnerFrame, readStatusCache, writeStatusCache } from "../runner/handoffs.js";
 import { jobDirectory, readJob } from "../runner/jobs.js";
 import { jumpToSession, listPanes, openSpace, readSpaces, runOnRunner, sendPrompt, spaceForSession, spacesPath } from "../runner/launch.js";
 import { expandSessionPath, probeRunner } from "../runner/remote.js";
 import { runnerHerdr } from "../runner/terminal.js";
+import { rosterRunners } from "./roster.js";
 export function parseRunnerRequest(raw) {
     // id alone addresses a runner and doubles as the receipt id. runnerId permits unique receipts.
     const runnerId = raw.runnerId ?? raw.id;
@@ -22,15 +23,15 @@ export function parseRunnerRequest(raw) {
     }
     return { action: "runner", op, runnerId };
 }
-function target(dataDir, id) {
-    const runner = readRunnerConfig(configPath(dataDir)).runners.find((runner) => id.startsWith(`${runner.name}:`));
-    const status = runner && readStatusCache(dataDir)?.statuses.find((status) => status.runner.name === runner.name);
+function target(dataDir, id, frame) {
+    const runner = (frame?.runners ?? readRunnerConfig(configPath(dataDir)).runners).find((runner) => id.startsWith(`${runner.name}:`));
+    const status = runner && (frame ? frame.cache : readStatusCache(dataDir))?.statuses.find((status) => status.runner.name === runner.name);
     const session = status?.sessions.find((session) => `${runner?.name}:${session.id}` === id);
     return runner && status && session ? { runner, status, session } : undefined;
 }
 /** Pull needs a known local counterpart, not a guess based only on the repository's basename. */
-export function canPullRunner(dataDir, id, localCwd) {
-    const found = target(dataDir, id);
+export function canPullRunner(dataDir, id, localCwd, frame) {
+    const found = target(dataDir, id, frame);
     if (found?.session.cwd.includes("/.omo-jobs/")) {
         if (!found.status.up || found.session.live)
             return false;
@@ -44,6 +45,13 @@ export function canPullRunner(dataDir, id, localCwd) {
         }
     }
     return found !== undefined && found.status.up && found.session.cwd === expandSessionPath(`${remoteSrcDir(found.runner)}/${basename(localCwd)}`, found.session);
+}
+export function runnerRoster(watch, dataDir, cwd, now) {
+    const frame = readRunnerFrame(dataDir);
+    return {
+        runners: rosterRunners(watch.rows(now, frame)).map((row) => ({ ...row, canPull: canPullRunner(dataDir, row.id, cwd, frame) })),
+        runnerHosts: watch.hosts(frame),
+    };
 }
 export async function applyRunnerRequest(request, deps) {
     if (request.op === "stop")
