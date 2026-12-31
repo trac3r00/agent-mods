@@ -12,6 +12,9 @@ private npm registry; the public npm package stopped at 0.3.0.
 
 ### Added
 
+- `max-test` and `max-qa` can run a tap-and-expect flow against a React Native app in a web preview, with screenshots and
+  an evidence file, when [OpenPeach](https://www.npmjs.com/package/openpeach) and Chrome are installed. Without them the run
+  says `not run`. It is not a device test.
 - `agent-mods skills usage` counts, from session files, how each bundled skill was recommended by TX, invoked by you, picked or read by the model, delegated and run. The output holds skill names, counts and dates only.
 - The TX tag says who chose the route (`via="model"`, `"rules"` or `"explicit"`).
 - **Herdr.app: the Claude Code panels do what the OmO ones do.** Change model and effort; spawn, message, stop and watch agents;

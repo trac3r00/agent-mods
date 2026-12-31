@@ -2,7 +2,7 @@
 name: max-qa
 description: "QA products, audit answers, run a model council. Use for dogfooding, acceptance, release checks, false claims or 'council'. Not for writing tests (max-test)."
 metadata:
-  version: "2.3.0"
+  version: "2.4.0"
   status: "unbenchmarked"
 ---
 
@@ -31,6 +31,7 @@ different observer can check. If “archive” hides a row, reopen the list
 and find the same ID in the archive. Disappearance alone also fits deletion.
 Use isolated data and the appropriate browser, visual, desktop or CLI tools.
 If a step is unsafe or inaccessible, mark it blocked, not passed.
+Mobile app only: read `<skill-dir>/../max-test/references/mobile.md` before trying it.
 
 For an order-sensitive TS/JS claim, compare the TLA-ts model's transitions
 with actual decisions, including failure and cancellation. Check the mapped
