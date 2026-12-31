@@ -84,6 +84,11 @@ test("rules pick specific intents before the build catch-all and size the tier",
 	expect(ruleRoute("노션에서 온보딩 문서 찾아줘", { skills: SKILLS.filter((s) => s.name !== "notes") }).skills).toEqual([]);
 });
 
+test.each(["model", "rules", "explicit"] as const)("the TX tag records that %s chose the route", (via) => {
+	const sent = composeMessage("fix the parser", route({ via }), []);
+	expect(/<tx-mode [^>]*\svia="(\w+)"[^>]*>/.exec(sent)?.[1]).toBe(via);
+});
+
 test("a model brief is validated against what is installed", () => {
 	const parsed = parseRoute(JSON.stringify({
 		intent: "  Ship journey QA for signup  ",

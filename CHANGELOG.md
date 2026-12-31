@@ -12,6 +12,7 @@ private npm registry; the public npm package stopped at 0.3.0.
 
 ### Added
 
+- The TX tag says who chose the route (`via="model"`, `"rules"` or `"explicit"`).
 - **Herdr.app: the Claude Code panels do what the OmO ones do.** Change model and effort; spawn, message, stop and watch agents;
   start claude-mods teams, orchestrations and runner jobs; schedule a stop or pause; use skills, manage MCP servers and plugins; open
   Claude on a runner; resume a session that ended. The effort shown is the one in use, also before the first reply.
