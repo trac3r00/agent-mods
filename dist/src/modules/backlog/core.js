@@ -1,4 +1,4 @@
-import { forecastAccount } from "../usage/forecast.js";
+import { forecastLookup } from "../usage/forecast.js";
 import { isRecord, readJson, writeJsonAtomic } from "../../shared/data.js";
 export const DEFAULT_BACKLOG = { auto: false, minUnusedPercent: 30, maxRunning: 2, minGapMinutes: 60 };
 export class BacklogStore {
@@ -25,10 +25,11 @@ export class BacklogStore {
     }
 }
 export function findOpportunity(accounts, history, now, minUnusedPercent) {
+    const forecastFor = forecastLookup(history, now);
     const found = accounts
         .filter((account) => account.source === "subscription" && !account.error)
         .flatMap((account) => {
-        const forecast = forecastAccount(account, history, now);
+        const forecast = forecastFor(account);
         return forecast?.unusedAtReset !== undefined && forecast.unusedAtReset >= minUnusedPercent
             ? [{ provider: account.provider, label: account.label, windowLabel: forecast.windowLabel, unusedPercent: forecast.unusedAtReset, ...(forecast.resetsAt !== undefined ? { resetsAt: forecast.resetsAt } : {}) }]
             : [];

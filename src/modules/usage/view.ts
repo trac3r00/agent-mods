@@ -1,4 +1,4 @@
-import { effectivePriority, forecastAccount, type AccountForecast } from "./forecast.ts";
+import { effectivePriority, forecastLookup, type AccountForecast } from "./forecast.ts";
 import { type AnalyticsData, type ApiSpend, apiSpend, buildInsights, capBreach, type Insights, type ReadingProvenance, readingProvenance } from "./insights.ts";
 import { cacheHitRate, summarize, type LedgerSummary } from "./ledger.ts";
 import { headroomPercent } from "./policy.ts";
@@ -109,7 +109,7 @@ export function buildDashboard(input: {
 	const snapshot = store.snapshot();
 	const owned = store.owned();
 	const reports = new Map<string, SteeringReport>(snapshot.steering.map((r) => [r.provider, r]));
-	const history = store.history(now - 6 * 3_600_000);
+	const forecastFor = forecastLookup(store.history(now - 6 * 3_600_000), now);
 	const providers: ProviderView[] = [];
 	const otherSubscriptions = [...new Set(snapshot.accounts.filter((a) => a.source === "subscription" && a.provider !== CODEX_PROVIDER && a.provider !== ANTHROPIC_PROVIDER).map((a) => a.provider))];
 	for (const id of [CODEX_PROVIDER, ANTHROPIC_PROVIDER, ...otherSubscriptions]) {
@@ -134,7 +134,7 @@ export function buildDashboard(input: {
 			.map((account): AccountView => {
 				const ours = owned.find((b) => b.provider === id && b.name === account.account && b.blockedUntil > now);
 				const headroom = headroomPercent(account);
-				const forecast = account.error ? undefined : forecastAccount(account, history, now);
+				const forecast = account.error ? undefined : forecastFor(account);
 				const note = forecastNote(forecast, now);
 				const subLimits = id === CURSOR_PROVIDER ? account.subLimits.filter((window) => window.id !== "auto") : account.subLimits;
 				return {

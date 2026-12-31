@@ -1,4 +1,4 @@
-import { effectivePriority, forecastAccount } from "./forecast.js";
+import { effectivePriority, forecastLookup } from "./forecast.js";
 import { apiSpend, buildInsights, capBreach, readingProvenance } from "./insights.js";
 import { cacheHitRate, summarize } from "./ledger.js";
 import { headroomPercent } from "./policy.js";
@@ -34,7 +34,7 @@ export function buildDashboard(input) {
     const snapshot = store.snapshot();
     const owned = store.owned();
     const reports = new Map(snapshot.steering.map((r) => [r.provider, r]));
-    const history = store.history(now - 6 * 3_600_000);
+    const forecastFor = forecastLookup(store.history(now - 6 * 3_600_000), now);
     const providers = [];
     const otherSubscriptions = [...new Set(snapshot.accounts.filter((a) => a.source === "subscription" && a.provider !== CODEX_PROVIDER && a.provider !== ANTHROPIC_PROVIDER).map((a) => a.provider))];
     for (const id of [CODEX_PROVIDER, ANTHROPIC_PROVIDER, ...otherSubscriptions]) {
@@ -60,7 +60,7 @@ export function buildDashboard(input) {
             .map((account) => {
             const ours = owned.find((b) => b.provider === id && b.name === account.account && b.blockedUntil > now);
             const headroom = headroomPercent(account);
-            const forecast = account.error ? undefined : forecastAccount(account, history, now);
+            const forecast = account.error ? undefined : forecastFor(account);
             const note = forecastNote(forecast, now);
             const subLimits = id === CURSOR_PROVIDER ? account.subLimits.filter((window) => window.id !== "auto") : account.subLimits;
             return {
