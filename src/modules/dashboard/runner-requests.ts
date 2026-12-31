@@ -3,11 +3,12 @@ import { basename, join, resolve } from "node:path";
 import type { HerdrRunner } from "../../shared/herdr.ts";
 import { runnerCommand } from "../runner/cli.ts";
 import { configPath, readRunnerConfig, remoteSrcDir } from "../runner/config.ts";
-import { readStatusCache, writeStatusCache } from "../runner/handoffs.ts";
+import { readRunnerFrame, readStatusCache, writeStatusCache, type HandoffWatch, type RunnerFrame } from "../runner/handoffs.ts";
 import { jobDirectory, readJob } from "../runner/jobs.ts";
 import { jumpToSession, listPanes, openSpace, readSpaces, runOnRunner, sendPrompt, spaceForSession, spacesPath } from "../runner/launch.ts";
 import { expandSessionPath, probeRunner, type Exec } from "../runner/remote.ts";
 import { runnerHerdr } from "../runner/terminal.ts";
+import { rosterRunners } from "./roster.ts";
 
 export type RunnerRequest =
 	| { action: "runner"; op: "open" | "stop" | "pull" | "resume" | "retry" | "log"; runnerId: string }
@@ -26,16 +27,16 @@ export function parseRunnerRequest(raw: Record<string, unknown>): RunnerRequest 
 	return { action: "runner", op, runnerId };
 }
 
-function target(dataDir: string, id: string) {
-	const runner = readRunnerConfig(configPath(dataDir)).runners.find((runner) => id.startsWith(`${runner.name}:`));
-	const status = runner && readStatusCache(dataDir)?.statuses.find((status) => status.runner.name === runner.name);
+function target(dataDir: string, id: string, frame?: RunnerFrame) {
+	const runner = (frame?.runners ?? readRunnerConfig(configPath(dataDir)).runners).find((runner) => id.startsWith(`${runner.name}:`));
+	const status = runner && (frame ? frame.cache : readStatusCache(dataDir))?.statuses.find((status) => status.runner.name === runner.name);
 	const session = status?.sessions.find((session) => `${runner?.name}:${session.id}` === id);
 	return runner && status && session ? { runner, status, session } : undefined;
 }
 
 /** Pull needs a known local counterpart, not a guess based only on the repository's basename. */
-export function canPullRunner(dataDir: string, id: string, localCwd: string): boolean {
-	const found = target(dataDir, id);
+export function canPullRunner(dataDir: string, id: string, localCwd: string, frame?: RunnerFrame): boolean {
+	const found = target(dataDir, id, frame);
 	if (found?.session.cwd.includes("/.omo-jobs/")) {
 		if (!found.status.up || found.session.live) return false;
 		try {
@@ -47,6 +48,14 @@ export function canPullRunner(dataDir: string, id: string, localCwd: string): bo
 		}
 	}
 	return found !== undefined && found.status.up && found.session.cwd === expandSessionPath(`${remoteSrcDir(found.runner)}/${basename(localCwd)}`, found.session);
+}
+
+export function runnerRoster(watch: HandoffWatch, dataDir: string, cwd: string, now: number) {
+	const frame = readRunnerFrame(dataDir);
+	return {
+		runners: rosterRunners(watch.rows(now, frame)).map((row) => ({ ...row, canPull: canPullRunner(dataDir, row.id, cwd, frame) })),
+		runnerHosts: watch.hosts(frame),
+	};
 }
 
 export interface RunnerRequestDeps {

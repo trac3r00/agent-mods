@@ -71,6 +71,9 @@ export function readStatusCache(dataDir) {
     const raw = readJson(statusCachePath(dataDir), {});
     return typeof raw.at === "number" && Array.isArray(raw.statuses) ? { at: raw.at, statuses: raw.statuses } : undefined;
 }
+export function readRunnerFrame(dataDir) {
+    return { runners: readRunnerConfig(configPath(dataDir)).runners, cache: readStatusCache(dataDir) };
+}
 /** The newest handoffs of the last two days, each matched to its runner session by id, else by its repository folder. */
 export function handoffRows(spaces, statuses, now, panes = [], dataDir) {
     const rows = [];
@@ -134,13 +137,13 @@ export class HandoffWatch {
         this.paneList = paneList;
         this.probe = probe ?? ((names) => probeAll(readRunnerConfig(configPath(dataDir)).runners.filter((runner) => names.includes(runner.name)), undefined, undefined, configPath(dataDir)));
     }
-    rows(now) {
+    rows(now, frame) {
         const spaces = readSpaces(spacesPath(this.dataDir)).filter((space) => now - space.openedAt <= HANDOFF_WINDOW_MS);
         if (spaces.length === 0 && !this.dashboard)
             return [];
-        const cache = readStatusCache(this.dataDir);
+        const cache = frame ? frame.cache : readStatusCache(this.dataDir);
         if (!this.refreshing && (!cache || now - cache.at >= (this.dashboard ? 60_000 : PROBE_EVERY_MS))) {
-            const names = this.dashboard ? readRunnerConfig(configPath(this.dataDir)).runners.map((runner) => runner.name) : [...new Set(spaces.map((space) => space.runner))];
+            const names = this.dashboard ? (frame?.runners ?? readRunnerConfig(configPath(this.dataDir)).runners).map((runner) => runner.name) : [...new Set(spaces.map((space) => space.runner))];
             this.refreshing = this.probe(names)
                 .then((statuses) => writeStatusCache(this.dataDir, statuses.map((status) => !status.up || status.error
                 ? { ...status, sessions: cache?.statuses.find((old) => old.runner.name === status.runner.name)?.sessions ?? status.sessions }
@@ -163,9 +166,9 @@ export class HandoffWatch {
         }
         return handoffRows(spaces, cache?.statuses ?? [], now, this.panes, this.dataDir);
     }
-    hosts() {
-        const statuses = readStatusCache(this.dataDir)?.statuses ?? [];
-        return readRunnerConfig(configPath(this.dataDir)).runners.map((runner) => {
+    hosts(frame) {
+        const statuses = (frame ? frame.cache : readStatusCache(this.dataDir))?.statuses ?? [];
+        return (frame?.runners ?? readRunnerConfig(configPath(this.dataDir)).runners).map((runner) => {
             const status = statuses.find((status) => status.runner.name === runner.name);
             return { host: runner.name, reachable: status?.up ?? false, sessions: status?.sessions.length ?? 0,
                 ...(!status ? { detail: "Not checked yet" } : status.error ? { detail: status.error } : {}) };
