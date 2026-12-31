@@ -64,6 +64,38 @@ test("single-task lookup still merges workflow metadata and finds synthetic node
 	assert.equal(agents.one("bad", now).state, "done");
 });
 
+test("an expired project record cannot hide a running workflow in the global store", t => {
+	const { root, now, options } = setup(t);
+	const cwd = join(root, "project");
+	const home = join(root, "home");
+	for (const [key, value] of Object.entries({ HOME: home, OMO_CODING_AGENT_DIR: join(home, ".omo", "agent"), OMO_TASK_DIR: "" })) {
+		const previous = process.env[key];
+		process.env[key] = value;
+		t.after(() => {
+			if (previous === undefined) delete process.env[key];
+			else process.env[key] = previous;
+		});
+	}
+	const id = "st_12345678";
+	const put = (base, status, time, extra) => {
+		const dir = join(base, ".omo", "senpi-task", "tasks");
+		fs.mkdirSync(dir, { recursive: true });
+		const file = join(dir, `${id}.json`);
+		fs.writeFileSync(file, JSON.stringify({
+			task_id: id, parent_session_id: "main", status, updated_at: new Date(time).toISOString(), ...extra,
+		}));
+		return file;
+	};
+	const agents = new Subagents({ ...options, taskDir: undefined });
+	put(cwd, "completed", now - 3 * 3_600_000);
+	const current = put(home, "running", now, { owner: { kind: "dag", runId: "run", nodeId: "a" } });
+	const [active] = agents.of("main", now, cwd);
+	assert.equal(active.dagRunId, "run");
+	assert.deepEqual(agents.one(id, now, cwd), active);
+	fs.unlinkSync(current);
+	assert.equal(agents.one(id, now, cwd).state, "done");
+});
+
 test("a direct pane recovers on the next frame after a failed metadata read", t => {
 	const { root, now, options, put } = setup(t);
 	put("st_current");

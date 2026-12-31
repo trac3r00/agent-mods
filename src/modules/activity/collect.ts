@@ -218,6 +218,11 @@ export function taskDirs(cwd: string = process.cwd()): string[] {
 
 const taskRecords = new Map<string, { stamp: string; raw: unknown }>();
 
+export function expiredTaskRecord(task: TaskActivity, now: number): boolean {
+	const finished = task.state === "done" || task.state === "failed" || task.state === "cancelled" || task.state === "interrupted";
+	return finished && now - task.updatedAt > RECENT_DONE_MS;
+}
+
 export function collectTasks(now: number, dirs: string | readonly string[] = taskDirs()): TaskActivity[] {
 	const tasks = new Map<string, TaskActivity>();
 	const roots = typeof dirs === "string" ? [dirs] : dirs;
@@ -240,9 +245,7 @@ export function collectTasks(now: number, dirs: string | readonly string[] = tas
 					taskRecords.set(path, record);
 				}
 				const task = taskFromRecord(record.raw, stat.mtimeMs, now);
-				if (!task || tasks.has(task.id)) continue;
-				const finished = task.state === "done" || task.state === "failed" || task.state === "cancelled" || task.state === "interrupted";
-				if (finished && now - task.updatedAt > RECENT_DONE_MS) continue;
+				if (!task || tasks.has(task.id) || expiredTaskRecord(task, now)) continue;
 				tasks.set(task.id, task);
 			} catch {
 				// A task file mid-write is picked up on the next refresh.

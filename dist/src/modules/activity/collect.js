@@ -170,6 +170,10 @@ export function taskDirs(cwd = process.cwd()) {
     return [...new Set(roots.map((root) => join(root, "tasks")))];
 }
 const taskRecords = new Map();
+export function expiredTaskRecord(task, now) {
+    const finished = task.state === "done" || task.state === "failed" || task.state === "cancelled" || task.state === "interrupted";
+    return finished && now - task.updatedAt > RECENT_DONE_MS;
+}
 export function collectTasks(now, dirs = taskDirs()) {
     const tasks = new Map();
     const roots = typeof dirs === "string" ? [dirs] : dirs;
@@ -193,10 +197,7 @@ export function collectTasks(now, dirs = taskDirs()) {
                     taskRecords.set(path, record);
                 }
                 const task = taskFromRecord(record.raw, stat.mtimeMs, now);
-                if (!task || tasks.has(task.id))
-                    continue;
-                const finished = task.state === "done" || task.state === "failed" || task.state === "cancelled" || task.state === "interrupted";
-                if (finished && now - task.updatedAt > RECENT_DONE_MS)
+                if (!task || tasks.has(task.id) || expiredTaskRecord(task, now))
                     continue;
                 tasks.set(task.id, task);
             }

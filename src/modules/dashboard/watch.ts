@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { collectTasks, sessionTasks, taskDirs, taskFromRecord } from "../activity/collect.ts";
+import { collectTasks, expiredTaskRecord, sessionTasks, taskDirs, taskFromRecord } from "../activity/collect.ts";
 import { SessionLocator } from "../activity/detail.ts";
 import { processAlive } from "../herdr/runtime.ts";
 import { type HerdrRunner, defaultRunner, Herdr } from "../../shared/herdr.ts";
@@ -159,10 +159,10 @@ export class Subagents {
 		this.prune([taskId]);
 		const roots = this.roots(cwd);
 		const recorded = this.recorded(taskId, roots, now);
-		const workflow = recorded?.id !== taskId || recorded?.dagRunId || taskId.startsWith("dag:")
-			? collectTasks(now, roots).find((task) => task.id === taskId && task.dagRunId)
-			: undefined;
-		if (workflow) return this.enrich(workflow, roots);
+		if (recorded?.id !== taskId || recorded.dagRunId || taskId.startsWith("dag:") || expiredTaskRecord(recorded, now)) {
+			const workflow = collectTasks(now, roots).find((task) => task.id === taskId && task.dagRunId);
+			if (workflow) return this.enrich(workflow, roots);
+		}
 		try {
 			return recorded ? this.enrich(recorded, roots) : undefined;
 		} catch {
