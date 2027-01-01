@@ -86,6 +86,7 @@ test("reading a SKILL.md is automatic use only under an installed root and befor
 			...call("write", { path: `${HOME}/max-fast/SKILL.md` }),
 		],
 		"kernel.jsonl": [user("hi"), entry({ role: "toolResult", toolCallId: "x", content: [], details: { statusEvents: [{ op: "read", path: `${HOME}/max-fast/SKILL.md` }] } })],
+		"cancelled.jsonl": [entry({ role: "toolResult", toolCallId: "y", content: [], details: { cancelled: true, statusEvents: [{ op: "read", path: `${HOME}/max-fast/SKILL.md` }] } })],
 	});
 	expect(found(result, "max-qa")).toEqual({ autoRead: "1/1", direct: "1/1" });
 	expect(found(result, "max-test")).toEqual({ autoRead: "1/1" });

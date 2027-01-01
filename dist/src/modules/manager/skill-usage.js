@@ -244,7 +244,7 @@ export async function collectSkillUsage(options) {
                         missing.nestedCallsWithoutArguments++;
                     toolUse({ name: inner.name, args: inner.arguments, failed: inner.status !== "ok" || incomplete(inner) }, counted);
                 }
-                const events = isRecord(message.details) && Array.isArray(message.details.statusEvents) ? message.details.statusEvents : []; // slop-ok: the engine records the eval kernel's read() only here, not as a tool call
+                const events = !incomplete(message) && isRecord(message.details) && Array.isArray(message.details.statusEvents) ? message.details.statusEvents : []; // slop-ok: the engine records the eval kernel's read() only here, not as a tool call
                 for (const event of events)
                     if (isRecord(event) && event.op === "read")
                         toolUse({ name: "read", args: event, failed: false }, counted);
