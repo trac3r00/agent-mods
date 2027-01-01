@@ -172,6 +172,7 @@ test("doctor evaluates file contracts for an unreviewed fixture", async () => {
 
 test("upgrade reviewed includes tested native OmO builds that need no recipe", () => {
 	expect(nativeReviewedVersions()).toContain("5.1.164");
+	expect(nativeReviewedVersions()).not.toContain("5.1.34");
 	expect(upgradeReviewedVersions().at(-1)).toBe("5.1.188");
 	expect(upgradeReviewedVersions()).not.toEqual(["5.1.24", "5.1.28", "5.1.51"]);
 });

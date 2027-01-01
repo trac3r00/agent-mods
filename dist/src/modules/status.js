@@ -78,7 +78,7 @@ export async function collectStatus(deps) {
     catch (error) {
         omo = { error: errorText(error) };
     }
-    const repairOk = omo && !("error" in omo) && (omo.standalone || omo.repair === "patched" || omo.repair === "fixed");
+    const repairOk = omo && !("error" in omo) && (omo.standalone || omo.repair === "patched" || omo.repair === "fixed" || (omo.reviewed && omo.nativeRouting === true && omo.repair === "unsupported"));
     const problems = [!extension.registered, extension.otherCopies.length > 0, !omo || "error" in omo, !repairOk].filter(Boolean).length;
     return { extension, ...(latest ? { latest } : {}), ...(omo ? { omo } : {}), problems };
 }
