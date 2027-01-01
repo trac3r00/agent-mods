@@ -1,4 +1,21 @@
 #!/usr/bin/env node
+var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExtension) || function (path, preserveJsx, extraExtensions, ignoreCase) {
+    if (typeof path === "string" && /^\.\.?\//.test(path)) {
+        if (extraExtensions) {
+            for (var extension in extraExtensions) {
+                var suffix = path.slice(-extension.length);
+                if (suffix === extension || ignoreCase && suffix.toLowerCase() === extension.toLowerCase()) {
+                    var output = extraExtensions[extension];
+                    return output === extension ? path : path.slice(0, -extension.length) + output;
+                }
+            }
+        }
+        return path.replace(/\.(tsx)$|((?:\.d)?)((?:\.[^./]+?)?)\.([cm]?)ts$/i, function (m, tsx, d, ext, cm) {
+            return tsx ? preserveJsx ? ".jsx" : ".js" : d && (!ext || !cm) ? m : (d + ext + "." + cm.toLowerCase() + "js");
+        });
+    }
+    return path;
+};
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 delete process.env.BUN_BE_BUN; // slop-ok: Bun's own flag, set by scriptCommand; an `omo` that inherited it would run as Bun
@@ -6,6 +23,12 @@ delete process.env.BUN_BE_BUN; // slop-ok: Bun's own flag, set by scriptCommand;
 if (process.argv[2] === "--version" || process.argv[2] === "-v" || process.argv[2] === "version") {
     const { packageVersion } = await import("../src/modules/status.js");
     process.stdout.write(`agent-mods ${packageVersion()}\n`);
+}
+else if (process.argv[2] === "verify") {
+    const { extensionPackageRoot } = await import("../src/shared/paths.js");
+    const { pathToFileURL } = await import("node:url");
+    const { verifyChange } = await import(__rewriteRelativeImportExtension(pathToFileURL(join(extensionPackageRoot(), "bin/verify.mjs")).href));
+    process.exitCode = verifyChange(process.argv.slice(3));
 }
 else if (process.argv[2] === "status") {
     const { statusCommand } = await import("../src/modules/status.js");
@@ -137,6 +160,7 @@ async function dashboardMain() {
 
   agent-mods --version                                    Print this extension's version
   agent-mods status [--json] [--offline]                  Version, OmO registration, update check, installed OmO and its repair state; exit 1 if something needs attention
+  agent-mods verify [--project DIR] [--runner PATH] [--json]  Check the change, run affected tests and request skill evidence
   agent-mods doctor [--json] [--engine-root PATH]         Read-only registration, repair and engine-contract diagnostics, including unreviewed builds
   agent-mods skills health [--json]                       Read-only skill check: active vs shadowed copies and routing references to skills that are not installed
   agent-mods doctor --fleet [--json]                      Compare OmO, agent-mods, hotfixes, PATH and Herdr reporters across every machine hc reaches
