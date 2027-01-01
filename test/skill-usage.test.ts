@@ -43,7 +43,7 @@ async function usage(sessions: Record<string, ReadonlyArray<unknown>>): Promise<
 	}
 	return collectSkillUsage({
 		directories: [dir], since: new Date("2026-12-01T00:00:00Z"), until: new Date("2026-12-31T00:00:00Z"),
-		bundled: ["max-build", "max-fast", "max-qa", "max-test"], installed: new Set(["max-qa"]), roots: ["/opt/skills"],
+		bundled: ["max-build", "max-fast", "max-qa", "max-test"], installed: new Set(["max-qa"]), roots: ["/opt/skills", "D:\\Users\\Person\\Custom"],
 	});
 }
 
@@ -67,6 +67,22 @@ test("an invocation the user typed is direct and only a TX pick is automatic", a
 	expect(found(result, "max-build")).toEqual({ direct: "1/1", recommendedModel: "1/1", autoPick: "1/1" });
 	expect(found(result, "max-test")).toEqual({ recommendedRules: "1/1", autoPick: "1/1" });
 	expect(found(result, "max-fast")).toEqual({ recommendedUnknown: "1/1", unknownOrigin: "1/1" });
+});
+
+test("Windows paths in recorded sessions fold case without folding POSIX paths", async () => {
+	const result = await usage({
+		"cases.jsonl": [
+			...call("read", { path: "d:\\users\\PERSON\\custom\\MAX-TEST\\skill.MD" }),
+			...call("powershell", { command: "Get-Content C:\\USERS\\Somebody\\.AGENTS\\SKILLS\\MAX-QA\\SKILL.md" }),
+			...call("powershell", { command: "node D:\\Users\\person\\CUSTOM\\max-fast\\SCRIPTS\\run.mjs" }),
+			...call("read", { path: "/OPT/skills/max-build/SKILL.md" }),
+			...call("read", { path: "/opt/skills/max-build/skill.md" }),
+		],
+	});
+	expect(found(result, "max-test")).toEqual({ autoRead: "1/1" });
+	expect(found(result, "max-qa")).toEqual({ autoRead: "1/1" });
+	expect(found(result, "max-fast")).toEqual({ executed: "1/1" });
+	expect(found(result, "max-build")).toEqual({});
 });
 
 test("reading a SKILL.md is automatic use only under an installed root and before any invocation", async () => {

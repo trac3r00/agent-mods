@@ -59,7 +59,7 @@ const TASK_TOOL = /(?:^|_)task$/;
 const EVAL_TOOL = /(?:^|_)eval$/;
 const BUN_SHELL = /^\s*await\s+Bun\.\$\s*`([^`]+)`(?:\.(?:text|json|quiet)\(\))?\s*;?\s*(?:\/\/[^\r\n]*)?$/;
 /** Layouts a skill is installed into, on any machine: a home folder's roots and an installed package. */
-const INSTALLED_LAYOUT = /^(?:~|\/root|\/(?:home|Users)\/[^/]+|[A-Za-z]:\/Users\/[^/]+)\/(?:\.agents|\.omo\/agent|\.omo\/mods\/[^/]+)\/skills\/|\/node_modules\/(?:agent-mods|omo-mods|omo-ai\/plugin)\/skills(?:-conditional)?\//;
+const INSTALLED_LAYOUT = /^(?:~|\/root|\/(?:home|Users)\/[^/]+|[a-z]:\/users\/[^/]+)\/(?:\.agents|\.omo\/agent|\.omo\/mods\/[^/]+)\/skills\/|\/node_modules\/(?:agent-mods|omo-mods|omo-ai\/plugin)\/skills(?:-conditional)?\//;
 const SKILL_MD = /([^\s"'`;|&<>()=]*)\/([\w-]+)\/SKILL\.md(?![\w.])/g;
 const SHELL_READ = /^(?:cat|sed|head|tail|less|bat|awk|nl)$/;
 const POWERSHELL_READ = /^(?:(?:Microsoft\.PowerShell\.Management\/)?Get-Content|gc|type|cat)$/i;
@@ -80,7 +80,16 @@ function completedCommands(source: string): string[][] {
 }
 
 const slashed = (path: string): string => path.replaceAll("\\", "/");
-const skillRoot = (path: string): string => posix.normalize(`${slashed(path)}/`);
+const windowsPath = /^(?:[a-z]:\/|\/\/)/i;
+const loggedPath = (path: string): string => {
+	const value = slashed(path);
+	return windowsPath.test(value) ? value.toLowerCase() : value;
+};
+const skillRoot = (path: string): string => posix.normalize(`${loggedPath(path)}/`);
+function skillReads(path: string): IterableIterator<RegExpMatchArray> {
+	const value = loggedPath(path);
+	return (windowsPath.test(value) ? value.replace(/\/skill\.md$/, "/SKILL.md") : value).matchAll(SKILL_MD);
+}
 
 function incomplete(result: Record<string, unknown>): boolean {
 	return toolFailed(result) || (isRecord(result.details) && result.details.background === true);
@@ -173,7 +182,7 @@ export async function collectSkillUsage(options: UsageOptions): Promise<SkillUsa
 			}
 			const path = input.path ?? input.file_path;
 			if (READ_TOOL.test(name) && typeof path === "string") {
-				for (const match of slashed(path).matchAll(SKILL_MD)) read(match[1]!, match[2]!, counted);
+				for (const match of skillReads(path)) read(match[1]!, match[2]!, counted);
 				return;
 			}
 			if (input.run_in_background === true) return;
@@ -183,12 +192,12 @@ export async function collectSkillUsage(options: UsageOptions): Promise<SkillUsa
 			for (const [command, ...words] of completedCommands(shell)) {
 				if (!command || /^[A-Za-z_]\w*=/.test(command)) continue;
 				if (SHELL_READ.test(command) || (name.endsWith("powershell") && POWERSHELL_READ.test(command))) {
-					for (const arg of words) for (const match of arg.matchAll(SKILL_MD)) read(match[1]!, match[2]!, counted);
+					for (const arg of words) for (const match of skillReads(arg)) read(match[1]!, match[2]!, counted);
 					continue;
 				}
 				const run = (command === "bun" || command === "deno") && words[0] === "run";
 				const script = INTERPRETER.test(command) ? words[run ? 1 : 0] : command;
-				const match = script && !script.startsWith("-") && SCRIPT_RUN.exec(posix.normalize(script));
+				const match = script && !script.startsWith("-") && SCRIPT_RUN.exec(posix.normalize(loggedPath(script)));
 				if (counted && match && installedPath(match[1]!)) count(match[2]!, "executed");
 			}
 		};
