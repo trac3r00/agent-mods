@@ -278,8 +278,9 @@ function launchRunner(f, { dir, brief }) {
   const cwd = resolve(f.cwd ?? process.cwd());
   const name = `orch-${f.job}`;
   // A second launch would empty the folder a live child is still writing to.
-  const previous = join(dir, "launch.json");
-  if (existsSync(previous) && !JSON.parse(readFileSync(previous, "utf8")).released) fail(2, `${f.job} is already running on a runner; collect --release it first, or re-brief as a new job id`);
+  const launchFile = join(dir, "launch.json");
+  const previous = existsSync(launchFile);
+  if (previous && !JSON.parse(readFileSync(launchFile, "utf8")).released) fail(2, `${f.job} is already running on a runner; collect --release it first, or re-brief as a new job id`);
   const space = (remote) => ({
     name: `${name} @ ${runner.name}`, machine: runner.name, folder: `${remote}/work`, focus: false,
     argv: ["sh", "-c", SANDBOX, "orch", remote, ...runnerArgs, `@${remote}/brief.md`, childTask(`${remote}/report.md`)],
@@ -306,7 +307,14 @@ function launchRunner(f, { dir, brief }) {
     must(onMachine(runner.name, ["sh", "-c", 'cat > "$0/brief.md"', remote], { input: readFileSync(brief) }), "send the brief");
     spawnAttempted = true;
     const result = herdr(["do", "space.new", JSON.stringify(space(remote))]).trim();
-    saveFile(join(dir, "launch.json"), `${JSON.stringify({ where: "runner", machine: runner.name, remoteDir: remote, base: commit, model, category: "runner", name, cwd, claim: claim.token, startedAt: new Date().toISOString(), herdr: result }, null, 2)}\n`);
+    if (previous) {
+      const id = randomUUID();
+      for (const [name, ext] of [["changes", "patch"], ["report", "md"]]) {
+        const old = join(dir, `${name}.${ext}`);
+        if (existsSync(old)) renameSync(old, join(dir, `${name}-${id}.${ext}`));
+      }
+    }
+    saveFile(launchFile, `${JSON.stringify({ where: "runner", machine: runner.name, remoteDir: remote, base: commit, model, category: "runner", name, cwd, claim: claim.token, startedAt: new Date().toISOString(), herdr: result }, null, 2)}\n`);
     console.log(`LAUNCHED ${f.job} on ${runner.name} as ${name} on ${model}; Herdr space "${name} @ ${runner.name}"`);
   } catch (error) {
     const childMayExist = spawnAttempted && error.code !== HERDR_NEVER_RAN;

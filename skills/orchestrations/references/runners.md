@@ -145,8 +145,11 @@ resolve DNS or SSH aliases, compare separate config files, or detect a rename.
 Do not change mappings while claims exist.
 
 Each `~/.omo/orchestrations/claims/<runner>.claim/` holds a token file naming
-the runner, job folder and time. Ordinary names are URL-encoded; Windows device
-names, names with `*` and long names use `@` plus a SHA-256 digest. A definite
+the runner, job folder and time. Ordinary names are URL-encoded; names with
+uppercase letters or `*`, Windows device names and long names use `@` plus
+a SHA-256 digest. Existing claims at the older location still count.
+Reusing a released job ID archives the previous patch and report under matching
+unique suffixes. A definite
 pre-start failure (including missing or non-executable `herdr-app`) frees the
 claim only after cleanup of any created sandbox. If cleanup fails, follow the
 manual recovery steps below. Nonzero exit after spawn, timeout or interruption can mean a live child:

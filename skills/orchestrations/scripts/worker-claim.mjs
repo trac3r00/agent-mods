@@ -1,14 +1,15 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 const userClaimsDir = () => join(homedir(), ".omo", "orchestrations", "claims");
-function claimPath(worker) {
+function claimPaths(worker) {
   const encoded = encodeURIComponent(worker);
   const unsafe = encoded.length > 240 || encoded.includes("*") || /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(encoded);
-  const key = unsafe ? `@${createHash("sha256").update(worker).digest("hex")}` : encoded;
-  return join(userClaimsDir(), `${key}.claim`);
+  const key = unsafe || /[A-Z]/.test(worker) ? `@${createHash("sha256").update(worker).digest("hex")}` : encoded;
+  const path = join(userClaimsDir(), `${key}.claim`);
+  return !unsafe && key !== encoded ? [path, join(userClaimsDir(), `${encoded}.claim`)] : [path];
 }
 
 function removeIfReleased(path) {
@@ -19,14 +20,14 @@ function removeIfReleased(path) {
   }
 }
 
-function ownerJob(path) {
+function readOwner(path) {
   try {
     const [entry] = readdirSync(path);
     if (!entry) return;
-    return JSON.parse(readFileSync(join(path, entry), "utf8")).job ?? "an unreadable claim";
+    return JSON.parse(readFileSync(join(path, entry), "utf8")) ?? {};
   } catch (error) {
     if (error.code === "ENOENT") return;
-    return "an unreadable claim";
+    return {};
   }
 }
 
@@ -34,22 +35,26 @@ export function verifyWorkerClaim(worker, token, job) {
   if (typeof token !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(token)) {
     throw new Error("Invalid worker claim token");
   }
-  const file = join(claimPath(worker), token);
-  let record;
-  try {
-    record = JSON.parse(readFileSync(file, "utf8"));
-  } catch (error) {
-    if (error.code === "ENOENT") return;
-    throw error;
+  for (const path of claimPaths(worker)) {
+    const file = join(path, token);
+    let record;
+    try {
+      record = JSON.parse(readFileSync(file, "utf8"));
+    } catch (error) {
+      if (error.code === "ENOENT") continue;
+      throw error;
+    }
+    if (!job || record?.worker !== worker || record.job !== job || (Object.hasOwn(record, "token") && record.token !== token)) {
+      throw new Error(`The worker claim for ${worker} does not belong to ${job}`);
+    }
+    return file;
   }
-  if (!job || record?.worker !== worker || record.job !== job || (Object.hasOwn(record, "token") && record.token !== token)) {
-    throw new Error(`The worker claim for ${worker} does not belong to ${job}`);
-  }
-  return file;
 }
 
 export function claimWorker(worker, job) {
-  const path = claimPath(worker);
+  const [path, legacy] = claimPaths(worker);
+  const owner = legacy && readOwner(legacy);
+  if (owner && (!owner.worker || owner.worker === worker)) return { path: legacy, heldBy: owner.job ?? "an unreadable claim" };
   const token = randomUUID();
   mkdirSync(userClaimsDir(), { recursive: true, mode: 0o700 });
   const draft = mkdtempSync(join(userClaimsDir(), ".draft-"));
@@ -63,8 +68,8 @@ export function claimWorker(worker, job) {
       } catch (error) {
         // slop-ok: Windows reports EPERM, not ENOTEMPTY, for a rename onto an existing folder
         if (!["ENOTEMPTY", "EEXIST", "EPERM"].includes(error.code)) throw error;
-        const heldBy = ownerJob(path);
-        if (heldBy !== undefined) return { path, heldBy };
+        const held = readOwner(path);
+        if (held !== undefined) return { path, heldBy: held.job ?? "an unreadable claim" };
       }
     }
     return { path, heldBy: "a changing claim; retry placement" };
@@ -75,11 +80,11 @@ export function claimWorker(worker, job) {
 
 export function releaseWorker(worker, token, job) {
   const file = verifyWorkerClaim(worker, token, job);
-  const path = claimPath(worker);
+  if (!file) return;
   try {
-    if (file) unlinkSync(file);
+    unlinkSync(file);
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
   }
-  removeIfReleased(path);
+  removeIfReleased(dirname(file));
 }

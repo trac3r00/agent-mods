@@ -616,6 +616,15 @@ for (const bare of [false, true]) {
     assert.ok(kill >= 0 && kill < close && close < remove, "the child ends before its folder is deleted");
     const again = w.call("launch", "--run", w.run, "--job", "edit", "--where", "runner", "--to", "r1", "--cwd", w.repo);
     assert.equal(again.code, 0, "a released job id may run again");
+    const dir = join(w.run, "edit");
+    assert.equal(existsSync(join(dir, "report.md")), false);
+    const previous = readdirSync(dir).find(f => /^changes-.*\.patch$/.test(f));
+    assert.ok(previous);
+    assert.match(readFileSync(join(dir, previous), "utf8"), /^\+from the child$/m);
+    writeFileSync(join(work, "src", "a.txt"), "second run\n");
+    const latest = w.call("collect", "--run", w.run, "--job", "edit");
+    assert.equal(latest.code, 0, latest.err);
+    assert.match(readFileSync(join(dir, "changes.patch"), "utf8"), /^\+second run$/m);
   });
 }
 
@@ -791,6 +800,29 @@ test("claim paths avoid Windows devices and wildcards", (t) => {
     releaseWorker(name, first.token, "job");
     assert.equal(existsSync(first.path), false);
   }
+});
+
+test("runner names differing in case have independent claims on folding filesystems", (t) => {
+  claimHome(t);
+  const first = claimWorker("r1", "first");
+  const other = claimWorker("R1", "other");
+  assert.ok(first.token && other.token);
+  assert.notEqual(first.path.toLowerCase(), other.path.toLowerCase());
+  releaseWorker("R1", other.token, "other");
+  assert.equal(claimWorker("r1", "third").heldBy, "first");
+  releaseWorker("r1", first.token, "first");
+});
+
+test("an uppercase runner with an existing legacy claim stays busy until release", (t) => {
+  const home = claimHome(t);
+  const dir = join(home, ".omo", "orchestrations", "claims", "Case.claim");
+  const token = "12345678-1234-4000-8000-123456789012";
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, token), JSON.stringify({ worker: "Case", job: "existing" }));
+  assert.equal(claimWorker("Case", "new").heldBy, "existing");
+  releaseWorker("Case", token, "existing");
+  assert.equal(existsSync(dir), false);
+  assert.ok(claimWorker("Case", "new").token);
 });
 
 test("a worker released before owner inspection can be claimed", (t) => {
