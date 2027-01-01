@@ -12,7 +12,7 @@ private npm registry; the public npm package stopped at 0.3.0.
 
 ### Fixed
 
-- New source and installer files cannot introduce the old `omo-mods` name outside the rename migration list.
+- The convention test rejects the old `omo-mods` name and `OMO_MODS_` tokens in scanned TypeScript, JavaScript, HTML, scripts, and installer files outside the rename migration list.
 
 ### Added
 

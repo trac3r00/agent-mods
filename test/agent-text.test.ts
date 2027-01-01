@@ -61,7 +61,7 @@ test("the previous package name stays inside the rename migration files", () => 
 		"agent-mods",
 	]);
 	const scanned = [
-		...files("src", /\.(?:ts|html)$/),
+		...files("src", /\.(?:[cm]?[jt]s|html)$/),
 		...files("scripts", /\.[cm]?[jt]s$/),
 		"install.sh",
 		"install.ps1",
