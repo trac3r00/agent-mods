@@ -1,7 +1,8 @@
 import { posix } from "node:path";
 import { isRecord } from "../../shared/data.js";
 import { requestBody, visibleText } from "../tx/context.js";
-import { questionTool, restrictedVerification } from "../tx/flow.js";
+import { acceptanceProfile } from "../tx/delivery.js";
+import { purpose, questionTool, restrictedVerification } from "../tx/flow.js";
 const RUN = /^(?:bash|eval|powershell|bash_output|run_tests|test)$/;
 const EDIT = /^(?:apply_patch|edit|write)$/;
 const PR_RECEIPT = /\/pull\/(\d+)\b|\bPR\s*#(\d+)\b/gi;
@@ -32,6 +33,9 @@ function evidence(turn) {
     const prs = new Set();
     let tests;
     let edited = false;
+    let acceptance;
+    let required;
+    let contract;
     for (const message of turn) {
         if (message.role === "assistant" && Array.isArray(message.content)) {
             for (const part of message.content) {
@@ -49,12 +53,29 @@ function evidence(turn) {
             continue;
         const text = visibleText(message.content);
         const failed = isError || NONZERO.test(text);
+        if (RUN.test(toolName)) {
+            for (const line of text.split(/\r?\n/)) {
+                if (!/^(?:delivery (?:required|failed|ok)|scope):/.test(line))
+                    continue;
+                acceptance = undefined;
+                const mark = /^delivery (required|ok): ((product|feature) \((\d+) checks\) [0-9a-f]{16})$/.exec(line);
+                if (!mark || Number(mark[4]) < (mark[3] === "product" ? 7 : 3))
+                    continue;
+                if (mark[1] === "required" && !contract) {
+                    contract = mark[2];
+                    required = mark[3] === "product" ? "product" : "feature";
+                }
+                if (!failed && mark[1] === "ok" && mark[2] === contract)
+                    acceptance = required;
+            }
+        }
         if (RUN.test(toolName) && (PASSED_COUNT.test(text) || PASS.test(text) || FAILED.test(text) || (isError && /test/i.test(text))))
             tests = failed || FAILED.test(text) || count(text) === "0" ? undefined : text;
         if (failed)
             continue;
         if (EDIT.test(toolName)) {
             edited = true;
+            acceptance = undefined;
             tests = undefined;
             const path = calls.get(message.toolCallId);
             if (path)
@@ -74,7 +95,20 @@ function evidence(turn) {
             }
         }
     }
-    return { files, prs, tests, edited };
+    return { files, prs, tests, edited, required, acceptance };
+}
+function waiting(text) {
+    return /승인|권한|차단|불가|중단|막혔|대기|(?:진행|실행)\s*중|\b(?:blocked|pending|running|waiting|permission|approval|uncertain|in progress|cancelled|canceled)\b/i.test(text);
+}
+function handoffWaiting(text) {
+    if (!waiting(text))
+        return false;
+    if (!/\b(?:done|complete|completed|implemented|finished)\b|완료|구현했습니다/i.test(text))
+        return true;
+    const status = text.replace(/\bno (?:\w+ ){0,2}(?:permission|approval) (?:was |is )?(?:needed|required)\b/gi, "");
+    if (waiting(status.replace(/\b(?:permission|approval)\b|권한|승인/gi, "")))
+        return true;
+    return /\b(?:need|needs|require|requires|await|awaiting|lack|lacking|without)\b[^.!?\n]{0,48}\b(?:permission|approval)\b|\b(?:approval|permission)\b[^.!?\n]{0,30}\b(?:needed|required|denied|missing|requested)\b|(?:권한|승인)[^.!?\n]{0,20}(?:필요|부족|요청|없어|없습니다|거부|받아야)/i.test(status);
 }
 export function reviewReport(turn, raw, report, active) {
     const prose = report.replace(/(```|~~~)[\s\S]*?\1|^\s*[|>].*$/gm, "")
@@ -91,9 +125,14 @@ export function reviewReport(turn, raw, report, active) {
     const claims = [...prose.matchAll(CREATED)].map(m => m[1] ?? m[2]).filter(path => path && /\.[\w-]+$/.test(path));
     const wantsPR = request.split(/[.!?;\n。！？]+/).some(clause => REQUEST_PR.test(clause) && !LIMIT.test(clause));
     const deferred = /원하시면|다음으로|이제|if you (?:want|like)|next,? I/i.test(text) && /테스트|검증|\b(?:tests?|verify)\b/i.test(text);
-    if (!choice && !claims.length && !wantsPR && !deferred && !PASS.test(text) && !OPENED.test(text))
+    const routed = /<tx-mode [^>]*\bflow="(\w+)"/.exec(raw)?.[1];
+    const stop = /\b(?:do not|don['’]t|never|no)\s+(?:auto(?:matically)?[ -]?)?(?:continue|retry|retries|continuation|resume)\b|(?:계속|재시도|이어\s*서?\s*진행)(?:은|을|는)?\s*(?:하지\s*(?:마|말)|금지|없이)|여기서\s*멈춰/i.test(request);
+    const handoff = !stop && !choice && !/[?？]$/.test(tail) && !/\b(?:unable|cannot|can't)\b/i.test(text)
+        && (!routed || routed === "deliver" || routed === "resume") && purpose(request) === "deliver"
+        && !restrictedVerification(request) && !handoffWaiting(text);
+    if (!handoff && !choice && !claims.length && !wantsPR && !deferred && !PASS.test(text) && !OPENED.test(text))
         return;
-    const { tests, files, prs, edited } = evidence(turn);
+    const { tests, files, prs, edited, required, acceptance } = evidence(turn);
     const issues = [];
     if (PASS.test(text) && (!tests || (count(text) && count(text) !== count(tests))))
         issues.push("test result or count");
@@ -102,6 +141,12 @@ export function reviewReport(turn, raw, report, active) {
     if (OPENED.test(text) && (!prs.size || receipts(text).some(id => id && !prs.has(id))))
         issues.push("PR creation or number");
     const advice = [];
+    if (handoff) {
+        const build = /<tx-mode [^>]*route="[^"]*\bmax-build\b|<skill-instruction name="max-build"|^(?:\$|\/skill:)max-build\b/.test(raw);
+        const profile = (build && acceptanceProfile(request)) || required;
+        if (profile && acceptance !== profile)
+            advice.push(`Missing operator handoff (${profile}): use max-build references/delivery.md, close missing authorized paths and run the trusted scope check after the last edit. Report blocked if required proof is unavailable.`);
+    }
     if (issues.length)
         advice.push(`Missing matching evidence: ${issues.join(", ")}. Check the actual result or retract the claim. Never recreate an artifact to justify a report.`);
     if (choice)

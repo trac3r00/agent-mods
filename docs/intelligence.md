@@ -75,6 +75,14 @@ assembly offline, not model behavior.
 
 ## Check the report before it is final
 
+For a recognized TX or Max Build product or feature, a green test count
+alone does not close the handoff. The hook looks for a matching delivery
+result in this turn's execution output. A later observed file edit or failed
+delivery check invalidates it. See [the operator contract](../skills/max-build/references/delivery.md).
+The check is a bounded reminder, not a security boundary or a Git hook.
+Only the scope command returns the failing exit status. Explicit limits,
+pending input and permission boundaries still apply.
+
 When a reply that used tools admits something was not checked, the `agent_before_settle` hook sends the agent back once
 for that request, before the turn ends. It must:
 
