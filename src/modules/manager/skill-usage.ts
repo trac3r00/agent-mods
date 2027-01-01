@@ -66,14 +66,17 @@ const POWERSHELL_READ = /^(?:(?:Microsoft\.PowerShell\.Management\/)?Get-Content
 const INTERPRETER = /^(?:node|bun|deno|python3?|sh|bash|zsh|pwsh)$/;
 const SCRIPT_RUN = /^(.+)\/([\w-]+)\/scripts\/[^/].*$/;
 
-function completedCommand(source: string): string[] {
+function completedCommands(source: string): string[][] {
 	const command = source.trim();
 	if (/[;|\r\n`$()<>&]/.test(command.replaceAll("&&", "")) || command.endsWith("&&")) return [];
-	const parts = shellParts(command);
-	const last = parts.at(-1);
-	if (!last || typeof last === "string" || last.inner.length) return [];
-	if (parts.length > 1 && !parts.slice(0, -1).every(part => typeof part !== "string" && part.words[0]?.text === "cd")) return [];
-	return last.words.map(word => slashed(word.text));
+	const commands: string[][] = [];
+	for (const part of shellParts(command)) {
+		if (typeof part === "string" || part.inner.length) return [];
+		const words = part.words.map(word => slashed(word.text));
+		if (/^(?:exit|exec|return|break|continue|throw|!)$/i.test(words[0] ?? "")) break;
+		commands.push(words);
+	}
+	return commands;
 }
 
 const slashed = (path: string): string => path.replaceAll("\\", "/");
@@ -177,16 +180,17 @@ export async function collectSkillUsage(options: UsageOptions): Promise<SkillUsa
 			const shell = SHELL_TOOL.test(name) && typeof input.command === "string" ? input.command
 				: EVAL_TOOL.test(name) && typeof input.code === "string" ? BUN_SHELL.exec(input.code)?.[1] : undefined;
 			if (!shell) return;
-			const [command, ...words] = completedCommand(shell);
-			if (!command || /^[A-Za-z_]\w*=/.test(command)) return;
-			if (SHELL_READ.test(command) || (name.endsWith("powershell") && POWERSHELL_READ.test(command))) {
-				for (const arg of words) for (const match of arg.matchAll(SKILL_MD)) read(match[1]!, match[2]!, counted);
-				return;
+			for (const [command, ...words] of completedCommands(shell)) {
+				if (!command || /^[A-Za-z_]\w*=/.test(command)) continue;
+				if (SHELL_READ.test(command) || (name.endsWith("powershell") && POWERSHELL_READ.test(command))) {
+					for (const arg of words) for (const match of arg.matchAll(SKILL_MD)) read(match[1]!, match[2]!, counted);
+					continue;
+				}
+				const run = (command === "bun" || command === "deno") && words[0] === "run";
+				const script = INTERPRETER.test(command) ? words[run ? 1 : 0] : command;
+				const match = script && !script.startsWith("-") && SCRIPT_RUN.exec(posix.normalize(script));
+				if (counted && match && installedPath(match[1]!)) count(match[2]!, "executed");
 			}
-			const run = (command === "bun" || command === "deno") && words[0] === "run";
-			const script = INTERPRETER.test(command) ? words[run ? 1 : 0] : command;
-			const match = script && !script.startsWith("-") && SCRIPT_RUN.exec(posix.normalize(script));
-			if (counted && match && installedPath(match[1]!)) count(match[2]!, "executed");
 		};
 		const userMessage = (entry: Record<string, unknown>, text: string, counted: boolean) => {
 			if (!spoke && CHILD_PROMPT.test(text)) child = true;

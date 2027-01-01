@@ -106,6 +106,14 @@ test("delegation counts each child that is given the skill, execution only a scr
 	const [start, finish] = call("bash", { command: `node ${script}` });
 	const result = await usage({
 		"duplicate.jsonl": [start, start, finish, finish],
+		"chain.jsonl": [
+			...call("bash", { command: `node ${script} && echo complete` }),
+			...call("bash", { command: `cd /tmp && node ${script} && node ${HOME}/max-fast/scripts/a.mjs` }),
+			...call("bash", { command: `node ${script} && false` }, false, { exitCode: 1 }),
+			...call("bash", { command: `echo blocked && node ${script} || true` }),
+			...call("bash", { command: `echo "x && node ${script}"` }),
+			...call("bash", { command: `exit 0 && node ${script}` }),
+		],
 		"eval.jsonl": [user("go"), ...call("eval", { code: `await Bun.$\`node ${HOME}/max-fast/scripts/x.mjs\`.text(); // node ${HOME}/max-build/scripts/y.mjs` })],
 		"ambiguous.jsonl": [
 			user("go"),
@@ -136,10 +144,10 @@ test("delegation counts each child that is given the skill, execution only a scr
 		],
 	});
 	expect(found(result, "max-qa")).toEqual({ delegated: "1/1", executed: "1/1" });
-	expect(found(result, "max-test")).toEqual({ delegated: "1/1", executed: "2/2" });
+	expect(found(result, "max-test")).toEqual({ delegated: "1/1", executed: "4/3" });
 	expect(result.missing.duplicateRecords).toBe(2);
 	expect(found(result, "other")).toEqual({ delegated: "1/1" });
-	expect(found(result, "max-fast")).toEqual({ executed: "1/1" });
+	expect(found(result, "max-fast")).toEqual({ executed: "2/2" });
 	expect(found(result, "max-build")).toEqual({});
 	expect(result.missing.nestedCallsWithoutArguments).toBe(1);
 });
