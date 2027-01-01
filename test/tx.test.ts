@@ -327,6 +327,11 @@ test("session start swaps in an editor with the TX rainbow, keeping an editor an
 	expect(set).toBe(false);
 });
 
+test.each(["model", "rules", "explicit"] as const)("the TX tag records that %s chose the route", (via) => {
+	const sent = composeMessage("fix the parser", route({ via }), []);
+	expect(/<tx-mode [^>]*\svia="(\w+)"[^>]*>/.exec(sent)?.[1]).toBe(via);
+});
+
 test("TX removes only its keyword and keeps the spacing of the user's text", () => {
 	const code = "explain `a  b`\n```py\nif x:\n    return  1\n```";
 	expect(detectTx(`TX ${code}`)?.request).toBe(code);

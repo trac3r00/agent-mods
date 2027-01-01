@@ -259,5 +259,5 @@ export function composeMessage(request: string, route: TxRoute, explicit: readon
 	const existing = existingBrief(route.existing ?? []);
 	const brief = [policy && instructions(policy, route), compute, dictionary, existing, draft].filter(Boolean).join("\n\n");
 	const flow = policy ? ` flow="${policy.flow}"` : "";
-	return `${body}\n\n<tx-mode tier="${route.tier}" route="${label}"${flow}>\n${directive}${brief ? `\n\n${brief}` : ""}\n</tx-mode>`;
+	return `${body}\n\n<tx-mode tier="${route.tier}" route="${label}"${flow} via="${route.via}">\n${directive}${brief ? `\n\n${brief}` : ""}\n</tx-mode>`;
 }

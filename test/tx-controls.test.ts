@@ -242,7 +242,7 @@ test.each([
 			const { text } = await f.input(`TX ${request}`);
 			const label = request.startsWith("$") ? "ulw-plan" : request.startsWith("/") ? "hyperplan" : "no skill";
 			expect(f.last().policy.flow).toBe("plan");
-			expect(text).toBe(`${request}\n\n<tx-mode tier="${f.last().route.tier}" route="${label}" flow="plan">\n${routing.PLAN_DIRECTIVE}\n</tx-mode>`);
+			expect(text).toBe(`${request}\n\n<tx-mode tier="${f.last().route.tier}" route="${label}" flow="plan" via="${f.last().route.via}">\n${routing.PLAN_DIRECTIVE}\n</tx-mode>`);
 			f.ask();
 			return f;
 		};

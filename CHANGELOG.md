@@ -29,6 +29,8 @@ private npm registry; the public npm package stopped at 0.3.0.
   written over it. `/mods modules off redaction` turns it off.
 - `mac-apps` machine health lists the processes that hold the most memory, compressed and swapped memory included, and the ones
   left behind by a program that is gone.
+- `agent-mods skills usage` reports local recommendations, skill reads, delegations and direct script runs. TX records
+  whether a model, a rule or the user chose a route. Ambiguous and background commands do not count as completed runs.
 - `finish-pr` knows the everyday phrases from [tstack](https://github.com/t3dotgg/tstack): `full send` (to a merged PR),
   `full stop` (to a PR you merge), `babysit`, `modernize` and `take over`. Only your own words in the request count.
   `reorient` answers "catch me up" with whether the old work is still needed. TX routes these phrases without a model too.
