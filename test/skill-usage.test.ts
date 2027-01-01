@@ -43,7 +43,7 @@ async function usage(sessions: Record<string, ReadonlyArray<unknown>>): Promise<
 	}
 	return collectSkillUsage({
 		directories: [dir], since: new Date("2026-12-01T00:00:00Z"), until: new Date("2026-12-31T00:00:00Z"),
-		bundled: ["max-build", "max-fast", "max-qa", "max-test"], installed: new Set(["max-qa"]), roots: ["/opt/skills", "D:\\Users\\Person\\Custom"],
+		bundled: ["max-build", "max-fast", "max-qa", "max-test"], installed: new Set(["max-qa"]), roots: ["/opt/skills", "D:\\Users\\Person\\Custom", "\\\\host\\share\\tools"],
 	});
 }
 
@@ -75,13 +75,16 @@ test("Windows paths in recorded sessions fold case without folding POSIX paths",
 			...call("read", { path: "d:\\users\\PERSON\\custom\\MAX-TEST\\skill.MD" }),
 			...call("powershell", { command: "Get-Content C:\\USERS\\Somebody\\.AGENTS\\SKILLS\\MAX-QA\\SKILL.md" }),
 			...call("powershell", { command: "node D:\\Users\\person\\CUSTOM\\max-fast\\SCRIPTS\\run.mjs" }),
+			...call("read", { path: "\\\\HOST\\SHARE\\TOOLS\\MAX-FAST\\skill.md" }),
 			...call("read", { path: "/OPT/skills/max-build/SKILL.md" }),
+			...call("read", { path: "///OPT/skills/max-build/SKILL.md" }),
+			...call("read", { path: "//OPT/skills/max-build/SKILL.md" }),
 			...call("read", { path: "/opt/skills/max-build/skill.md" }),
 		],
 	});
 	expect(found(result, "max-test")).toEqual({ autoRead: "1/1" });
 	expect(found(result, "max-qa")).toEqual({ autoRead: "1/1" });
-	expect(found(result, "max-fast")).toEqual({ executed: "1/1" });
+	expect(found(result, "max-fast")).toEqual({ autoRead: "1/1", executed: "1/1" });
 	expect(found(result, "max-build")).toEqual({});
 });
 

@@ -72,7 +72,7 @@ function completedCommands(source: string): string[][] {
 	const commands: string[][] = [];
 	for (const part of shellParts(command)) {
 		if (typeof part === "string" || part.inner.length) return [];
-		const words = part.words.map(word => slashed(word.text));
+		const words = part.words.map(word => loggedPath(word.text));
 		if (/^(?:exit|exec|return|break|continue|throw|!)$/i.test(words[0] ?? "")) break;
 		commands.push(words);
 	}
@@ -80,15 +80,14 @@ function completedCommands(source: string): string[][] {
 }
 
 const slashed = (path: string): string => path.replaceAll("\\", "/");
-const windowsPath = /^(?:[a-z]:\/|\/\/)/i;
+const windowsPath = /^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+)/i;
 const loggedPath = (path: string): string => {
 	const value = slashed(path);
-	return windowsPath.test(value) ? value.toLowerCase() : value;
+	return windowsPath.test(path) ? value.toLowerCase().replace(/\/skill\.md$/, "/SKILL.md") : value;
 };
 const skillRoot = (path: string): string => posix.normalize(`${loggedPath(path)}/`);
 function skillReads(path: string): IterableIterator<RegExpMatchArray> {
-	const value = loggedPath(path);
-	return (windowsPath.test(value) ? value.replace(/\/skill\.md$/, "/SKILL.md") : value).matchAll(SKILL_MD);
+	return loggedPath(path).matchAll(SKILL_MD);
 }
 
 function incomplete(result: Record<string, unknown>): boolean {
