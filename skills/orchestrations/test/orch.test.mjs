@@ -876,6 +876,19 @@ posixTest("a last write during shutdown survives for review without a second kil
   assert.equal(existsSync(w.remote), false);
 });
 
+posixTest("apply alone cannot change a checkout while a child may still write", (t) => {
+  const w = runnerWorld(t);
+  assert.equal(w.call(...w.mine).code, 0);
+  writeFileSync(join(w.remote, "work", "src", "a.txt"), "child\n");
+  const collect = ["collect", "--run", w.run, "--job", "edit"];
+  assert.equal(w.call(...collect, "--apply").code, 2);
+  assert.equal(readFileSync(join(w.repo, "src", "a.txt"), "utf8"), "one, edited locally\n");
+  assert.ok(existsSync(w.claim) && existsSync(w.remote));
+  assert.equal(w.call(...collect, "--release").code, 0);
+  assert.equal(w.call(...collect, "--apply").code, 0);
+  assert.equal(readFileSync(join(w.repo, "src", "a.txt"), "utf8"), "child\n");
+});
+
 for (const fault of ["delete", "unlink", "close"]) {
   posixTest(`failed ${fault} resumes release after the terminal has ended`, (t) => {
     const w = runnerWorld(t);

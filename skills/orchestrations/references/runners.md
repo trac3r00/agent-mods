@@ -165,7 +165,8 @@ Recover a stuck claim in this order:
    the patch without checking or applying it. Do not kill the terminal by hand.
 2. `hc kill` must exit zero even for a launch made before claims existed.
    Don't infer success from a missing terminal. `--apply --release` checks
-   the final patch after shutdown, before writing locally. Once `childEnded`
+   the final patch after shutdown, before writing locally. Use `--apply` alone
+   only for a saved patch from a released job. Once `childEnded`
    is recorded, retries skip kill. After the final patch matches, `cleanupReady`
    means retry `--release` alone: it resumes closing the space, deleting the
    sandbox and unlinking this token, without applying again. `released` comes

@@ -415,6 +415,7 @@ function collect(f) {
     const check = spawnSync("git", [...base, "apply", "--check", patchPath], { cwd: root, encoding: "utf8" });
     if (check.status !== 0) fail(5, `PATCH ${patchPath} (${files.join(", ")}) does not apply to ${l.cwd}: ${check.stderr.trim()}`);
     if (f.apply) {
+      if (!l.released && !releasing) fail(2, "use --apply --release to stop the child and verify the final patch before applying");
       const applied = spawnSync("git", [...base, "apply", patchPath], { cwd: root, encoding: "utf8" });
       if (applied.status !== 0) fail(5, `git apply ${patchPath} failed: ${applied.stderr.trim()}`);
       console.log(`APPLIED ${f.job}: ${files.join(", ")}`);
