@@ -28,6 +28,43 @@ const lint = tool("bash", "Found 0 warnings and 0 errors.");
 const pending = tool("todo", "NOW: add export\n1/2 DONE · PHASE 1/1");
 const resume = entry => ({ ...entry, role: "custom" });
 
+test("a green suite cannot close an operator handoff after a missing, stale or failed check", () => {
+	const request = user("Build a booking app\n<tx-mode tier=\"standard\" route=\"max-build\" flow=\"deliver\">\n</tx-mode>");
+	const frozen = tool("eval", "delivery required: product (9 checks) 123456789abcdef0");
+	const receipt = tool("eval", "delivery ok: product (9 checks) 123456789abcdef0");
+	const start = [request, frozen, edit, passed];
+	for (const events of [[], [receipt, edit], [receipt, tool("bash", "delivery failed: configure")],
+		[receipt, tool("eval", "scope: report report.md missing", true)],
+		[tool("eval", "delivery ok: product (7 checks) 123456789abcdef0")],
+		[tool("eval", "delivery ok: product (9 checks) 0000000000000000")],
+		[tool("eval", "delivery ok: product (1 checks)")],
+		[tool("read", "delivery ok: product (7 checks)")], [tool("eval", "delivery ok: feature (3 checks)")]]) {
+		assert.equal(session()([...start, ...events], "Done.")?.continue, true);
+	}
+	assert.equal(session()([...start, receipt], "Done."), undefined);
+	for (const claim of ["Done. Tested rollback after a failed deployment.", "Done. No deployment approval was needed.",
+		"Done. No permission changes.", "Done. Permission controls tested.", "권한 설정을 구현했습니다."])
+		assert.equal(session()(start, claim)?.continue, true);
+	for (const blocker of ["Blocked: no access to staging.", "Waiting for deployment approval.", "Code done. Approval required.",
+		"Implementation done. I need permission to run it.", "구현 완료. 승인이 필요합니다.", "작업 완료. 승인 대기 중입니다."])
+		assert.equal(session()(start, blocker), undefined, blocker);
+	assert.equal(session()([user("Build a booking app without tests"), edit], "Done."), undefined);
+});
+
+test("direct build invocations check delivery, not preview, advice or unrelated edits", () => {
+	const send = request => session()([user(request), edit, passed], "Done.");
+	assert.equal(send("$max-build Build a booking app")?.continue, true);
+	assert.equal(send("$max-build Build a booking CLI from scratch")?.continue, true);
+	assert.equal(send("$max-build Add password reset to the existing app")?.continue, true);
+	assert.equal(send("$max-build Build a booking app. Do not run any tests."), undefined);
+	assert.equal(send("$max-build 예약 앱을 만들어줘. 테스트는 돌리지 마."), undefined);
+	assert.equal(send("$max-build preview Build a booking app"), undefined);
+	assert.equal(send("$max-build prompt Create a booking app"), undefined);
+	assert.equal(send("Build a booking app\n<tx-mode route=\"max-build\" flow=\"plan\">"), undefined);
+	assert.equal(send("서비스 기능 구현 방법만 설명해줘\n<tx-mode route=\"max-build\" flow=\"answer\">"), undefined);
+	assert.equal(send("Fix an unrelated typo"), undefined);
+});
+
 test("silent omission of either requested check survives unrelated outputs but not fresh evidence", () => {
 	for (const request of ["Fix the bug and run lint and tests.", "버그 고치고 린트와 테스트도 실행해줘"]) {
 		const start = [user(request), edit];

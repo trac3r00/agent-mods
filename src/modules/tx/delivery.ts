@@ -13,6 +13,33 @@ const BUILD = /만들어|구현\s*(?:해|ㄱㄱ)|개발해|\b(?:build|implement|
 const LIBRARY_DOCS = /\b(?:latest|current|official|versioned)\s+(?:[\w.-]+\s+){0,2}(?:docs|documentation)\b|(?:최신|공식)\s*(?:라이브러리|프레임워크|sdk|api)\s*문서/i;
 const SPECIALIST = new Set(["finish-pr", "init", "moffice", "messenger", "notes", "mac-apps", "reorient", "eli5"]);
 
+const PROTOTYPE = /\b(?:prototype|demo|mockup|spike|proof of concept|poc)\b|시안|프로토타입|데모|목업|예제만|샘플만/gi;
+const PRODUCT = /\b(?:app|application|service|platform|website|product|project|cli|library)$/i;
+const FEATURE = /\b(?:feature|workflow|endpoint|api|dashboard|integration|export|import|pagination|view)$/i;
+const NEW_PRODUCT = /(?:앱|애플리케이션|서비스|플랫폼|웹사이트|제품|프로젝트|CLI|라이브러리)(?:을|를)?\s*(?:(?:처음부터|새로)\s*)?(?:만들|구현|개발|완성)/i;
+const NEW_FEATURE = /(?:기능|대시보드|화면|연동|내보내기|가져오기|API)(?:을|를|만)?\s*(?:새로\s*)?(?:만들|구현|개발|추가)/i;
+const SUPPORT_ONLY = /^(?:please\s+)?(?:add|build|create|implement|write)\s+(?:(?:a|an|the|new|unit|integration|regression|e2e)\s+)*(?:tests?|docs?|readme|examples?|pr|pull request|release notes)\b|(?:테스트|문서|설명|계획|검토|분석|예시)만/i;
+
+/** Classify the intended change, never an instruction to execute it. */
+export function acceptanceProfile(request: string): TxRoute["acceptance"] {
+	const text = mask(request).trim();
+	if (/^(?:(?:\$|\/skill:)max-build\s+)?(?:prompt|--preview|preview|harness)\b/i.test(text)) return;
+	for (const m of text.matchAll(PROTOTYPE)) {
+		if (!refused(text, m[0], m.index) && !/\bnot (?:just )?a\s+$/i.test(text.slice(0, m.index))) return;
+	}
+	let feature = false;
+	for (const clause of text.split(/[,.;!?\n]|\b(?:and|but|then)\b/i)) {
+		const action = clause.trim();
+		if (SUPPORT_ONLY.test(action) || /\b(?:don['’]t|do not|never|skip|without)\s+(?:build|create|implement|add)\b|(?:만들|구현하|개발하|추가하)지\s*(?:마|말)/i.test(action)) continue;
+		const verb = /\b(build|create|implement|develop|add)\s+(.+)/i.exec(action);
+		const object = verb?.[2]?.split(/\s+(?:to|in|on|for|from|with|using|without|that|which|where|as)\s+/i, 1)[0] ?? "";
+		if (NEW_PRODUCT.test(action) || (verb?.[1]?.toLowerCase() !== "add" && PRODUCT.test(object))) return "product";
+		if (NEW_FEATURE.test(action) || FEATURE.test(object)
+			|| /\badd\s+.+\s+to\s+(?:(?:the|our|my|existing|current)\s+)*(?:app|application|service|product|cli)\b/i.test(action)) feature = true;
+	}
+	return feature ? "feature" : undefined;
+}
+
 interface DeliveryInput {
 	readonly request: string;
 	readonly catalog: TxCatalog;
@@ -36,13 +63,15 @@ export function deliveryRoute(route: TxRoute, { request, catalog, policy }: Deli
 	const permitted = (name: string) => available.has(name) && !refused(text, name)
 		&& !(policy.verification && (name === "max-test" || name === "max-qa"))
 		&& !(!ui && surfaces.length && (name === "frontend" || name === "visual-qa"));
-	const chosen = route.skills.filter(s => permitted(s.name) && (flow === "deliver" || !["max-build", "max-fast", "refactor"].includes(s.name)));
+	const profile = flow === "deliver" && permitted("max-build") ? acceptanceProfile(text) : undefined;
+	const chosen = route.skills.filter(s => permitted(s.name) && (flow === "deliver" || !["max-build", "max-fast", "refactor"].includes(s.name))
+		&& !(profile && SPECIALIST.has(s.name)));
 	const noDocs = refused(text, "context7");
 	const context7 = (name: string) => /^mcp_{1,2}context7$/.test(name);
 	const filtered = noDocs ? route.connectors.filter(name => !context7(name)) : route.connectors;
 	const picked = (skills: readonly SkillPick[]) => ({ route: { ...route, skills, connectors: filtered } });
 	if (flow !== "deliver" || route.tier === "quick" || policy.review || chosen.some(s => SPECIALIST.has(s.name))) return picked(chosen);
-	const combined = COMBINED.test(text);
+	const combined = Boolean(profile) || COMBINED.test(text);
 	const specialist = !combined && TEST_ONLY.test(text) ? "max-test"
 		: !combined && PERFORMANCE.test(text) && !BUILD.test(text) ? "max-fast" : undefined;
 	if (specialist) {
@@ -51,7 +80,7 @@ export function deliveryRoute(route: TxRoute, { request, catalog, policy }: Deli
 	}
 	const refactor = REFACTOR.test(text);
 	const bug = reportsProblem(text);
-	const code = ui || refactor || bug || CODE.test(text);
+	const code = Boolean(profile) || ui || refactor || bug || CODE.test(text);
 	const build = BUILD.test(text) && (!chosen.length || route.browser || chosen.some(s => s.name === "max-build"));
 	if (!code && !build) return picked(chosen);
 
@@ -75,7 +104,8 @@ export function deliveryRoute(route: TxRoute, { request, catalog, policy }: Deli
 	const references = referenceCount(request);
 	const software = code || skills.some(s => s.name === "programming");
 	return {
-		route: { ...route, skills, connectors, ...(references && { references }) },
+		route: { ...route, skills, connectors, ...(references && { references }),
+			...(profile && !policy.verification && skills.some(s => s.name === "max-build") && { acceptance: profile }) },
 		delivery: !software ? "build" : route.tier === "heavy" ? "architecture" : "code",
 	};
 }

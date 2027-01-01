@@ -121,6 +121,14 @@ The English/Korean hook also checks a few concrete claims even without an admiss
 - A material choice left in prose, or an assumed answer after “ask me before choosing”, goes back to an active
   question tool. Permission requests stay in chat.
 
+For a recognized TX or Max Build product or feature, a green test count
+alone does not close the handoff. The hook looks for a matching delivery
+result in this turn's execution output. A later observed file edit or failed
+delivery check invalidates it. See [the operator contract](../skills/max-build/references/delivery.md).
+The check is a bounded reminder, not a security boundary or a Git hook.
+Only the scope command returns the failing exit status. Explicit limits,
+pending input and permission boundaries still apply.
+
 TX and this hook share a limit of two automatic continuations per request. The second needs both a new edit or
 execution result after the first and an outstanding delivery gap. An abort, queued input or another continuation
 takes priority. The follow-up names missing evidence, asks the agent to plan the next check and points it to
