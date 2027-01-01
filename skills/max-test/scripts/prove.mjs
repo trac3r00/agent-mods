@@ -164,7 +164,7 @@ export async function check(contractPath, { timeout = 60 } = {}) {
   const { claim, target, subject, invariant, domain, assumptions, total, subjectPath, invariantPath } = contract;
   const hashes = { ...contract.sha256, subject: sha256(read(subjectPath, "subject module")) };
   const result = await enumerate(
-    { domain, total, subject: { path: subjectPath, export: subject.export }, invariant: { path: invariantPath, export: invariant.export } },
+    { domain, total, hashes, subject: { path: subjectPath, export: subject.export }, invariant: { path: invariantPath, export: invariant.export } },
     timeout,
   );
   if (result.refusal) refuse(result.refusal);
@@ -185,6 +185,7 @@ function isJson(value, open = new Set()) {
   if (value === null || typeof value === "string" || typeof value === "boolean") return true;
   if (typeof value === "number") return Number.isFinite(value) && !Object.is(value, -0);
   if (typeof value !== "object" || open.has(value) || JSON.isRawJSON?.(value)) return false;
+  if ("toJSON" in value && !Object.hasOwn(value, "toJSON")) return false;
   const array = Array.isArray(value);
   const prototype = Object.getPrototypeOf(value);
   if (array ? prototype !== Array.prototype : prototype !== Object.prototype && prototype !== null) return false;
@@ -207,9 +208,22 @@ async function exported({ path, export: name }) {
   return found;
 }
 
-async function runCases({ domain, total, subject, invariant }) {
+async function runCases({ domain, total, hashes, subject, invariant }) {
   const invariantFile = realpathSync(invariant.path);
+  const pending = new Map([
+    [pathToFileURL(invariantFile).href, hashes.invariant],
+    [pathToFileURL(realpathSync(subject.path)).href, hashes.subject],
+  ]);
+  if (pending.size !== 2) refuse("modules changed before execution");
   nodeModule.registerHooks({
+    load(url, context, nextLoad) {
+      const loaded = nextLoad(url, context);
+      if (pending.has(url)) {
+        if (loaded.source == null || sha256(loaded.source) !== pending.get(url)) refuse(`${url} changed before execution`);
+        pending.delete(url);
+      }
+      return loaded;
+    },
     resolve(specifier, context, nextResolve) {
       if (context.parentURL?.startsWith("file:") && fileURLToPath(context.parentURL) === invariantFile) {
         refuse(`the invariant module must not import anything (it asks for "${specifier}")`);
@@ -219,6 +233,7 @@ async function runCases({ domain, total, subject, invariant }) {
   });
   const holds = await exported(invariant);
   const run = await exported(subject);
+  if (pending.size) refuse("modules changed before execution or their source could not be verified");
 
   return evaluateDomain({ domain, total }, run, holds);
 }

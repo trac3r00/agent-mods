@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, linkSync, readFileSync } from "node:fs";
+import fs, { existsSync, linkSync, readFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { evaluateDomain } from "../scripts/prove.mjs";
+import { check, evaluateDomain } from "../scripts/prove.mjs";
 import { cli, CONTRACT, declared, fixture, flags, RIGHT, RULE_FROM_REQUIREMENT } from "./prove-fixture.mjs";
 
 const WRONG = "export const release = (passed, reviewed, owner) => passed && reviewed || owner;\n";
@@ -87,6 +88,7 @@ describe("what does not count as a pass", () => {
     ["undefined output", "export const release = () => {};\n", "export const holds = () => true;\n"],
     ["NaN output", "export const release = () => ({ n: NaN });\n", "export const holds = () => true;\n"],
     ["a Map as output", "export const release = () => new Map();\n", "export const holds = () => true;\n"],
+    ["an inherited JSON conversion", "Object.prototype.toJSON = () => true;\nexport const release = () => ({ wrong: true });\n", "export const holds = (_, out) => out === true;\n"],
     ["a named field lost from an array", "export const release = () => Object.assign([1], { total: 2 });\n", "export const holds = (_, out) => !('total' in out);\n"],
     ["a hidden flag lost from an object", "export const release = () => Object.defineProperty({}, 'blocked', { value: true });\n", "export const holds = (_, out) => !out.blocked;\n"],
     ["negative zero changed to positive zero", "export const release = () => Math.ceil(-0.5);\n", "export const holds = (_, out) => Object.is(out, 0);\n"],
@@ -156,6 +158,26 @@ describe("what does not count as a pass", () => {
 });
 
 describe("missing proof", () => {
+  for (const name of ["subject", "invariant"]) {
+    test(`the ${name} changes between reading the contract and loading the worker`, async (t) => {
+      const { dir, path, put } = declared(t);
+      const file = join(dir, `${name}.mjs`);
+      const read = fs.readFileSync;
+      const hook = t.mock.method(fs, "readFileSync", (p, ...options) => {
+        const bytes = read(p, ...options);
+        if (p === file) put(`${name}.mjs`, `${bytes}\n`);
+        return bytes;
+      });
+      syncBuiltinESMExports();
+      try {
+        await assert.rejects(check(path), /changed before execution/);
+      } finally {
+        hook.mock.restore();
+        syncBuiltinESMExports();
+      }
+    });
+  }
+
   test("no contract", (t) => {
     const { dir } = fixture(t);
     refused(join(dir, "absent.json"), /cannot read contract/);
