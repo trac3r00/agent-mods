@@ -68,9 +68,11 @@ without editing production code.
    unrelated parse error is a different finding, not a minimized reproducer.
    Keep the original when the minimized case cannot reproduce the original bug.
 5. Reproduce the minimized failure against the unfixed target. Add a deterministic
-   regression in the existing suite where this behavior belongs. Make the
-   smallest contract-preserving fix, then replay it, rerun the campaign, and run
-   related integration checks. Never weaken the oracle to make the fix pass.
+   regression in the existing suite where this behavior belongs, and see it fail
+   (red). Make the smallest contract-preserving fix, see the same regression pass
+   (green), rerun the campaign, and run related integration checks. Commit the
+   minimized case with the fix when commits are authorized. Never weaken the
+   oracle to make the fix pass.
 6. Keep useful small corpus cases under the project's test conventions. Clean
    task-owned temporary corpora, processes, and large logs after retaining the
    required reproducers. Do not commit secrets or raw private user data.
@@ -102,7 +104,8 @@ related checks are complete, or report the precise unavailable dependency.
 Report properties and their limits, oracle calibration, generated families,
 budget, attempted/executed/discarded/failing counts, seed/corpus path,
 replay command, failures before/after, and untested domains. A zero-failure
-campaign is evidence within its budget, never proof of absence of bugs.
+campaign is evidence within its budget, never proof of absence of bugs, and is
+never reported as a [proof](../references/proof.md).
 Do not broaden a parser fix into unrelated hardening.
 
 Invoke: `/mods:max-test fdd <target and contract>`.
