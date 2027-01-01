@@ -191,7 +191,8 @@ test("a refused router model (quota) falls through to the next one instead of dr
 	txModule(pi as any);
 	const result = await handlers.get("input")!({ text: "TX QA the signup flow", source: "interactive", attribution: "user" }, ctx) as { text: string };
 	expect(tried).toEqual({ route: ["claude-haiku-5-5", "claude-opus-5-5"], dictionary: ["claude-haiku-5-5", "claude-opus-5-5"] });
-	expect(result.text).toContain('- "signup flow" = 가입 흐름 / sign-up journey: account creation');
+	expect(result.text).toContain('- "signup flow" = sign-up journey: account creation');
+	expect(result.text).not.toMatch(/\p{Script=Hangul}/u);
 	expect(result.text.startsWith("$max-qa dft QA the signup flow\n")).toBe(true);
 });
 

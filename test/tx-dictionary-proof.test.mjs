@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import test from "node:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import tx from "../src/modules/tx/index.ts";
@@ -39,6 +40,40 @@ test("real TX input keeps the original domain request on a dictionary outage; of
 		process.env.OMO_TX_DICTIONARY = "off";
 		assert.doesNotMatch(await send("standard", rewrite), /subtitle timing/);
 		assert.equal(calls, 1);
+	} finally {
+		if (prior === undefined) delete process.env.OMO_TX_DICTIONARY;
+		else process.env.OMO_TX_DICTIONARY = prior;
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("English TX keeps useful terms without Korean in the message or saved dictionary", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "tx-english-"));
+	const prior = process.env.OMO_TX_DICTIONARY;
+	try {
+		process.env.OMO_TX_DICTIONARY = "on";
+		execFileSync("git", ["init", "-q", dir]);
+		const term = { said: ["wobble"], ko: "흔들림", en: "layout shift", means: "레이아웃 이동", path: "src/화면.ts" };
+		mkdirSync(join(dir, "src"));
+		writeFileSync(join(dir, term.path), "export const wobble = 1;");
+		writeFileSync(join(dir, "src/wobble.ts"), "export const wobble = 2;");
+		writeFileSync(join(dir, ".harness.json"), JSON.stringify({ terms: [term] }));
+		const request = "Fix wobble and lag when the API is timing out";
+		const bilingual = { ko: "지연 수정", en: request, usual: "가", terms: [{ said: "lag", ko: "지연", en: "latency", means: "느림" }] };
+		for (const reply of [bilingual, { en: request, terms: [{ said: "lag", en: "latency" }] }, { en: "Fix 지연", usual: "ㄱ" }, undefined]) {
+			const result = await hooks("standard", async () => JSON.stringify(reply)).get("input")(
+				{ source: "interactive", text: `TX ${request}` }, { cwd: dir, agentDir: dir, ui: { notify() {} } });
+			const saved = JSON.parse(readFileSync(join(dir, "agent-mods/tx/last.json"), "utf8"));
+			assert.doesNotMatch(result.text + JSON.stringify(saved.route), /\p{Script=Hangul}|KO:/u);
+			assert.ok(result.text.startsWith(request));
+			assert.ok(result.text.includes("src/wobble.ts"));
+			assert.match(result.text, /"wobble" = layout shift/);
+			assert.match(result.text, /"timing out" = request timeout/);
+			if (reply?.terms) {
+				assert.match(result.text, /"lag" = latency/);
+				assert.ok(result.text.includes(`EN: ${request}`));
+			}
+		}
 	} finally {
 		if (prior === undefined) delete process.env.OMO_TX_DICTIONARY;
 		else process.env.OMO_TX_DICTIONARY = prior;

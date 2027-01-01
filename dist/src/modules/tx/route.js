@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { extensionPackageRoot } from "../../shared/paths.js";
 import { browserBrief } from "./browser.js";
 import { mask } from "./detect.js";
-import { dictionaryBrief, existingBrief } from "./dictionary.js";
+import { dictionaryBrief, existingBrief, hasHangul } from "./dictionary.js";
 import { effort } from "./effort.js";
 import { instructions } from "./flow.js";
 export const WORKFLOWS = new Set(["ultrawork", "mass-ulw", "ulw-plan", "ulw-loop", "ulw-execute", "ulw-research", "hyperplan", "swarm"]);
@@ -136,7 +136,7 @@ function safeDictionary(dictionary, unsafe) {
         terms: dictionary.terms.filter(t => !unsafe([t.said, t.ko, t.en, t.means, t.path ?? ""].join(" | "))),
         usual: unsafe(dictionary.usual) ? "" : dictionary.usual,
     };
-    return kept.ko || kept.terms.length || kept.usual ? kept : undefined;
+    return kept.en || kept.terms.length || kept.usual ? kept : undefined;
 }
 export function containRoute(route, request, explicit, policy, scan) {
     const unsafe = (s) => CONTROL.test(s) || Boolean(scan?.(s).length);
@@ -153,7 +153,11 @@ export function containRoute(route, request, explicit, policy, scan) {
     let delegation = route.delegation.filter(step => scan && !unsafe(step.part) && !unsafe(step.category));
     let connectors = route.connectors.filter(c => !unsafe(c));
     let dictionary = scan && route.dictionary ? safeDictionary(route.dictionary, unsafe) : undefined;
-    let existing = scan ? route.existing?.filter(part => !unsafe([part.path, ...part.exports].join(" "))) : undefined;
+    const bilingual = hasHangul(request);
+    let existing = scan ? route.existing?.filter(part => {
+        const label = [part.path, ...part.exports].join(" ");
+        return (bilingual || !hasHangul(label)) && !unsafe(label);
+    }) : undefined;
     const original = scan?.(request) ?? [];
     const prefix = () => skillTokens({ ...route, skills }, explicit);
     function preserves(rendered) {
