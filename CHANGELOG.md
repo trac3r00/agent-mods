@@ -156,6 +156,7 @@ private npm registry; the public npm package stopped at 0.3.0.
 
 ### Fixed
 
+- The upstream OmO conformance check treats a tested native build and an account-management recipe as reviewed, so the rolling issue no longer lists every release after 5.1.51.
 - Two quick `/mods` calls open one dashboard instead of starting two servers, and a session that ends while the dashboard is
   still starting no longer leaves its server running.
 - In a project with `.harness.json`, every `git push` and `gh pr create` in a command is checked, not only the first, and `--tags` and
