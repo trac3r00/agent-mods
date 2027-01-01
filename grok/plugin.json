@@ -1,0 +1,5 @@
+{
+  "name": "mods",
+  "version": "0.1.0",
+  "description": "Build changes, reproduce regressions and check user journeys in Grok Build."
+}

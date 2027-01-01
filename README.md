@@ -1,5 +1,9 @@
 # agent-mods
 
+For **Grok Build** (`grok`), install the [native Grok plugin](grok/README.md)
+from a source checkout with `grok plugin install ./grok`. Grok manages it
+separately from `agent-mods install` and `agent-mods update`.
+
 Install OmO mods, Claude Code mods, or both from this repository. You need
 Bun and the host apps you select. On macOS or Linux:
 
