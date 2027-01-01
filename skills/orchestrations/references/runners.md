@@ -130,3 +130,30 @@ edits, and resolve overlaps before applying reviewed changes one at a time.
 Rerun each verifier and the combined checks on the intended target. Release the
 slot only after accounting for remote work. Report accepted outputs, failed or
 held jobs and remaining verification by ID; never count dispatch as completion.
+
+## Worker claims
+
+`orch.mjs launch --where runner` claims the runner before it sends anything, so a
+runner holds one such job across every project of this user on this computer.
+`place` only advises and does not read claims. `--dry-run` neither reads nor takes
+one. A refused launch names the job folder holding the claim; pick another runner
+with `place --exclude <runner>`. `agent-mods runner run` and `resume` take no claim.
+
+The claim is `~/.omo/orchestrations/claims/<runner>.claim/` (the name is
+URL-encoded), holding one JSON file with the job folder and time. It is freed when
+a launch fails before `herdr-app` could start a child, or when `collect --release`
+deleted the sandbox and `hc kill` confirmed the child ended. It stays when a launch
+is uncertain (`herdr-app` failed or timed out, or the launcher was interrupted) and
+when `collect --release` prints `CLAIM_KEPT`.
+
+Recover a stuck claim in this order:
+
+1. Read its file. If that job folder has a `launch.json` without `released`, run
+   `orch.mjs collect --run <run> --job <id> --release`. Exit 5 (the patch no longer
+   applies here, also after an earlier `--apply`) releases nothing: keep
+   `changes.patch`, end the recorded terminal with `hc kill`, then continue.
+2. Prove nothing is left: no launcher still running for that job, no
+   `orch-<job> @ <runner>` space in `herdr-app ls`, no terminal for it in `hc ls`,
+   and no OmO process for its folder on the runner.
+3. Only then delete that one `<runner>.claim` folder. If anything is unknown, leave
+   it and use another runner. Age alone proves nothing.

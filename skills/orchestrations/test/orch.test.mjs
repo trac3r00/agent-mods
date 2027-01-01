@@ -522,24 +522,36 @@ function runnerWorld(t, { bare = false } = {}) {
   const log = join(root, "calls.log");
   writeFileSync(join(bin, "hc"), `#!/bin/sh
 printf 'hc %s\\n' "$*" >> "${log}"
-if [ "$1 $2" = "machine ls" ]; then echo '{"machines":[]}'; exit 0; fi
+if [ "$1 $2" = "machine ls" ]; then
+  if [ -n "$RIVAL" ]; then rival="$RIVAL"; unset RIVAL; sh "$rival"; fi
+  echo '{"machines":[]}'; exit 0
+fi
 if [ "$1 $2" = "machine add" ]; then exit 0; fi
+if [ "$1" = kill ]; then exit "\${HC_KILL_EXIT:-0}"; fi
 if [ "$1" = exec ]; then while [ "$1" != "--" ]; do shift; done; shift; HOME="${remoteHome}" exec "$@"; fi
 exit 9
 `);
-  writeFileSync(join(bin, "herdr-app"), `#!/bin/sh\nprintf 'herdr-app %s\\n' "$*" >> "${log}"\necho '{"space":"spR","tab":"tb1","terminal":"t1"}'\n`);
+  writeFileSync(join(bin, "herdr-app"), `#!/bin/sh\nprintf 'herdr-app %s\\n' "$*" >> "${log}"\necho '{"space":"spR","tab":"tb1","terminal":"t1"}'\nexit "\${HERDR_EXIT:-0}"\n`);
   chmodSync(join(bin, "hc"), 0o755);
   chmodSync(join(bin, "herdr-app"), 0o755);
   writeFileSync(join(root, "runners.json"), JSON.stringify({ runners: [{ name: "r1", host: "r1-alias", user: "bop" }] }));
-  const env = { PATH: `${bin}:${process.env.PATH}`, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
-  const call = (...args) => orch([...args, "--runners", join(root, "runners.json")], env);
-  return { root, repo, run, remote: join(remoteHome, "orch", "demo", "edit"), log, call };
+  const env = { PATH: `${bin}:${process.env.PATH}`, HOME: root, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
+  const runners = join(root, "runners.json");
+  const callWith = (extra, ...args) => orch([...args, "--runners", runners], { ...env, ...extra });
+  const call = (...args) => callWith({}, ...args);
+  const launchArgs = (folder, id) => ["launch", "--run", folder, "--job", id, "--where", "runner", "--to", "r1", "--cwd", repo];
+  const otherRun = join(root, "other-project", ".omo", "orchestrations", "other");
+  job(otherRun, "build");
+  const mine = launchArgs(run, "edit");
+  const theirs = launchArgs(otherRun, "build");
+  const claim = join(root, ".omo", "orchestrations", "claims", "r1.claim");
+  return { root, repo, run, otherRun, remote: join(remoteHome, "orch", "demo", "edit"), bin, log, runners, claim, mine, theirs, call, callWith };
 }
 
 posixTest("orch.mjs ignores a GIT_DIR and GIT_WORK_TREE inherited from a git hook", (t) => {
   const w = runnerWorld(t);
   const hook = { GIT_DIR: join(w.root, "elsewhere", ".git"), GIT_WORK_TREE: "." };
-  const r = orch(["launch", "--run", w.run, "--job", "edit", "--where", "runner", "--to", "r1", "--cwd", w.repo, "--runners", join(w.root, "runners.json")], { PATH: `${join(w.root, "bin")}:${process.env.PATH}`, ...hook });
+  const r = orch(["launch", "--run", w.run, "--job", "edit", "--where", "runner", "--to", "r1", "--cwd", w.repo, "--runners", join(w.root, "runners.json")], { PATH: `${join(w.root, "bin")}:${process.env.PATH}`, HOME: w.root, ...hook });
   assert.equal(r.code, 0, r.err);
   assert.equal(readFileSync(join(w.remote, "work", "src", "new.txt"), "utf8"), "untracked\n");
 });
@@ -699,6 +711,76 @@ posixTest("a patch that no longer applies is refused, and a runner job needs a k
   assert.equal(r.code, 5);
   assert.match(r.err, /does not apply/);
   assert.equal(readFileSync(join(w.repo, "src", "a.txt"), "utf8"), "changed here meanwhile\n");
+});
+
+posixTest("a second project is refused a worker whose launch is still transferring, and dry-run claims nothing", (t) => {
+  const w = runnerWorld(t);
+  assert.equal(w.call(...w.theirs, "--dry-run").code, 0);
+  assert.equal(existsSync(join(w.root, ".omo")), false);
+
+  const rival = join(w.root, "rival");
+  const quoted = [process.execPath, script, ...w.theirs, "--runners", w.runners].map((arg) => `'${arg}'`).join(" ");
+  writeFileSync(`${rival}.sh`, `${quoted} > '${rival}.out' 2>&1\necho $? > '${rival}.code'\n`);
+  const first = w.callWith({ RIVAL: `${rival}.sh` }, ...w.mine);
+  assert.equal(first.code, 0, first.err);
+  assert.equal(readFileSync(`${rival}.code`, "utf8").trim(), "2");
+  assert.match(readFileSync(`${rival}.out`, "utf8"), /^r1 already has a job: .*demo\/edit holds .*r1\.claim/);
+  assert.equal(readFileSync(w.log, "utf8").split("\n").filter((c) => c.startsWith("hc machine ls")).length, 1, "the rival never reached the runner");
+
+  const later = w.call(...w.theirs);
+  assert.equal(later.code, 2, "the claim outlives the launching process");
+  assert.equal(w.call(...w.theirs, "--dry-run").code, 0);
+});
+
+posixTest("a failure before a child can exist frees the worker; an uncertain launch keeps it", (t) => {
+  const w = runnerWorld(t);
+  const unshippable = w.call(...w.mine, "--cwd", w.root);
+  assert.equal(unshippable.code, 2);
+  assert.match(unshippable.err, /not in a git repository/);
+  assert.equal(existsSync(w.claim), false);
+
+  const herdr = join(w.bin, "herdr-app");
+  const stub = readFileSync(herdr, "utf8");
+  rmSync(herdr);
+  const absent = w.callWith({ PATH: `${w.bin}:/usr/bin:/bin` }, ...w.mine);
+  assert.equal(absent.code, 3, absent.err);
+  assert.equal(existsSync(w.claim), false);
+
+  writeFileSync(herdr, stub, { mode: 0o755 });
+  const uncertain = w.callWith({ HERDR_EXIT: "1" }, ...w.mine);
+  assert.equal(uncertain.code, 4);
+  assert.match(uncertain.err, /r1 stays claimed/);
+  for (const launch of [w.mine, w.theirs]) assert.match(w.call(...launch).err, /r1 already has a job/);
+});
+
+posixTest("only a release that confirmed the child ended frees the worker, and never another job's claim", (t) => {
+  const w = runnerWorld(t);
+  const ok = (result) => {
+    assert.equal(result.code, 0, result.err);
+    return result.out;
+  };
+  const release = (folder, id, env = {}) => ok(w.callWith(env, "collect", "--run", folder, "--job", id, "--release"));
+  const refused = (launch) => assert.match(w.call(...launch).err, /r1 already has a job/);
+
+  ok(w.call(...w.mine));
+  rmSync(w.claim, { recursive: true });
+  ok(w.call(...w.theirs));
+  release(w.run, "edit");
+  refused(w.mine);
+
+  ok(w.call("collect", "--run", w.otherRun, "--job", "build"));
+  refused(w.mine);
+  const uncertain = w.callWith({ HC_KILL_EXIT: "1" }, "collect", "--run", w.otherRun, "--job", "build", "--release");
+  assert.equal(uncertain.code, 4);
+  assert.match(uncertain.err, /CLAIM_KEPT build: .*r1 stays claimed/);
+  const held = JSON.parse(readFileSync(join(w.otherRun, "build", "launch.json"), "utf8"));
+  assert.equal(held.released, undefined);
+  refused(w.mine);
+
+  release(w.otherRun, "build");
+  ok(w.call(...w.mine));
+  assert.doesNotMatch(release(w.run, "edit"), /CLAIM_KEPT/);
+  ok(w.call(...w.theirs));
 });
 
 test("status on a run with no jobs is an error, not success", (t) => {
