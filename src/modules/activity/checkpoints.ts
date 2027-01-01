@@ -32,8 +32,8 @@ function parseCheckpoint(path: string, file: string, stamp: string, mtimeMs: num
 
 /**
  * The DAG run checkpoints in `dir`, in directory order. OmO keeps every finished run and the dashboard asks several
- * times per tick, so a file is parsed again only after it changed. The stamp includes the change time: revoked access
- * and a same-size rewrite with its modified time restored must both be noticed. Runs past the cache limits are read
+ * times per tick, so a file is parsed again only after it changed. The stamp includes the change time and the mode:
+ * revoked access and a same-size rewrite with its modified time restored must both be noticed. Runs past the cache limits are read
  * every time, since evicting the oldest would miss on every scan of a larger folder.
  */
 export function readCheckpoints(dir: string): Checkpoint[] {
@@ -46,8 +46,8 @@ export function readCheckpoints(dir: string): Checkpoint[] {
 	for (const file of readdirSync(dir).filter((name) => name.endsWith(".json"))) {
 		const path = join(dir, file);
 		try {
-			const { mtimeNs, ctimeNs, size, ino } = statSync(path, { bigint: true });
-			const stamp = `${mtimeNs}:${ctimeNs}:${size}:${ino}`;
+			const { mtimeNs, ctimeNs, size, ino, mode } = statSync(path, { bigint: true });
+			const stamp = `${mtimeNs}:${ctimeNs}:${size}:${ino}:${mode}`;
 			const previous = known?.get(file);
 			const entry = previous?.stamp === stamp ? previous : parseCheckpoint(path, file, stamp, Number(mtimeNs) / 1e6);
 			if (entry.checkpoint) found.push(entry.checkpoint);
