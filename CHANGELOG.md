@@ -223,6 +223,7 @@ private npm registry; the public npm package stopped at 0.3.0.
 - Spend tracking and caps continue past a session record larger than 8 MB. They used to stop at it for good.
 - A manual quota refresh no longer returns early because a smaller refresh was running.
 - TX keeps the spaces and code indentation of your message. It used to collapse them.
+- Rule-based TX sends app journey checks to `max-qa`, requests to build app screens to `max-build`, and reminders to `mac-apps`.
 - A chat page no longer sends a prompt or Stop to whatever session its terminal has since switched to, and a retry after a
   lost reply no longer sends the prompt twice or to another chat.
 - Send and Insert in Herdr's Bots panel find their session.

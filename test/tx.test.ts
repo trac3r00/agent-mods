@@ -84,6 +84,20 @@ test("rules pick specific intents before the build catch-all and size the tier",
 	expect(ruleRoute("노션에서 온보딩 문서 찾아줘", { skills: SKILLS.filter((s) => s.name !== "notes") }).skills).toEqual([]);
 });
 
+test("rules send an app journey check to QA and a new app screen to build, not to the Mac apps", () => {
+	const catalog = { skills: ["max-build", "max-qa", "max-test", "mac-apps"].map((name) => ({ name, description: "" })) };
+	for (const [said, skill] of [
+		["앱 가입 여정을 화면으로 검증해줘", "max-qa"],
+		["Add a reminders screen to the mobile app", "max-build"], ["앱에 캘린더 화면 추가해", "max-build"],
+		["메모 앱에 추가해줘", "mac-apps"], ["take a screenshot", "mac-apps"],
+		["리마인더에 우유 사기 추가해줘", "mac-apps"], ["add a calendar event for Friday", "mac-apps"],
+		["메모 앱 화면 캡처해줘", "mac-apps"], ["add a reminder about screen time to the Reminders app", "mac-apps"],
+		["Add a reminder to clean my screen in the Reminders app", "mac-apps"],
+		["Create a calendar event to review the screen in the app", "mac-apps"],
+		["Build a calendar screen for my app", "max-build"],
+	] as const) expect([said, ruleRoute(said, catalog).skills[0]?.name]).toEqual([said, skill]);
+});
+
 test("a model brief is validated against what is installed", () => {
 	const parsed = parseRoute(JSON.stringify({
 		intent: "  Ship journey QA for signup  ",
