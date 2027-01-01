@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { createHash, randomUUID } from "node:crypto";
-import { readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import * as nodeModule from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -210,6 +210,9 @@ async function exported({ path, export: name }) {
 
 async function runCases({ domain, total, hashes, subject, invariant }) {
   const invariantFile = realpathSync(invariant.path);
+  const invariantId = identity(invariantFile);
+  let borrowed = false;
+  const rejectBorrowing = () => refuse("the subject must not import the invariant, even through another module");
   const pending = new Map([
     [pathToFileURL(invariantFile).href, hashes.invariant],
     [pathToFileURL(realpathSync(subject.path)).href, hashes.subject],
@@ -228,14 +231,22 @@ async function runCases({ domain, total, hashes, subject, invariant }) {
       if (context.parentURL?.startsWith("file:") && fileURLToPath(context.parentURL) === invariantFile) {
         refuse(`the invariant module must not import anything (it asks for "${specifier}")`);
       }
-      return nextResolve(specifier, context);
+      const resolved = nextResolve(specifier, context);
+      if (resolved.url.startsWith("file:") && identity(fileURLToPath(resolved.url)) === invariantId &&
+          !(context.parentURL === import.meta.url && pending.has(resolved.url))) {
+        borrowed = true;
+        rejectBorrowing();
+      }
+      return resolved;
     },
   });
   const holds = await exported(invariant);
   const run = await exported(subject);
   if (pending.size) refuse("modules changed before execution or their source could not be verified");
 
-  return evaluateDomain({ domain, total }, run, holds);
+  const result = await evaluateDomain({ domain, total }, run, holds);
+  if (borrowed) rejectBorrowing();
+  return result;
 }
 
 export async function evaluateDomain({ domain, total }, run, holds) {
@@ -291,7 +302,7 @@ if (!isMainThread && workerData?.prove) {
   const post = parentPort.postMessage.bind(parentPort);
   const reply = result => post({ ticket, result });
   runCases(prove).then(reply, error => reply({ refusal: String(error?.message ?? error) }));
-} else if (isMainThread && process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+} else if (isMainThread && process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main(process.argv.slice(2)).then(
     (code) => {
       process.exitCode = code;

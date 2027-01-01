@@ -57,7 +57,7 @@ export const release = (passed, reviewed, owner) => passed && (reviewed || owner
   A lossy domain value invalidates the contract (exit 2). A return value that JSON would change or omit,
   including a `JSON.rawJSON()` wrapper, fails that case (exit 1).
 - The invariant imports nothing, so it cannot borrow the implementation as its oracle. The words `import`, `require` and `getBuiltinModule`
-  may not appear in its file, comments included.
+  may not appear in its file, comments included. The subject and its dependencies must not import the invariant either.
 - `target` is `model` when the subject is a hand-written model of a design, `implementation` when it is the code that
   ships. A passing model says nothing about any implementation.
 

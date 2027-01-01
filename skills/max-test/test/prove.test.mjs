@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import fs, { existsSync, linkSync, readFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
@@ -158,6 +159,30 @@ describe("what does not count as a pass", () => {
 });
 
 describe("missing proof", () => {
+  test("a stdin program can import the checker without running its CLI", () => {
+    const url = new URL("../scripts/prove.mjs", import.meta.url);
+    const result = spawnSync(process.execPath, ["--input-type=module", "-"], {
+      input: `import { check } from ${JSON.stringify(url.href)}; console.log(typeof check);`,
+      encoding: "utf8", timeout: 5000,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), "function");
+  });
+
+  for (const source of ["./invariant.mjs", "./bridge.mjs"]) {
+    test(`the subject cannot use the rule via ${source}`, (t) => {
+      const subject = `import { holds } from "${source}"; export const release = (...args) => holds(args, true);`;
+      const { path, put } = declared(t, { subject });
+      put("bridge.mjs", 'export { holds } from "./invariant.mjs";');
+      refused(path, /subject must not import/);
+    });
+  }
+
+  test("catching a denied dynamic rule import cannot hide it", (t) => {
+    const { path } = declared(t, { subject: `await import("./invariant.mjs?copy").catch(() => {});\n${RIGHT}` });
+    refused(path, /subject must not import/);
+  });
+
   for (const name of ["subject", "invariant"]) {
     test(`the ${name} changes between reading the contract and loading the worker`, async (t) => {
       const { dir, path, put } = declared(t);
