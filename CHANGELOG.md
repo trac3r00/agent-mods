@@ -227,6 +227,8 @@ private npm registry; the public npm package stopped at 0.3.0.
   The slop gate checks `apply_patch` edits.
 - `/learning` accepts evidence from before a compaction.
 - The Intelligence benchmarks run on a standalone OmO, which refused two of their options.
+- The upstream review check includes account-management recipes and passing compatibility reports for tested engines.
+  `--newest-reviewed` works offline even when the latest reviewed build has no repair recipe.
 - Aside 2.26 no longer raises a false "no longer has capability-list" warning at start. That version marks tool
   results as untrusted for every model, so it has no list of trusted models.
 - On a standalone OmO, agent tabs, `/activity`, `/timer` and the runner switcher open their view again. They
