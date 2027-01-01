@@ -210,9 +210,9 @@ export async function collectSkillUsage(options: UsageOptions): Promise<SkillUsa
 			let entry: unknown;
 			try { entry = JSON.parse(line); } catch { entry = undefined; }
 			if (!isRecord(entry)) { missing.badLines++; return; }
-			const at = typeof entry.timestamp === "string" ? Date.parse(entry.timestamp) : Number.NaN;
-			if (Number.isNaN(at)) { missing.recordsWithoutTimestamp++; return; }
-			const id = typeof entry.id === "string" ? `${entry.id} ${entry.timestamp}` : undefined;
+			const at = typeof entry.timestamp === "string" ? Date.parse(entry.timestamp) : entry.timestamp;
+			if (typeof at !== "number" || !Number.isFinite(at)) { missing.recordsWithoutTimestamp++; return; }
+			const id = typeof entry.id === "string" ? `${entry.id} ${at}` : undefined;
 			const duplicate = id !== undefined && seen.has(id);
 			if (id !== undefined) seen.add(id);
 			const within = at >= since.getTime() && at < until.getTime();

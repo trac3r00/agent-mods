@@ -58,12 +58,13 @@ test("an invocation the user typed is direct and only a TX pick is automatic", a
 		"typed.jsonl": [user(expanded("max-qa", "check the release")), user(expanded("max-qa", "again"))],
 		"explicit.jsonl": [user(txSent("max-qa", "explicit"))],
 		"inline.jsonl": [user(txSent("max-qa", "model", "then [skill: max-qa] it"))],
+		"native.jsonl": [user(expanded("max-build", "run"), { timestamp: Date.parse(AT) })],
 		"model.jsonl": [user(txSent("max-build", "model"))],
 		"rules.jsonl": [user(txSent("max-test", "rules"))],
 		"old.jsonl": [user(txSent("max-fast", "model").replace(' via="model"', ""))],
 	});
 	expect(found(result, "max-qa")).toEqual({ direct: "4/3", recommendedExplicit: "1/1", recommendedModel: "1/1" });
-	expect(found(result, "max-build")).toEqual({ recommendedModel: "1/1", autoPick: "1/1" });
+	expect(found(result, "max-build")).toEqual({ direct: "1/1", recommendedModel: "1/1", autoPick: "1/1" });
 	expect(found(result, "max-test")).toEqual({ recommendedRules: "1/1", autoPick: "1/1" });
 	expect(found(result, "max-fast")).toEqual({ recommendedUnknown: "1/1", unknownOrigin: "1/1" });
 });
