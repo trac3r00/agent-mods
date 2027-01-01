@@ -2,7 +2,7 @@
 name: max-test
 description: "Run, write or harden tests. Use for test suites, reported bugs, regressions, invariants, fuzzing or slow CI. Not for user-journey QA (max-qa)."
 metadata:
-  version: "1.5.0"
+  version: "1.7.0"
   status: "1.0 bugs tied baseline; new selection behavior not yet compared"
 ---
 
@@ -33,6 +33,24 @@ guidance. Resolve mode links from their own folder; in mode files `<skill-dir>` 
 `${CLAUDE_SKILL_DIR}`, this skill's folder. Share fixtures, retain each
 required check and report once. Parallel suites need isolated state. Run
 mutations and timing comparisons serially.
+
+## Readiness and release evidence
+
+For each affected component, distinguish “cannot start”, “ran and failed”
+and “ran but did not exercise the change”. Record the clean setup, tool
+versions, exact command, selected cases, skips and observed failure or result.
+Tie the run to the source and build ID. A cached pass on another revision or
+zero selected cases leaves coverage unknown. With test authoring in scope,
+replay one plausible fault in a disposable copy and identify the assertion
+that catches it. For run-only work use existing evidence, never inject faults.
+Return the run reference for `tests`; leave packaged startup to the caller.
+
+When implementing product tests, give each user outcome a stable test ID
+and keep its success and failure probes in the project's normal suite.
+For a later feature, reuse those probes against the new build. Identify
+which old consumer could break and exercise it alongside the new one.
+Keep a reproducer for each newly discovered gap. Extend the existing
+verification entry, not a second suite that only the author knows to run.
 
 ## Follow the caller
 
