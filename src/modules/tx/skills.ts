@@ -1,7 +1,8 @@
 import { isRecord } from "../../shared/data.ts";
 
 const LEAD = 'The user explicitly invoked the "';
-const BLOCK = /The user explicitly invoked the "([\w:-]+)" skill\. Follow the instructions in <skill-instruction> as binding for this request, while respecting higher-priority instructions\.\n\n<skill-instruction name="\1" location="[^"\n]+">\n([\s\S]*?)\n<\/skill-instruction>\n\n/gy;
+/** One `$skill` or `/skill:` expansion as the engine writes it. */
+export const SKILL_BLOCK = /The user explicitly invoked the "([\w:-]+)" skill\. Follow the instructions in <skill-instruction> as binding for this request, while respecting higher-priority instructions\.\n\n<skill-instruction name="\1" location="[^"\n]+">\n([\s\S]*?)\n<\/skill-instruction>(?:\n\n|$)/gy;
 
 /** Only the current wire request proves the earlier copy survived compaction or a branch switch. */
 export function compactTxSkills(payload: unknown): Record<string, unknown> | undefined {
@@ -20,7 +21,7 @@ export function compactTxSkills(payload: unknown): Record<string, unknown> | und
 		const tier = /<tx-mode tier="(heavy|standard)"/.exec(text.slice(marker))?.[1];
 		if (!tier) return text;
 		const prefix = text.slice(0, marker);
-		const blocks = [...prefix.matchAll(BLOCK)];
+		const blocks = [...prefix.matchAll(SKILL_BLOCK)];
 		const last = blocks.at(-1);
 		if (!last || last.index + last[0].length !== prefix.length) return text;
 		let result = "";

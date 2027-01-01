@@ -157,6 +157,13 @@ column matches `skills/groups.json`.
 | `vaultwarden` | auto | productivity |
 | `watcher` | auto | operations |
 
+## Mobile apps
+
+`max-test` and `max-qa` share one procedure and runner for mobile apps,
+[`max-test/references/mobile.md`](../skills/max-test/references/mobile.md). Each skill names it in one conditional
+line, so other tasks do not load it. It needs [OpenPeach](https://www.npmjs.com/package/@openpeach/cli), which agent-mods
+neither bundles nor installs, and checks a web preview, not a device.
+
 ## Relationship to init-deep
 
 `init-deep` is OmO's native hierarchy builder: it writes root and
@@ -283,3 +290,10 @@ hidden by an earlier root (with both versions; a hidden copy newer than the acti
 descriptions whose `Not for (...)` boundary or `$skill` token names a skill that is not installed, such as a
 retired `session-finder`. Native skills are reported but never edited; the suggested fix depends on whether the
 copy is native, an unedited bundled copy (`agent-mods update`), an edited bundled copy, or yours.
+
+`agent-mods skills usage [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--sessions DIR]... [--json]` reads session files
+(default: the last 30 local days under `<agentDir>/sessions`) and counts, per bundled skill, calls and sessions for each
+kind of evidence: TX recommendations by who chose them, your own invocations, TX picks that expanded, `SKILL.md` reads the
+model started itself, expansions of unknown origin (tags written before `via`), `load_skills` delegations and script runs
+that did not fail. A read counts only under an installed skill root, not in a repository checkout. It does not see scripts
+run through variables or imports, other machines or deleted sessions. Other skill names collapse to `other`.

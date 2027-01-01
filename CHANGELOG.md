@@ -12,6 +12,11 @@ private npm registry; the public npm package stopped at 0.3.0.
 
 ### Added
 
+- `max-test` and `max-qa` can run a tap-and-expect flow against a React Native app in a web preview, with screenshots and
+  an evidence file, when [OpenPeach](https://www.npmjs.com/package/@openpeach/cli) and Chrome are installed. Without them the run
+  says `not run`. It is not a device test.
+- `agent-mods skills usage` counts, from session files, how each bundled skill was recommended by TX, invoked by you, picked or read by the model, delegated and run. The output holds skill names, counts and dates only.
+- The TX tag says who chose the route (`via="model"`, `"rules"` or `"explicit"`).
 - **Herdr.app: the Claude Code panels do what the OmO ones do.** Change model and effort; spawn, message, stop and watch agents;
   start claude-mods teams, orchestrations and runner jobs; schedule a stop or pause; use skills, manage MCP servers and plugins; open
   Claude on a runner; resume a session that ended. The effort shown is the one in use, also before the first reply.
@@ -156,6 +161,7 @@ private npm registry; the public npm package stopped at 0.3.0.
 
 ### Fixed
 
+- TX without a router model: an app journey check goes to `max-qa`, a new app screen about reminders or a calendar to `max-build`, and `리마인더` requests to `mac-apps`.
 - Two quick `/mods` calls open one dashboard instead of starting two servers, and a session that ends while the dashboard is
   still starting no longer leaves its server running.
 - In a project with `.harness.json`, every `git push` and `gh pr create` in a command is checked, not only the first, and `--tags` and

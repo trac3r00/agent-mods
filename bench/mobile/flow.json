@@ -1,0 +1,8 @@
+[
+  { "screenshot": "start" },
+  { "tap": "add" },
+  { "tap": "remove" },
+  { "tap": "remove" },
+  { "expect": { "id": "count", "label": "Items: 0" } },
+  { "screenshot": "end" }
+]

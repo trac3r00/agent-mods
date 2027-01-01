@@ -2,7 +2,7 @@
 name: max-test
 description: "Run, write or harden tests. Use for test suites, reported bugs, regressions, invariants, fuzzing or slow CI. Not for user-journey QA (max-qa)."
 metadata:
-  version: "1.7.0"
+  version: "1.8.0"
   status: "1.0 bugs tied baseline; new selection behavior not yet compared"
 ---
 
@@ -33,6 +33,8 @@ user journeys to `max-qa`. Read only relevant modes and language or framework
 guidance. Resolve mode links from their own folder. Share fixtures, retain each
 required check and report once. Parallel suites need isolated state. Run
 mutations and timing comparisons serially.
+
+Mobile app only: read [mobile](references/mobile.md) to reproduce and verify on screen.
 
 ## Follow the caller
 
