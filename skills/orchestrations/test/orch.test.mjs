@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs, { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
@@ -553,7 +554,7 @@ exit 9
   job(otherRun, "build");
   const mine = launchArgs(run, "edit");
   const theirs = launchArgs(otherRun, "build");
-  const claim = join(root, ".omo", "orchestrations", "claims", "r1.claim");
+  const claim = join(root, ".omo", "orchestrations", "claims", `@${createHash("sha256").update("r1").digest("hex")}.claim`);
   return { root, repo, run, otherRun, remote: join(remoteHome, "orch", "demo", "edit"), bin, log, runners, claim, mine, theirs, call, callWith };
 }
 
@@ -820,8 +821,13 @@ test("an uppercase runner with an existing legacy claim stays busy until release
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, token), JSON.stringify({ worker: "Case", job: "existing" }));
   assert.equal(claimWorker("Case", "new").heldBy, "existing");
+  const distinct = claimWorker("case", "lower");
+  assert.ok(distinct.token);
+  assert.notEqual(distinct.path.toLowerCase(), dir.toLowerCase());
   releaseWorker("Case", token, "existing");
   assert.equal(existsSync(dir), false);
+  assert.equal(claimWorker("case", "another").heldBy, "lower");
+  releaseWorker("case", distinct.token, "lower");
   assert.ok(claimWorker("Case", "new").token);
 });
 
@@ -964,7 +970,9 @@ posixTest("a second project is refused a worker whose launch is still transferri
   const first = w.callWith({ RIVAL: `${rival}.sh` }, ...w.mine);
   assert.equal(first.code, 0, first.err);
   assert.equal(readFileSync(`${rival}.code`, "utf8").trim(), "2");
-  assert.match(readFileSync(`${rival}.out`, "utf8"), /^r1 already has a job: .*demo\/edit holds .*r1\.claim/);
+  const refusal = readFileSync(`${rival}.out`, "utf8");
+  assert.match(refusal, /^r1 already has a job: .*demo\/edit holds /);
+  assert.ok(refusal.includes(w.claim));
   assert.equal(readFileSync(w.log, "utf8").split("\n").filter((c) => c.startsWith("hc machine ls")).length, 1, "the rival never reached the runner");
 
   const later = w.call(...w.theirs);

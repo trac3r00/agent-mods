@@ -144,10 +144,11 @@ sharing a configured SSH host or IP (ignoring SSH user and case). It cannot
 resolve DNS or SSH aliases, compare separate config files, or detect a rename.
 Do not change mappings while claims exist.
 
-Each `~/.omo/orchestrations/claims/<runner>.claim/` holds a token file naming
-the runner, job folder and time. Ordinary names are URL-encoded; names with
-uppercase letters or `*`, Windows device names and long names use `@` plus
-a SHA-256 digest. Existing claims at the older location still count.
+Each `~/.omo/orchestrations/claims/@<digest>.claim/` holds a token file naming
+the runner, job folder and time. The digest is SHA-256 of the exact runner name
+so `Case` and `case` stay distinct even on a case-insensitive disk. Existing
+URL-encoded claims still count for the runner named in the token. Finish old
+launchers before starting new ones: older clients cannot see the new paths.
 Reusing a released job ID archives the previous patch and report under matching
 unique suffixes. A definite
 pre-start failure (including missing or non-executable `herdr-app`) frees the

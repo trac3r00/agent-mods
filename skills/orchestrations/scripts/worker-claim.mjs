@@ -7,9 +7,8 @@ const userClaimsDir = () => join(homedir(), ".omo", "orchestrations", "claims");
 function claimPaths(worker) {
   const encoded = encodeURIComponent(worker);
   const unsafe = encoded.length > 240 || encoded.includes("*") || /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(encoded);
-  const key = unsafe || /[A-Z]/.test(worker) ? `@${createHash("sha256").update(worker).digest("hex")}` : encoded;
-  const path = join(userClaimsDir(), `${key}.claim`);
-  return !unsafe && key !== encoded ? [path, join(userClaimsDir(), `${encoded}.claim`)] : [path];
+  const path = join(userClaimsDir(), `@${createHash("sha256").update(worker).digest("hex")}.claim`);
+  return unsafe ? [path] : [path, join(userClaimsDir(), `${encoded}.claim`)];
 }
 
 function removeIfReleased(path) {
