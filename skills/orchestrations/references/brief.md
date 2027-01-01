@@ -55,5 +55,5 @@ STATUS: done | blocked | failed
 
 The first line is read by `scripts/orch.mjs status`; anything other than `STATUS: done`, `STATUS: blocked`
 or `STATUS: failed` is treated as malformed and the job is sent back.
-`scripts/review-ready.mjs` reads the rest: one `## Checks` line per acceptance command, copied exactly, and
+`scripts/review-ready.mjs` reads the rest: exactly one `## Checks` line per acceptance command, no other commands, and
 `## Open` of just `none` when nothing is left.

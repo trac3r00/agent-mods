@@ -12,7 +12,8 @@ const NUMBER_FIRST = String.raw`\d+\s+(?:${METRIC})\b`;
 const TESTS_HEADING = new RegExp(String.raw`\btests?\s*:\s*(?=${NUMBER_FIRST}(?:\s+${NUMBER_FIRST})*(?!\s*:?\s*\d))`, "gi");
 const COUNT_PAIR = new RegExp(String.raw`\b(?:(\d+)\s+(${METRIC})|(${METRIC})(?:\s*:\s*|\s+)(\d+))\b`, "gi");
 const ZERO_FAILURES = /\b(?:(?:zero|no) (?:tests? )?|0 tests? )(?:fail(?:ed|ures?|ing)?|errors?)\b/gi;
-const FAILED = /\b(?:fail(?:s|ed|ures?|ing)?|\w*errors?|not ok|blocked|incomplete|timed out|(?:not|never) run)\b|[✗✖]/i;
+const ZERO_SKIPPED = /\b0 tests? (?:(?:was|were) )?skipped\b/gi;
+const FAILED = /\b(?:fail(?:s|ed|ures?|ing)?|\w*errors?|not ok|blocked|incomplete|timed out|(?:not|never) (?:run|ran|executed?))\b|[✗✖]/i;
 const NO_TESTS = /\b(?:(?:zero|no) tests(?! (?:were )?skipped)|(?:tests|pass):? 0|0 (?:tests?|pass(?:ed)?))\b|^skipped\b|테스트\s*(?:없음|미실행|0\s*(?:개|건))/i;
 const ZERO_FAILURES_KO = /(?<!\d)0\s*(?:개|건)\s*(?:의\s*)?(?:실패|오류|에러)|(?:실패|오류|에러)(?:한 테스트)?\s*:?\s*(?:0(?!\d)|없음)/g;
 const FAILED_KO = /(?:실패|오류|에러)(?!\s*처리(?:\s|$))/;
@@ -45,7 +46,8 @@ function requiredChecks(brief, problems) {
 function failedSummary(output) {
   return output.split(/[,;]/).some(part => {
     let badCount = false;
-    const evidence = part.replace(TESTS_HEADING, "").replace(ZERO_FAILURES, "").replace(ZERO_FAILURES_KO, "")
+    const evidence = part.replace(TESTS_HEADING, "").replace(ZERO_SKIPPED, "0 skipped")
+      .replace(ZERO_FAILURES, "").replace(ZERO_FAILURES_KO, "")
       .replace(COUNT_PAIR, (_, before, right, left, after) => {
         const label = right ?? left;
         const count = Number(before ?? after);
@@ -79,6 +81,8 @@ function reportProblems(report, required) {
       continue;
     }
     const [, command, result] = check;
+    if (!required.has(command)) problems.push(`report.md: \`${command}\` is not in the brief`);
+    if (reported.has(command)) problems.push(`report.md lists \`${command}\` more than once`);
     reported.add(command);
     const problem = checkResult(command, result, required.get(command) ?? 0);
     if (problem) problems.push(problem);
