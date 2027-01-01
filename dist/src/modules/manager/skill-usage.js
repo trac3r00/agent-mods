@@ -25,6 +25,7 @@ const BUN_SHELL = /^\s*await\s+Bun\.\$\s*`([^`]+)`(?:\.(?:text|json|quiet)\(\))?
 const INSTALLED_LAYOUT = /^(?:~|\/root|\/(?:home|Users)\/[^/]+|[A-Za-z]:\/Users\/[^/]+)\/(?:\.agents|\.omo\/agent|\.omo\/mods\/[^/]+)\/skills\/|\/node_modules\/(?:agent-mods|omo-mods|omo-ai\/plugin)\/skills(?:-conditional)?\//;
 const SKILL_MD = /([^\s"'`;|&<>()=]*)\/([\w-]+)\/SKILL\.md(?![\w.])/g;
 const SHELL_READ = /^(?:cat|sed|head|tail|less|bat|awk|nl)$/;
+const POWERSHELL_READ = /^(?:(?:Microsoft\.PowerShell\.Management\/)?Get-Content|gc|type|cat)$/i;
 const INTERPRETER = /^(?:node|bun|deno|python3?|sh|bash|zsh|pwsh)$/;
 const SCRIPT_RUN = /^(.+)\/([\w-]+)\/scripts\/[^/].*$/;
 function completedCommand(source) {
@@ -152,7 +153,7 @@ export async function collectSkillUsage(options) {
             const [command, ...words] = completedCommand(shell);
             if (!command || /^[A-Za-z_]\w*=/.test(command))
                 return;
-            if (SHELL_READ.test(command)) {
+            if (SHELL_READ.test(command) || (name.endsWith("powershell") && POWERSHELL_READ.test(command))) {
                 for (const arg of words)
                     for (const match of arg.matchAll(SKILL_MD))
                         read(match[1], match[2], counted);
@@ -224,7 +225,7 @@ export async function collectSkillUsage(options) {
                 return;
             if (message.role === "user")
                 userMessage(entry, visibleText(message.content), counted);
-            else if (message.role === "assistant" && Array.isArray(message.content)) {
+            else if (message.role === "assistant" && !duplicate && Array.isArray(message.content)) {
                 for (const part of message.content) {
                     if (isRecord(part) && part.type === "toolCall" && typeof part.id === "string" && typeof part.name === "string")
                         pending.set(part.id, { name: part.name, args: part.arguments, failed: false, counted });

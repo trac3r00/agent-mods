@@ -72,6 +72,12 @@ test("an invocation the user typed is direct and only a TX pick is automatic", a
 test("reading a SKILL.md is automatic use only under an installed root and before any invocation", async () => {
 	const read = (path: string) => call("read", { path });
 	const result = await usage({
+		"powershell.jsonl": [
+			...call("powershell", { command: 'Get-Content -LiteralPath "C:\\Users\\me\\.agents\\skills\\max-test\\SKILL.md"' }),
+			...call("tools_powershell", { command: `GC ${HOME}/max-qa/SKILL.md` }),
+			...call("powershell", { command: `type ${HOME}/max-fast/SKILL.md` }),
+			...call("bash", { command: `type ${HOME}/max-build/SKILL.md` }),
+		],
 		"outside.jsonl": [
 			...read("/opt/skills/../other/max-build/SKILL.md"),
 			...read(`${HOME}/../../other/max-qa/SKILL.md`),
@@ -89,15 +95,17 @@ test("reading a SKILL.md is automatic use only under an installed root and befor
 		"kernel.jsonl": [user("hi"), entry({ role: "toolResult", toolCallId: "x", content: [], details: { statusEvents: [{ op: "read", path: `${HOME}/max-fast/SKILL.md` }] } })],
 		"cancelled.jsonl": [entry({ role: "toolResult", toolCallId: "y", content: [], details: { cancelled: true, statusEvents: [{ op: "read", path: `${HOME}/max-fast/SKILL.md` }] } })],
 	});
-	expect(found(result, "max-qa")).toEqual({ autoRead: "1/1", direct: "1/1" });
-	expect(found(result, "max-test")).toEqual({ autoRead: "1/1" });
-	expect(found(result, "max-fast")).toEqual({ autoRead: "1/1" });
+	expect(found(result, "max-qa")).toEqual({ autoRead: "2/2", direct: "1/1" });
+	expect(found(result, "max-test")).toEqual({ autoRead: "2/2" });
+	expect(found(result, "max-fast")).toEqual({ autoRead: "2/2" });
 	expect(found(result, "max-build")).toEqual({});
 });
 
 test("delegation counts each child that is given the skill, execution only a script that ran without error", async () => {
 	const script = `${HOME}/max-test/scripts/mobile.mjs`;
+	const [start, finish] = call("bash", { command: `node ${script}` });
 	const result = await usage({
+		"duplicate.jsonl": [start, start, finish, finish],
 		"eval.jsonl": [user("go"), ...call("eval", { code: `await Bun.$\`node ${HOME}/max-fast/scripts/x.mjs\`.text(); // node ${HOME}/max-build/scripts/y.mjs` })],
 		"ambiguous.jsonl": [
 			user("go"),
@@ -128,7 +136,8 @@ test("delegation counts each child that is given the skill, execution only a scr
 		],
 	});
 	expect(found(result, "max-qa")).toEqual({ delegated: "1/1", executed: "1/1" });
-	expect(found(result, "max-test")).toEqual({ delegated: "1/1", executed: "1/1" });
+	expect(found(result, "max-test")).toEqual({ delegated: "1/1", executed: "2/2" });
+	expect(result.missing.duplicateRecords).toBe(2);
 	expect(found(result, "other")).toEqual({ delegated: "1/1" });
 	expect(found(result, "max-fast")).toEqual({ executed: "1/1" });
 	expect(found(result, "max-build")).toEqual({});
