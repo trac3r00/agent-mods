@@ -155,13 +155,13 @@ keep the claim. Never relaunch just because the launcher failed.
 Recover a stuck claim in this order:
 
 1. Read the token file. For an unreleased runner `launch.json`, finish reviewing
-   `changes.patch` and run `orch.mjs collect --run <run> --job <id> --release`.
+   `changes.patch` and run `node <skill-dir>/scripts/orch.mjs collect --run <run> --job <id> --release`.
    Run one collector at a time. Exit 5 keeps the sandbox: the patch conflicts,
    was already applied, or changed since collection. A changed result archives
    the prior bytes as `changes-<uuid>.patch` before replacing `changes.patch`,
    including during rejection or shutdown. Review both versions and
    local edits. After accepting the edits separately or rejecting the job, use
-   `orch.mjs collect --run <run> --job <id> --reject --release`. This saves
+   `node <skill-dir>/scripts/orch.mjs collect --run <run> --job <id> --reject --release`. This saves
    the patch without checking or applying it. Do not kill the terminal by hand.
 2. `hc kill` must exit zero even for a launch made before claims existed.
    Don't infer success from a missing terminal. `--apply --release` checks

@@ -1,4 +1,5 @@
 let owner = 0;
+let requestingJob = 1;
 let phase = "unclaimed";
 let childMayRun = false;
 let reviewed = false;
@@ -97,11 +98,23 @@ export function failedUnlink() {
 	if (phase === "deleted") phase = "retry";
 }
 
+export function otherJobPresentsToken() {
+	if (phase === "deleted" || phase === "retry") requestingJob = 2;
+}
+
+export function ownerRetries() {
+	if (phase === "deleted" || phase === "retry") requestingJob = 1;
+}
+
 export function unlink() {
-	if ((phase !== "deleted" && phase !== "retry") || owner !== 1) return;
+	if ((phase !== "deleted" && phase !== "retry") || owner !== requestingJob) return;
 	owner = 0;
 	phase = "unlinked";
 	releases = releases + 1;
+}
+
+export function onlyOwnerReleases(): boolean {
+	return releases === 0 || requestingJob === 1;
 }
 
 export function persistRelease() {

@@ -13,7 +13,7 @@ import { cpus, freemem, loadavg, tmpdir, totalmem } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { canonicalConfig, categoryName, modelConfigPath, runnerConfigPath } from "./config.mjs";
 import { runnerArgs, runnerModel, runnerSetup } from "./runner-policy.mjs";
-import { claimWorker, releaseWorker, validateClaimToken } from "./worker-claim.mjs";
+import { claimWorker, releaseWorker, verifyWorkerClaim } from "./worker-claim.mjs";
 
 // The models allowed to orchestrate. Matched on the model id after its provider prefix and before a
 // ":<thinking>" suffix, as a whole word, so "claude-fable-5-1" and "cpa/gpt-6.3-astra:high" pass while
@@ -316,7 +316,7 @@ function launchRunner(f, { dir, brief }) {
         try { deleteSandbox(runner.name, sandbox); }
         catch (cleanup) { fail(4, `${error.message}\nCLAIM_KEPT ${runner.name}: ${cleanup.message}; see "Worker claims" in references/runners.md`); }
       }
-      releaseWorker(runner.name, claim.token);
+      releaseWorker(runner.name, claim.token, dir);
     }
     throw error;
   } finally {
@@ -385,7 +385,7 @@ function collect(f) {
   if (resuming && f.apply && !l.applied) fail(2, "cleanup already started without --apply; review changes.patch and retry --release alone");
   if (releasing) {
     checkSandbox(l.remoteDir);
-    if (Object.hasOwn(l, "claim")) validateClaimToken(l.claim);
+    if (Object.hasOwn(l, "claim")) verifyWorkerClaim(l.machine, l.claim, dirname(path));
   }
   if (!l.released && !l.cleanupReady) collectPatch(l, patchPath);
   let placed;
@@ -431,7 +431,7 @@ function collect(f) {
       deleteSandbox(l.machine, l.remoteDir);
       checkpoint({ sandboxDeleted: true });
     }
-    if (l.claim) releaseWorker(l.machine, l.claim);
+    if (l.claim) releaseWorker(l.machine, l.claim, dirname(path));
     checkpoint({ released: new Date().toISOString() });
     console.log(`RELEASED ${f.job}: deleted its sandbox on ${l.machine}${l.spaceClosed ? " and closed its Herdr space" : ""}`);
   }

@@ -30,10 +30,22 @@ function ownerJob(path) {
   }
 }
 
-export function validateClaimToken(token) {
+export function verifyWorkerClaim(worker, token, job) {
   if (typeof token !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(token)) {
     throw new Error("Invalid worker claim token");
   }
+  const file = join(claimPath(worker), token);
+  let record;
+  try {
+    record = JSON.parse(readFileSync(file, "utf8"));
+  } catch (error) {
+    if (error.code === "ENOENT") return;
+    throw error;
+  }
+  if (!job || record?.worker !== worker || record.job !== job || (Object.hasOwn(record, "token") && record.token !== token)) {
+    throw new Error(`The worker claim for ${worker} does not belong to ${job}`);
+  }
+  return file;
 }
 
 export function claimWorker(worker, job) {
@@ -42,7 +54,7 @@ export function claimWorker(worker, job) {
   mkdirSync(userClaimsDir(), { recursive: true, mode: 0o700 });
   const draft = mkdtempSync(join(userClaimsDir(), ".draft-"));
   try {
-    writeFileSync(join(draft, token), `${JSON.stringify({ worker, job, claimedAt: new Date().toISOString() })}\n`);
+    writeFileSync(join(draft, token), `${JSON.stringify({ worker, job, token, claimedAt: new Date().toISOString() })}\n`);
     for (let attempt = 0; attempt < 2; attempt++) {
       removeIfReleased(path);
       try {
@@ -61,11 +73,11 @@ export function claimWorker(worker, job) {
   }
 }
 
-export function releaseWorker(worker, token) {
-  validateClaimToken(token);
+export function releaseWorker(worker, token, job) {
+  const file = verifyWorkerClaim(worker, token, job);
   const path = claimPath(worker);
   try {
-    unlinkSync(join(path, token));
+    if (file) unlinkSync(file);
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
   }

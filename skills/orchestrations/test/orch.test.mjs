@@ -533,7 +533,10 @@ if [ "$1" = kill ]; then
   if [ -n "$LAST_WRITE" ]; then echo late > "$LAST_WRITE"; fi
   exit "\${HC_KILL_EXIT:-0}"
 fi
-case "$*" in *'rm -rf --'*) if [ -n "$FAIL_DELETE" ]; then exit 8; fi;; esac
+case "$*" in *'rm -rf --'*)
+  if [ -n "$FAIL_DELETE" ]; then exit 8; fi
+  if [ -n "$BREAK_TOKEN" ]; then mv "$BREAK_TOKEN" "$BREAK_TOKEN.saved" && mkdir "$BREAK_TOKEN" || exit 9; fi;;
+esac
 if [ "$1" = exec ]; then while [ "$1" != "--" ]; do shift; done; shift; HOME="${remoteHome}" exec "$@"; fi
 exit 9
 `);
@@ -785,7 +788,7 @@ test("claim paths avoid Windows devices and wildcards", (t) => {
     assert.equal(dirname(first.path), join(home, ".omo", "orchestrations", "claims"));
     assert.doesNotMatch(first.path.split(/[\\/]/).at(-1), /^(con|lpt1)\.|[*]/i);
     assert.equal(claimWorker(name, "another").heldBy, "job");
-    releaseWorker(name, first.token);
+    releaseWorker(name, first.token, "job");
     assert.equal(existsSync(first.path), false);
   }
 });
@@ -795,7 +798,7 @@ test("a worker released before owner inspection can be claimed", (t) => {
   const first = claimWorker("one", "old");
   const read = fs.readdirSync;
   const hook = t.mock.method(fs, "readdirSync", (p, ...args) => {
-    if (p === first.path) releaseWorker("one", first.token);
+    if (p === first.path) releaseWorker("one", first.token, "old");
     return read(p, ...args);
   });
   syncBuiltinESMExports();
@@ -803,7 +806,7 @@ test("a worker released before owner inspection can be claimed", (t) => {
     const next = claimWorker("one", "new");
     assert.ok(next.token);
     assert.equal(claimWorker("one", "third").heldBy, "new");
-    releaseWorker("one", next.token);
+    releaseWorker("one", next.token, "new");
   } finally {
     hook.mock.restore();
     syncBuiltinESMExports();
@@ -815,10 +818,11 @@ test("invalid claim tokens neither release the worker nor remove adjacent files"
   const first = claimWorker("one", "job");
   const sibling = join(dirname(first.path), "other");
   writeFileSync(sibling, "must survive");
-  for (const token of ["../other", "", "broken", null]) assert.throws(() => releaseWorker("one", token));
+  for (const token of ["../other", "", "broken", null]) assert.throws(() => releaseWorker("one", token, "job"));
+  assert.throws(() => releaseWorker("one", first.token, "wrong job"));
   assert.equal(readFileSync(sibling, "utf8"), "must survive");
   assert.equal(claimWorker("one", "second").heldBy, "job");
-  releaseWorker("one", first.token);
+  releaseWorker("one", first.token, "job");
 });
 
 posixTest("EACCES before spawn frees the worker", (t) => {
@@ -897,11 +901,7 @@ for (const fault of ["delete", "unlink", "close"]) {
     const release = ["collect", "--run", w.run, "--job", "edit", "--release"];
     const record = () => JSON.parse(readFileSync(join(w.run, "edit", "launch.json"), "utf8"));
     const token = join(w.claim, record().claim);
-    if (fault === "unlink") {
-      renameSync(token, `${token}.saved`);
-      mkdirSync(token);
-    }
-    const env = fault === "delete" ? { FAIL_DELETE: "1" } : fault === "close" ? { HERDR_EXIT: "1" } : {};
+    const env = fault === "delete" ? { FAIL_DELETE: "1" } : fault === "close" ? { HERDR_EXIT: "1" } : { BREAK_TOKEN: token };
     const failed = w.callWith(env, ...release, "--apply");
     assert.equal(record().released, undefined);
     assert.notEqual(failed.code, 0);
@@ -973,6 +973,15 @@ posixTest("only a release that confirmed the child ended frees the worker, and n
   ok(w.call(...w.mine));
   rmSync(w.claim, { recursive: true });
   ok(w.call(...w.theirs));
+  const original = join(w.run, "edit", "launch.json");
+  const saved = readFileSync(original, "utf8");
+  const other = JSON.parse(readFileSync(join(w.otherRun, "build", "launch.json"), "utf8"));
+  writeFileSync(original, JSON.stringify({ ...JSON.parse(saved), claim: other.claim }));
+  const mismatch = w.call("collect", "--run", w.run, "--job", "edit", "--release");
+  assert.notEqual(mismatch.code, 0);
+  assert.ok(existsSync(join(w.claim, other.claim)));
+  assert.ok(existsSync(w.remote));
+  writeFileSync(original, saved);
   release(w.run, "edit");
   refused(w.mine);
 
