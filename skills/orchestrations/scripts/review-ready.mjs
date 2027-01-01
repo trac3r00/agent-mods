@@ -12,7 +12,8 @@ const NUMBER_FIRST = String.raw`\d+\s+(?:${METRIC})\b`;
 const TESTS_HEADING = new RegExp(String.raw`\btests?\s*:\s*(?=${NUMBER_FIRST}(?:\s+${NUMBER_FIRST})*(?!\s*:?\s*\d))`, "gi");
 const COUNT_PAIR = new RegExp(String.raw`\b(?:(\d+)\s+(${METRIC})|(${METRIC})(?:\s*:\s*|\s+)(\d+))\b`, "gi");
 const ZERO_FAILURES = /\b(?:(?:zero|no) (?:tests? )?|0 tests? )(?:fail(?:ed|ures?|ing)?|errors?)\b/gi;
-const ZERO_SKIPPED = /\b0 tests? (?:(?:was|were) )?skipped\b/gi;
+const SKIPPED_TESTS = /\b(\d+) tests? (?:(?:was|were) )?skipped\b/gi;
+const TEMPLATE = /<\s*(?:the literal result line\b[^>]*|literal output|output|result|replace me)\s*>/i;
 const FAILED = /\b(?:fail(?:s|ed|ures?|ing)?|\w*errors?|not ok|blocked|incomplete|timed out|(?:not|never) (?:run|ran|executed?))\b|[✗✖]/i;
 const NO_TESTS = /\b(?:(?:zero|no) tests(?! (?:were )?skipped)|(?:tests(?: run)?|pass):?\s*0|0 (?:tests?|pass(?:ed)?))\b|^skipped\b|테스트\s*(?:없음|미실행|0\s*(?:개|건))/i;
 const ZERO_FAILURES_KO = /(?<!\d)0\s*(?:개|건)\s*(?:의\s*)?(?:실패|오류|에러)|(?:실패|오류|에러)(?:한 테스트)?\s*:?\s*(?:0(?!\d)|없음)/g;
@@ -46,12 +47,12 @@ function requiredChecks(brief, problems) {
 function failedSummary(output) {
   return output.split(/[,;]/).some(part => {
     let badCount = false;
-    const evidence = part.replace(TESTS_HEADING, "").replace(ZERO_SKIPPED, "0 skipped")
+    const evidence = part.replace(TESTS_HEADING, "").replace(SKIPPED_TESTS, "$1 skipped")
       .replace(ZERO_FAILURES, "").replace(ZERO_FAILURES_KO, "")
       .replace(COUNT_PAIR, (_, before, right, left, after) => {
         const label = right ?? left;
         const count = Number(before ?? after);
-        if (/^(?:fail|error)/i.test(label) && count > 0) badCount = true;
+        if (/^(?:fail|error|skip|cancel)/i.test(label) && count > 0) badCount = true;
         if (/^(?:test|pass)/i.test(label) && count === 0) badCount = true;
         return " ";
       }).trim();
@@ -64,7 +65,7 @@ function checkResult(command, result, expected) {
   if (!found) return `\`${command}\`: write the result as \`exit <code>; <literal output>\`, got: ${result}`;
   const [, code, output] = found;
   if (Number(code) !== expected) return `\`${command}\`: exit ${code}, expected ${expected}`;
-  if (!/[\p{L}\p{N}_]/u.test(output) || /^<.*>$/.test(output)) return `\`${command}\`: no literal output after the exit code (write "no output" for a silent command)`;
+  if (!/[\p{L}\p{N}_]/u.test(output) || /^<.*>$/.test(output) || TEMPLATE.test(output)) return `\`${command}\`: no literal output after the exit code (write "no output" for a silent command)`;
   if (expected === 0 && failedSummary(output)) return `\`${command}\`: output says failed or not run: ${output}`;
 }
 
