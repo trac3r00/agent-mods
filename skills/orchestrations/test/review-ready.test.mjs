@@ -78,6 +78,16 @@ test("complete passing evidence is ready for review and is not accepted", (t) =>
   }
 });
 
+test("an unfilled brief cannot be satisfied by copying its command into a report", (t) => {
+  for (const [command, expected] of [["<command>", "all pass"], ["node test", "<expected result>"], ["node <command>", "exit <code>"]]) {
+    const brief = `## Acceptance checks\n- \`${command}\` -> ${expected}\n`;
+    const text = report({ checks: `- \`${command}\` -> exit 0; all pass` });
+    const result = check(t, { brief, text });
+    assert.equal(result.code, 1, result.out);
+    assert.match(result.out, /placeholder/);
+  }
+});
+
 test("a brief that expects a non-zero exit is met only by that exit", (t) => {
   const brief = "## Acceptance checks\n- `node orch.mjs gate` -> exit 2, prints DENY\n";
   const run = (result) => check(t, { brief, text: report({ checks: `- \`node orch.mjs gate\` -> ${result}` }) }).code;

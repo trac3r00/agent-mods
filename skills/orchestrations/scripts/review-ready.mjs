@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 const BRIEF_CHECK = /^(?:[-*]|\d+\.)\s+`([^`]+)`(.*)$/;
+const BRIEF_PLACEHOLDER = /<\s*(?:command|expected result|code|exit code)\s*>/i;
 const REPORT_CHECK = /^[-*]\s+`([^`]+)`\s*(?:->|→)\s*(.*)$/;
 const EXIT = /\bexit(?: code)? (\d+)\b/;
 const RESULT = /^exit(?: code)? (\d+)\b[\s;:,.—-]*(.*)$/;
@@ -36,6 +37,7 @@ function requiredChecks(brief, problems) {
   for (const line of section(brief, "Acceptance checks")) {
     const check = BRIEF_CHECK.exec(line);
     if (check) {
+      if (!check[1].trim() || BRIEF_PLACEHOLDER.test(line)) problems.push(`brief.md has an unfilled acceptance placeholder: ${line}`);
       if (required.has(check[1])) problems.push(`brief.md lists \`${check[1]}\` more than once`);
       required.set(check[1], Number(EXIT.exec(check[2])?.[1] ?? 0));
     } else if (/^(?:[-*]|\d+\.)\s/.test(line)) problems.push(`brief.md has an unreadable acceptance check: ${line}`);
