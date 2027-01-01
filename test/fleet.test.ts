@@ -6,7 +6,7 @@ import { collectFleet, collectHostFacts, compareFleet, otherHerdrReporters, type
 import type { Runner } from "../src/shared/process.ts";
 import { posixTest } from "./platform.ts";
 
-const facts = (host: string, over: Partial<{ engine: string; branch: string; commit: string; main: string; dirty: number; login: [string | null, string | null]; interactive: [string | null, string | null]; cli: boolean; hotfix: HostFacts["hotfixes"][number]["state"]; reporters: string[] }> = {}): HostFacts => ({
+const facts = (host: string, over: Partial<{ engine: string; branch: string; commit: string; main: string; dirty: number; login: [string | null, string | null]; interactive: [string | null, string | null]; cli: boolean; hotfix: HostFacts["hotfixes"][number]["state"]; reporters: string[]; platform: NodeJS.Platform }> = {}): HostFacts => ({
 	host,
 	agentMods: { version: "0.10.0", root: `/r/${host}`, branch: over.branch ?? "main", commit: over.commit ?? "abc1234", dirty: over.dirty ?? 0, mainCommit: over.main ?? "abc1234" },
 	engine: { version: over.engine ?? "2026.12.12", root: "/engine" },
@@ -17,6 +17,7 @@ const facts = (host: string, over: Partial<{ engine: string; branch: string; com
 	hotfixes: [{ id: "host-session-reclaim", state: over.hotfix ?? "applied" }],
 	otherHerdrReporters: over.reporters ?? [],
 	cliOnPath: over.cli ?? true,
+	platform: over.platform ?? "linux",
 });
 const host = (f: HostFacts): FleetRow => ({ machine: f.host, kind: "host", facts: f });
 
@@ -43,6 +44,15 @@ test("each kind of drift is named on the machine that has it", () => {
 	expect(compareFleet([host(facts("x", { login: [null, null] }))]).map((f) => f.issue)).toEqual([
 		"`omo` is not found in a non-interactive login shell (hc exec, scripts, Herdr launches)",
 	]);
+});
+
+test("Windows fleet advice names the command the installer writes", () => {
+	const missing = compareFleet([host(facts("pc", { cli: false, platform: "win32", login: [null, null] }))]);
+	expect(missing.map((finding) => finding.fix)).toEqual([
+		"install OmO so omo.cmd is on the user Path",
+		"run install.ps1, which writes agent-mods.cmd into %USERPROFILE%\\.local\\bin",
+	]);
+	expect(missing.some((finding) => finding.fix.includes("dist/bin/agent-mods.js") || finding.fix.includes("~/.local/bin/agent-mods"))).toBe(false);
 });
 
 test("fleet ranks a numeric senpi serial after earlier builds of the same day", () => {

@@ -22,6 +22,7 @@ export interface HostFacts {
 	/** Herdr agent-state extensions installed outside agent-mods; they report the same terminal as agent-mods' reporter. */
 	readonly otherHerdrReporters: readonly string[];
 	readonly cliOnPath: boolean;
+	readonly platform: NodeJS.Platform;
 }
 
 const VERSION = /\bomo\s+(\d+\.\d+\.\d+[\w.-]*)/;
@@ -96,6 +97,7 @@ export async function collectHostFacts(run: Runner = runProcess, agentDir = reso
 		hotfixes,
 		otherHerdrReporters: otherHerdrReporters(agentDir),
 		cliOnPath: cli,
+		platform: process.platform,
 	};
 }
 
@@ -120,11 +122,11 @@ export function compareFleet(rows: readonly FleetRow[]): Finding[] {
 		const add = (issue: string, fix: string): void => { findings.push({ machine, issue, fix }); };
 		if (engine && facts.engine.version && compareEngineVersions(facts.engine.version, engine) < 0) add(`OmO engine ${facts.engine.version} is older than ${engine} elsewhere`, /[\\/]binary-runtime[\\/]/.test(facts.engine.root ?? "") ? "omo update" : "agent-mods upgrade latest");
 		const { login, interactive } = facts.omo;
-		if (!login.path) add("`omo` is not found in a non-interactive login shell (hc exec, scripts, Herdr launches)", "link ~/.local/bin/omo to the bun omo, or put it on the login PATH");
+		if (!login.path) add("`omo` is not found in a non-interactive login shell (hc exec, scripts, Herdr launches)", facts.platform === "win32" ? "install OmO so omo.cmd is on the user Path" : "link ~/.local/bin/omo to the bun omo, or put it on the login PATH");
 		else if (login.version !== interactive.version || login.path !== interactive.path) {
 			add(`a non-interactive login shell runs ${login.path} (${login.version ?? "unknown"}) but an interactive one runs ${interactive.path ?? "nothing"} (${interactive.version ?? "unknown"})`, "make both shells resolve the same omo (PATH order in ~/.zprofile or ~/.zshenv)");
 		}
-		if (!facts.cliOnPath) add("the agent-mods command is not on the login PATH", "run install.sh, or link ~/.local/bin/agent-mods to dist/bin/agent-mods.js");
+		if (!facts.cliOnPath) add("the agent-mods command is not on the login PATH", facts.platform === "win32" ? "run install.ps1, which writes agent-mods.cmd into %USERPROFILE%\\.local\\bin" : "run install.sh, or link ~/.local/bin/agent-mods to the checkout launcher");
 		if (facts.agentMods.branch && facts.agentMods.branch !== "main" && facts.agentMods.branch !== "HEAD") add(`OmO loads agent-mods from branch ${facts.agentMods.branch}`, "register a main checkout (install.sh) or merge the branch");
 		if (facts.agentMods.dirty) add(`the agent-mods checkout has ${facts.agentMods.dirty} uncommitted change(s), so it runs code no commit describes`, "commit or stash them, or register a clean checkout");
 		if (facts.agentMods.branch === "main" && facts.agentMods.commit && facts.agentMods.mainCommit && facts.agentMods.commit !== facts.agentMods.mainCommit) add(`agent-mods is at ${facts.agentMods.commit}, not origin/main ${facts.agentMods.mainCommit}`, "agent-mods update");
