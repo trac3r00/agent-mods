@@ -1,9 +1,10 @@
 import { createReadStream, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, posix } from "node:path";
 import { createInterface } from "node:readline";
 import { isRecord } from "../../shared/data.ts";
 import { extensionPackageRoot, resolveAgentDir } from "../../shared/paths.ts";
+import { toolFailed } from "../dashboard/log.ts";
 import { shellParts } from "../harness/shell-words.ts";
 import { visibleText } from "../tx/context.ts";
 import { SKILL_BLOCK } from "../tx/skills.ts";
@@ -75,6 +76,11 @@ function completedCommand(source: string): string[] {
 }
 
 const slashed = (path: string): string => path.replaceAll("\\", "/");
+const skillRoot = (path: string): string => posix.normalize(`${slashed(path)}/`);
+
+function incomplete(result: Record<string, unknown>): boolean {
+	return toolFailed(result) || (isRecord(result.details) && result.details.background === true);
+}
 
 function sessionFiles(directories: readonly string[], missing: SkillUsage["missing"]): string[] {
 	const files = new Set<string>();
@@ -127,9 +133,9 @@ function loadedSkills(args: unknown): string[] {
 export async function collectSkillUsage(options: UsageOptions): Promise<SkillUsage> {
 	const { since, until } = options;
 	const bundled = new Set(options.bundled);
-	const roots = options.roots.map(root => `${slashed(root)}/`);
+	const roots = options.roots.filter(Boolean).map(skillRoot);
 	const installedPath = (root: string): boolean => {
-		const path = `${slashed(root)}/`;
+		const path = skillRoot(root);
 		return roots.some(known => path.startsWith(known)) || INSTALLED_LAYOUT.test(path);
 	};
 	const missing: SkillUsage["missing"] = { unreadableFiles: 0, unreadableDirectories: 0, badLines: 0, recordsWithoutTimestamp: 0, filesOutsideWindow: 0, duplicateRecords: 0, nestedCallsWithoutArguments: 0, callsWithoutResult: 0 };
@@ -178,7 +184,7 @@ export async function collectSkillUsage(options: UsageOptions): Promise<SkillUsa
 			}
 			const run = (command === "bun" || command === "deno") && words[0] === "run";
 			const script = INTERPRETER.test(command) ? words[run ? 1 : 0] : command;
-			const match = script && !script.startsWith("-") && SCRIPT_RUN.exec(script);
+			const match = script && !script.startsWith("-") && SCRIPT_RUN.exec(posix.normalize(script));
 			if (counted && match && installedPath(match[1]!)) count(match[2]!, "executed");
 		};
 		const userMessage = (entry: Record<string, unknown>, text: string, counted: boolean) => {
@@ -224,13 +230,13 @@ export async function collectSkillUsage(options: UsageOptions): Promise<SkillUsa
 				const call = typeof message.toolCallId === "string" ? pending.get(message.toolCallId) : undefined;
 				if (call) {
 					pending.delete(message.toolCallId as string);
-					toolUse({ ...call, failed: message.isError === true }, call.counted);
+					toolUse({ ...call, failed: incomplete(message) }, call.counted);
 				}
 				const nested = isRecord(message.nestedCalls) && Array.isArray(message.nestedCalls.calls) ? message.nestedCalls.calls : [];
 				for (const inner of nested) {
 					if (!isRecord(inner) || typeof inner.name !== "string") continue;
 					if (inner.arguments === undefined && counted) missing.nestedCallsWithoutArguments++;
-					toolUse({ name: inner.name, args: inner.arguments, failed: inner.status !== "ok" }, counted);
+					toolUse({ name: inner.name, args: inner.arguments, failed: inner.status !== "ok" || incomplete(inner) }, counted);
 				}
 				const events = isRecord(message.details) && Array.isArray(message.details.statusEvents) ? message.details.statusEvents : []; // slop-ok: the engine records the eval kernel's read() only here, not as a tool call
 				for (const event of events) if (isRecord(event) && event.op === "read") toolUse({ name: "read", args: event, failed: false }, counted);

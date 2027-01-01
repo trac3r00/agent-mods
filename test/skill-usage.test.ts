@@ -15,11 +15,11 @@ let ids = 0;
 const entry = (message: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
 	({ type: "message", id: `e${ids++}`, timestamp: AT, message, ...extra });
 const user = (text: string, extra?: Record<string, unknown>) => entry({ role: "user", content: [{ type: "text", text }] }, extra);
-const call = (name: string, args: unknown, isError = false) => {
+const call = (name: string, args: unknown, isError = false, details?: Record<string, unknown>) => {
 	const id = `c${ids++}`;
 	return [
 		entry({ role: "assistant", content: [{ type: "toolCall", id, name, arguments: args }] }),
-		entry({ role: "toolResult", toolCallId: id, isError, content: [] }),
+		entry({ role: "toolResult", toolCallId: id, isError, details, content: [] }),
 	];
 };
 const nested = (...calls: Array<{ name: string; arguments?: unknown; status?: string }>) =>
@@ -71,6 +71,12 @@ test("an invocation the user typed is direct and only a TX pick is automatic", a
 test("reading a SKILL.md is automatic use only under an installed root and before any invocation", async () => {
 	const read = (path: string) => call("read", { path });
 	const result = await usage({
+		"outside.jsonl": [
+			...read("/opt/skills/../other/max-build/SKILL.md"),
+			...read(`${HOME}/../../other/max-qa/SKILL.md`),
+			...read("C:\\Users\\me\\.agents\\skills\\..\\other\\max-test\\SKILL.md"),
+			...call("bash", { command: "cat /opt/skills/../other/max-fast/SKILL.md" }),
+		],
 		"alone.jsonl": [user("hi"), ...read(`${HOME}/max-qa/SKILL.md`), ...read(`${HOME}/max-qa/SKILL.md`), nested({ name: "bash", arguments: { command: "sed -n 1,40p /opt/skills/max-test/SKILL.md" } })],
 		"after.jsonl": [user(expanded("max-qa", "go")), ...read(`${HOME}/max-qa/SKILL.md`)],
 		"editing.jsonl": [
@@ -93,6 +99,10 @@ test("delegation counts each child that is given the skill, execution only a scr
 		"eval.jsonl": [user("go"), ...call("eval", { code: `await Bun.$\`node ${HOME}/max-fast/scripts/x.mjs\`.text(); // node ${HOME}/max-build/scripts/y.mjs` })],
 		"ambiguous.jsonl": [
 			user("go"),
+			...call("bash", { command: `node ${script}` }, false, { exitCode: 2 }),
+			...call("bash", { command: `node ${script}` }, false, { cancelled: true }),
+			...call("bash", { command: `node ${script}` }, false, { background: true }),
+			...call("bash", { command: "node /opt/skills/max-test/scripts/../../other/unrelated.mjs" }),
 			...call("bash", { command: `true || node ${script}` }),
 			...call("bash", { command: `node ${script} || true` }),
 			...call("bash", { command: `node ${script} | cat` }),

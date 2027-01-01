@@ -1,9 +1,10 @@
 import { createReadStream, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, posix } from "node:path";
 import { createInterface } from "node:readline";
 import { isRecord } from "../../shared/data.js";
 import { extensionPackageRoot, resolveAgentDir } from "../../shared/paths.js";
+import { toolFailed } from "../dashboard/log.js";
 import { shellParts } from "../harness/shell-words.js";
 import { visibleText } from "../tx/context.js";
 import { SKILL_BLOCK } from "../tx/skills.js";
@@ -39,6 +40,10 @@ function completedCommand(source) {
     return last.words.map(word => slashed(word.text));
 }
 const slashed = (path) => path.replaceAll("\\", "/");
+const skillRoot = (path) => posix.normalize(`${slashed(path)}/`);
+function incomplete(result) {
+    return toolFailed(result) || (isRecord(result.details) && result.details.background === true);
+}
 function sessionFiles(directories, missing) {
     const files = new Set();
     const walk = (dir) => {
@@ -93,9 +98,9 @@ function loadedSkills(args) {
 export async function collectSkillUsage(options) {
     const { since, until } = options;
     const bundled = new Set(options.bundled);
-    const roots = options.roots.map(root => `${slashed(root)}/`);
+    const roots = options.roots.filter(Boolean).map(skillRoot);
     const installedPath = (root) => {
-        const path = `${slashed(root)}/`;
+        const path = skillRoot(root);
         return roots.some(known => path.startsWith(known)) || INSTALLED_LAYOUT.test(path);
     };
     const missing = { unreadableFiles: 0, unreadableDirectories: 0, badLines: 0, recordsWithoutTimestamp: 0, filesOutsideWindow: 0, duplicateRecords: 0, nestedCallsWithoutArguments: 0, callsWithoutResult: 0 };
@@ -155,7 +160,7 @@ export async function collectSkillUsage(options) {
             }
             const run = (command === "bun" || command === "deno") && words[0] === "run";
             const script = INTERPRETER.test(command) ? words[run ? 1 : 0] : command;
-            const match = script && !script.startsWith("-") && SCRIPT_RUN.exec(script);
+            const match = script && !script.startsWith("-") && SCRIPT_RUN.exec(posix.normalize(script));
             if (counted && match && installedPath(match[1]))
                 count(match[2], "executed");
         };
@@ -229,7 +234,7 @@ export async function collectSkillUsage(options) {
                 const call = typeof message.toolCallId === "string" ? pending.get(message.toolCallId) : undefined;
                 if (call) {
                     pending.delete(message.toolCallId);
-                    toolUse({ ...call, failed: message.isError === true }, call.counted);
+                    toolUse({ ...call, failed: incomplete(message) }, call.counted);
                 }
                 const nested = isRecord(message.nestedCalls) && Array.isArray(message.nestedCalls.calls) ? message.nestedCalls.calls : [];
                 for (const inner of nested) {
@@ -237,7 +242,7 @@ export async function collectSkillUsage(options) {
                         continue;
                     if (inner.arguments === undefined && counted)
                         missing.nestedCallsWithoutArguments++;
-                    toolUse({ name: inner.name, args: inner.arguments, failed: inner.status !== "ok" }, counted);
+                    toolUse({ name: inner.name, args: inner.arguments, failed: inner.status !== "ok" || incomplete(inner) }, counted);
                 }
                 const events = isRecord(message.details) && Array.isArray(message.details.statusEvents) ? message.details.statusEvents : []; // slop-ok: the engine records the eval kernel's read() only here, not as a tool call
                 for (const event of events)
