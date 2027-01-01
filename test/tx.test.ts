@@ -95,6 +95,10 @@ test("rules send an app journey check to QA and a new app screen to build, not t
 		["Add a reminder to clean my screen in the Reminders app", "mac-apps"],
 		["Create a calendar event to review the screen in the app", "mac-apps"],
 		["Build a calendar screen for my app", "max-build"],
+		["create an app screen", "max-build"],
+		["Add the app settings screen", "max-build"],
+		["create an app screenshot", "mac-apps"],
+		["add a reminder for app screen time", "mac-apps"],
 	] as const) expect([said, ruleRoute(said, catalog).skills[0]?.name]).toEqual([said, skill]);
 });
 

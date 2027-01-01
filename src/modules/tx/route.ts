@@ -72,7 +72,7 @@ const RULES: readonly Rule[] = [
 	{ pattern: /faster|speed|latency|perf|optimi[sz]e|느려|빠르게|최적화|경량/i, skill: "max-fast" },
 	{ pattern: /readme|rules\.md|문서\s*작성|스킬\s*작성|\bverify\s*(?:skill|스킬)/i, skill: "init" },
 	{ pattern: /\b(?:add|create|set|schedule)\s+(?:(?:a|an|the|new)\s+)*(?:reminder|calendar event)\b(?!\s+screen\b)/i, skill: "mac-apps" },
-	{ pattern: /\b(?:add|build|create|implement|make)\b.*\bscreen\b(?!\s*(?:time|shot|capture|recording|saver)).*\bapp\b|앱.*화면(?:을|를)?\s*(?:새로\s*)?(?:추가|만들|구현)/i, skill: "max-build" },
+	{ pattern: /\b(?:add|build|create|implement|make)\b(?=.*\bapp\b).*\bscreen\b(?!\s*(?:time|shot|capture|recording|saver))|앱.*화면(?:을|를)?\s*(?:새로\s*)?(?:추가|만들|구현)/i, skill: "max-build" },
 	{ pattern: /notion|obsidian|노션|옵시디언/i, skill: "notes" },
 	{ pattern: /slack|discord|kakao|카톡|슬랙|디스코드/i, skill: "messenger" },
 	{ pattern: /word|excel|powerpoint|pptx|xlsx|docx|엑셀|워드|파워포인트/i, skill: "moffice" },
