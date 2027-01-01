@@ -175,6 +175,8 @@ private npm registry; the public npm package stopped at 0.3.0.
   closes the previous session, and the dashboard started its timer in between.
 - `omo-mods doctor --fleet` reads the engine of the OmO your own shell starts. With an older Bun install left beside a standalone
   OmO it could report the old one as outdated. For a standalone OmO that is behind it now advises `omo update`.
+- `doctor --fleet` now orders senpi builds by date and numeric serial: `2026.12.23-12` is newer than `2026.12.23-4`,
+  and both are newer than `2026.12.23`. Package prerelease ordering is unchanged.
 - **Windows:** `omo-mods doctor --fleet` reads Windows machines, and a message to a Session Ref reaches a session on one. Both ran
   `sh` there and reported a connected machine as offline.
 - **Windows:** `install.sh` runs in Git Bash and also writes `omo-mods.cmd` for PowerShell and cmd. `omo-mods update` and
