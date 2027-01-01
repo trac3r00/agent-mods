@@ -169,9 +169,12 @@ describe("missing proof", () => {
     assert.equal(result.stdout.trim(), "function");
   });
 
-  for (const source of ["./invariant.mjs", "./bridge.mjs"]) {
-    test(`the subject cannot use the rule via ${source}`, (t) => {
-      const subject = `import { holds } from "${source}"; export const release = (...args) => holds(args, true);`;
+  for (const [route, dependency] of [
+    ["directly", 'import { holds } from "./invariant.mjs";'],
+    ["via a re-export", 'import { holds } from "./bridge.mjs";'],
+  ]) {
+    test(`the subject cannot use the rule ${route}`, (t) => {
+      const subject = `${dependency}\nexport const release = (...args) => holds(args, true);`;
       const { path, put } = declared(t, { subject });
       put("bridge.mjs", 'export { holds } from "./invariant.mjs";');
       refused(path, /subject must not import/);
