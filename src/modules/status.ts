@@ -7,6 +7,7 @@ import { extensionPackageRoot, installedStandaloneOmo, resolveAgentDir, type Sta
 import { STANDALONE_REPAIR, standaloneEngineVersion } from "./guard/standalone.ts";
 import { engineVersions, ordersAccountsNatively } from "./guard/seams.ts";
 import { loadRecipes } from "./repair/index.ts";
+import { nativeReviewedVersions } from "./repair/qualified.ts";
 import { accountRoutingRepairState, locateRepairEngine, repairStatus, type RepairStatus } from "./repair/engine.ts";
 import { registeredEntries } from "./setup.ts";
 import { isGitCheckout } from "./update.ts";
@@ -92,9 +93,10 @@ export async function collectStatus(deps: StatusDeps): Promise<StatusReport> {
 			const versions = engineVersions(engineRoot);
 			const tested = (pkg.agentMods?.testedWith ?? []).includes(versions.senpi);
 			const recipes = await loadRecipes(engineRoot);
-			const reviewed = recipes.some((recipe) => recipe.scope === "account-routing" && recipe.engineVersion === versions.senpi && (recipe.omoVersion === undefined || recipe.omoVersion === versions.omo));
-			const repair = deps.repair?.(engineRoot) ?? repairStatus({ engineRoot, recipes });
 			const nativeRouting = ordersAccountsNatively(engineRoot);
+			const reviewed = recipes.some((recipe) => recipe.scope === "account-routing" && recipe.engineVersion === versions.senpi && (recipe.omoVersion === undefined || recipe.omoVersion === versions.omo))
+				|| (tested && nativeRouting && versions.omo !== undefined && nativeReviewedVersions().includes(versions.omo));
+			const repair = deps.repair?.(engineRoot) ?? repairStatus({ engineRoot, recipes });
 			omo = { ...(versions.omo ? { version: versions.omo } : {}), engine: versions.senpi, tested, reviewed, repair: repair.state, repairScope: repair.scope, accountRouting: accountRoutingRepairState(repair), repairDetail: repair.detail, ...(nativeRouting ? { nativeRouting } : {}) };
 		}
 	} catch (error) {
@@ -128,6 +130,7 @@ export function renderStatus(report: StatusReport): string[] {
 		return lines;
 	}
 	if (omo.repair === "patched" || omo.repair === "fixed") lines.push(ok(`runtime repairs ${omo.repair} (${omo.repairScope ?? "coverage unverified"})`));
+	else if (omo.repair === "unsupported" && omo.reviewed && omo.nativeRouting) lines.push(ok("reviewed native build: OmO handles account routing; no runtime repair is applied"));
 	else if (omo.repair === "unsupported" && !omo.reviewed && !omo.repairScope
 		&& (!omo.repairDetail || omo.repairDetail.startsWith("Unsupported engine/dependency version:"))) {
 		lines.push(warn(`no reviewed runtime repairs for this OmO (unsupported); ${omo.nativeRouting ? "OmO handles account routing" : "using stock OmO"}`));

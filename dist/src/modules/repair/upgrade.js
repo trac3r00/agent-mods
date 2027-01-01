@@ -3,7 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
-import { ACCOUNT_ROUTING_RECIPES, RECIPES } from "./catalog.js";
+import { RECIPES } from "./catalog.js";
+import { upgradeReviewedVersions } from "./qualified.js";
 import { standaloneInstall } from "../../shared/paths.js";
 import { processTable } from "../../shared/process-table.js";
 import { npmCommand } from "../../shared/shell.js";
@@ -230,11 +231,11 @@ export async function upgradeOmo(argv, deps) {
         return 2;
     }
     const reviewed = deps.reviewedVersions.includes(target);
-    const applyRepair = reviewed || (spec === "installed" && deps.maintainableVersions.includes(target));
+    const applyRepair = deps.maintainableVersions.includes(target) && (reviewed || spec === "installed");
     const pollMs = whenIdle ? IDLE_POLL_MS : 2_000;
     const giveUpAt = whenIdle ? Date.now() + IDLE_DEADLINE_MS : Number.POSITIVE_INFINITY;
-    if (!applyRepair && !allowUnreviewed) {
-        deps.write(`omo-ai ${target} has no reviewed repair recipe yet (reviewed: ${deps.reviewedVersions.join(", ")}). Nothing was changed: on ${target} the Codex/Claude account fixes would not be active.\nRun agent-mods upgrade reviewed for the newest reviewed build, or agent-mods upgrade ${target} --allow-unreviewed to install stock OmO without runtime repairs.\n`);
+    if (!reviewed && !applyRepair && !allowUnreviewed) {
+        deps.write(`omo-ai ${target} is not a reviewed OmO yet (reviewed: ${deps.reviewedVersions.join(", ")}). Nothing was changed.\nRun agent-mods upgrade reviewed for the newest reviewed build, or agent-mods upgrade ${target} --allow-unreviewed to install stock OmO without runtime repairs.\n`);
         return 2;
     }
     const current = deps.current();
@@ -413,7 +414,7 @@ export async function upgradeOmo(argv, deps) {
             : "runtime mods with unreported coverage";
     deps.write(applyRepair
         ? `Done: OmO ${target} is running ${coverage}. Start OmO again.\n`
-        : `Done: OmO ${target} is installed without runtime repairs. No reviewed recipe is available; the Codex/Claude account fixes are not active. Start OmO again.\n`);
+        : `Done: OmO ${target} is installed without runtime repairs.${reviewed ? " This build ranks accounts itself." : " No reviewed recipe is available; the Codex/Claude account fixes are not active."} Start OmO again.\n`);
     return 0;
 }
 const run = promisify(execFile);
@@ -461,7 +462,7 @@ async function publishedVersion(spec) {
 export async function upgradeCommand(argv, overrides = {}) {
     try {
         return await upgradeOmo(argv, {
-            reviewedVersions: ACCOUNT_ROUTING_RECIPES.flatMap((recipe) => (recipe.omoVersion ? [recipe.omoVersion] : [])),
+            reviewedVersions: upgradeReviewedVersions(),
             maintainableVersions: RECIPES.flatMap((recipe) => (recipe.omoVersion ? [recipe.omoVersion] : [])),
             standalone: () => process.env.AGENT_MODS_ENGINE_ROOT ? undefined : standaloneInstall(),
             resolveVersion: publishedVersion,

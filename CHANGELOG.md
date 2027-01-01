@@ -10,6 +10,10 @@ private npm registry; the public npm package stopped at 0.3.0.
 
 ## [Unreleased]
 
+### Fixed
+
+- `agent-mods upgrade reviewed` and status treat a tested native OmO as reviewed, so the newest qualified build is no longer stuck on the last full-routing recipe.
+
 ### Added
 
 - **Orchestrations checks a job report before it can be accepted.** `review-ready.mjs` fails a job with a missing report, a

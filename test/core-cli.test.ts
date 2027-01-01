@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { collectDoctor } from "../src/modules/doctor.ts";
 import { CONTRACT } from "../src/modules/guard/contract.ts";
+import { nativeReviewedVersions, upgradeReviewedVersions } from "../src/modules/repair/qualified.ts";
 import { classifyInstall, installCommand, upgradeOmo, type UpgradeDeps } from "../src/modules/repair/upgrade.ts";
 import { registeredCopies, setupAgentMods } from "../src/modules/setup.ts";
 import { collectStatus, renderStatus } from "../src/modules/status.ts";
@@ -23,6 +24,9 @@ test("status never suggests going back to an older OmO, and a scoped recipe read
 	const native = report({ repair: "pristine", repairScope: "account-management", nativeRouting: true });
 	expect(native).not.toContain("account-routing repairs are not covered");
 	expect(native).toContain("account routing runs through OmO's own account order");
+	const nativeBuild = report({ version: "5.1.164", engine: "2026.12.19-12", tested: true, reviewed: true, repair: "unsupported", nativeRouting: true });
+	expect(nativeBuild).toContain("reviewed native build");
+	expect(nativeBuild).not.toContain("no reviewed runtime repairs");
 	for (const [repair, repairDetail] of [["recovery-needed", "stop OmO; run repair recover"], ["unsupported", "Invalid repair journal"]] as const) {
 		const failure = report({ repair, repairDetail });
 		expect(failure).toContain(repairDetail);
@@ -166,6 +170,12 @@ test("doctor evaluates file contracts for an unreviewed fixture", async () => {
 	expect(report.problems).toBe(report.checks.length + 1);
 });
 
+test("upgrade reviewed includes tested native OmO builds that need no recipe", () => {
+	expect(nativeReviewedVersions()).toContain("5.1.164");
+	expect(upgradeReviewedVersions().at(-1)).toBe("5.1.188");
+	expect(upgradeReviewedVersions()).not.toEqual(["5.1.24", "5.1.28", "5.1.51"]);
+});
+
 test.each([0, 1])("extension update reloads only after successful checkout update (%i)", async (code) => {
 	const { root } = fixture();
 	mkdirSync(join(root, ".git"));
@@ -213,8 +223,13 @@ test.each([
 	{ args: ["5.1.45", "--allow-unreviewed"], code: 0, calls: ["install 5.1.45"] },
 	{ args: ["installed"], code: 0, calls: ["apply"] },
 	{ args: ["reviewed"], code: 0, calls: ["install 5.1.24", "apply"] },
+	{ args: ["5.1.164"], code: 0, calls: ["install 5.1.164"] },
 ])("upgrade selects and qualifies versions: %j", async ({ args, code, calls }) => {
-	const h = upgrade(args.some((arg) => arg === "reviewed") ? { resolveVersion: async () => { throw new Error("remote lookup forbidden"); } } : {});
+	const native = (args as readonly string[]).includes("5.1.164");
+	const h = upgrade({
+		...(args.some((arg) => arg === "reviewed") ? { resolveVersion: async () => { throw new Error("remote lookup forbidden"); } } : {}),
+		...(native ? { reviewedVersions: ["5.1.9", "5.1.24", "5.1.164"], resolveVersion: async () => "5.1.164" } : {}),
+	});
 	expect(await upgradeOmo(args, h.deps)).toBe(code);
 	expect(h.calls).toEqual([...calls]);
 });
