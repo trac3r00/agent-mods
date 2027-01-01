@@ -13,7 +13,7 @@ import { cpus, freemem, loadavg, tmpdir, totalmem } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { canonicalConfig, categoryName, modelConfigPath, runnerConfigPath } from "./config.mjs";
 import { runnerArgs, runnerModel, runnerSetup } from "./runner-policy.mjs";
-import { claimWorker, releaseWorker } from "./worker-claim.mjs";
+import { claimWorker, releaseWorker, validateClaimToken } from "./worker-claim.mjs";
 
 // The models allowed to orchestrate. Matched on the model id after its provider prefix and before a
 // ":<thinking>" suffix, as a whole word, so "claude-fable-5-1" and "cpa/gpt-6.3-astra:high" pass while
@@ -250,6 +250,16 @@ function snapshot(cwd, job, bundle) {
 
 const childTask = (report) => `Do the job in the attached brief. When it is finished, write ${report}; its first line must be STATUS: done, STATUS: blocked or STATUS: failed.`;
 
+function checkSandbox(remote) {
+  if (!/^\/.+\/orch\/[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/.test(remote) || remote.split("/").includes("..")) fail(4, `refusing to delete unexpected path ${remote}`);
+}
+
+function deleteSandbox(machine, remote) {
+  checkSandbox(remote);
+  const remove = 'rm -rf -- "$0" && test ! -e "$0" && test ! -L "$0" && { rmdir "${0%/*}" 2>/dev/null && rmdir "${0%/*/*}" 2>/dev/null; true; }';
+  must(onMachine(machine, ["sh", "-c", remove, remote]), `delete ${remote} on ${machine}`);
+}
+
 function launchRunner(f, { dir, brief }) {
   if (f.model !== undefined || (f.category !== undefined && f.category !== "runner")) {
     fail(2, "--where runner uses only --category runner; omit --model and other categories");
@@ -277,7 +287,7 @@ function launchRunner(f, { dir, brief }) {
   if (f["dry-run"]) return console.log(JSON.stringify({ argv: ["herdr-app", "do", "space.new", JSON.stringify(space(`<runner home>/orch/${runId}/${f.job}`))] }));
   const claim = claimWorker(runner.name, dir);
   if (!claim.token) fail(2, `${runner.name} already has a job: ${claim.heldBy} holds ${claim.path}; pick another runner (place --exclude ${runner.name}) or see "Worker claims" in references/runners.md`);
-  let scratch;
+  let scratch, sandbox;
   let spawnAttempted = false;
   try {
     scratch = mkdtempSync(join(tmpdir(), "orch-bundle-"));
@@ -288,7 +298,10 @@ function launchRunner(f, { dir, brief }) {
     const bundle = join(scratch, "src.bundle");
     const { commit, ref } = snapshot(cwd, f.job, bundle);
     // Private folders: OmO refuses credentials reached through a group- or world-writable folder.
-    must(onMachine(runner.name, ["sh", "-c", 'umask 077 && rm -rf "$0" && mkdir -p "$0" && chmod 700 "${0%/*/*}" "${0%/*}" && cat > "$0/src.bundle"', remote], { input: readFileSync(bundle) }), "send the repository");
+    checkSandbox(remote);
+    must(onMachine(runner.name, ["sh", "-c", 'umask 077 && mkdir -p "${0%/*}" && chmod 700 "${0%/*/*}" "${0%/*}" && mkdir "$0"', remote]), "create the job folder");
+    sandbox = remote;
+    must(onMachine(runner.name, ["sh", "-c", 'umask 077 && cat > "$0/src.bundle"', remote], { input: readFileSync(bundle) }), "send the repository");
     must(onMachine(runner.name, ["sh", "-c", 'cd "$0" && git init -q work && git -C work fetch -q ../src.bundle "$1:refs/heads/orch" && git -C work checkout -q orch && rm src.bundle', remote, ref]), "unpack the repository");
     must(onMachine(runner.name, ["sh", "-c", 'cat > "$0/brief.md"', remote], { input: readFileSync(brief) }), "send the brief");
     spawnAttempted = true;
@@ -298,7 +311,13 @@ function launchRunner(f, { dir, brief }) {
   } catch (error) {
     const childMayExist = spawnAttempted && error.code !== HERDR_NEVER_RAN;
     if (childMayExist) error.message += `\n${runner.name} stays claimed (${claim.path}): a child may have started; see "Worker claims" in references/runners.md`;
-    else releaseWorker(runner.name, claim.token);
+    else {
+      if (sandbox) {
+        try { deleteSandbox(runner.name, sandbox); }
+        catch (cleanup) { fail(4, `${error.message}\nCLAIM_KEPT ${runner.name}: ${cleanup.message}; see "Worker claims" in references/runners.md`); }
+      }
+      releaseWorker(runner.name, claim.token);
+    }
     throw error;
   } finally {
     if (scratch) rmSync(scratch, { recursive: true, force: true });
@@ -364,7 +383,26 @@ function collect(f) {
   const releasing = f.release && !l.released;
   const resuming = releasing && l.cleanupReady;
   if (resuming && f.apply && !l.applied) fail(2, "cleanup already started without --apply; review changes.patch and retry --release alone");
+  if (releasing) {
+    checkSandbox(l.remoteDir);
+    if (Object.hasOwn(l, "claim")) validateClaimToken(l.claim);
+  }
   if (!l.released && !l.cleanupReady) collectPatch(l, patchPath);
+  let placed;
+  if (releasing) {
+    try { placed = JSON.parse(l.herdr); }
+    catch (error) { fail(4, `Cannot read the Herdr receipt for ${f.job}: ${error.message}; leaving the sandbox intact`); }
+    if (!placed || typeof placed !== "object") fail(4, `Invalid Herdr receipt for ${f.job}; leaving the sandbox intact`);
+    if (!l.childEnded) {
+      const stop = placed.terminal && spawnSync("hc", ["kill", placed.terminal], { timeout: 30000 });
+      if (stop?.status !== 0 || stop.error) {
+        const held = l.claim ? `${l.machine} stays claimed and the` : "the";
+        fail(4, `CLAIM_KEPT ${f.job}: hc did not confirm the child ended, so ${held} sandbox is intact; see "Worker claims" in references/runners.md`);
+      }
+      checkpoint({ childEnded: true });
+      if (!resuming) collectPatch(l, patchPath);
+    }
+  }
   if (!existsSync(patchPath)) fail(2, `${f.job} has no collected patch`);
   const patch = readFileSync(patchPath, "utf8");
   const files = [...patch.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]);
@@ -383,26 +421,13 @@ function collect(f) {
     } else console.log(`PATCH ${patchPath} applies cleanly: ${files.join(", ")}`);
   }
   if (releasing) {
-    // Only ever a folder this script made: <home>/orch/<run>/<job>.
-    if (!/^\/.+\/orch\/[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/.test(l.remoteDir)) fail(4, `refusing to delete unexpected path ${l.remoteDir}`);
-    // End the child first: an OmO session stays open after its task, and a live one keeps writing into the folder.
-    let placed = {};
-    try { placed = JSON.parse(l.herdr); } catch {}
-    if (!l.childEnded) {
-      const stop = placed.terminal && spawnSync("hc", ["kill", placed.terminal], { timeout: 30000 });
-      if (stop?.status === 0 && !stop.error) checkpoint({ childEnded: true });
-      else if (l.claim) fail(4, `CLAIM_KEPT ${f.job}: hc did not confirm the child ended, so ${l.machine} stays claimed and the sandbox is intact; see "Worker claims" in references/runners.md`);
-    }
-    if (!l.cleanupReady) {
-      collectPatch(l, patchPath);
-      checkpoint({ cleanupReady: true, applied: Boolean(f.apply) });
-    }
+    if (!resuming) checkpoint({ cleanupReady: true, applied: Boolean(f.apply) });
     if (placed.space && !l.spaceClosed) {
       herdr(["do", "space.close", JSON.stringify({ id: placed.space, confirmed: true })]);
       checkpoint({ spaceClosed: true });
     }
     if (!l.sandboxDeleted) {
-      must(onMachine(l.machine, ["sh", "-c", 'rm -rf -- "$0" && { rmdir "${0%/*}" 2>/dev/null && rmdir "${0%/*/*}" 2>/dev/null; true; }', l.remoteDir]), `delete ${l.remoteDir} on ${l.machine}`);
+      deleteSandbox(l.machine, l.remoteDir);
       checkpoint({ sandboxDeleted: true });
     }
     if (l.claim) releaseWorker(l.machine, l.claim);

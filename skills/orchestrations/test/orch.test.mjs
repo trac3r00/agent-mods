@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import fs, { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { runnerCheck, runnerInstructions, runnerScope } from "../scripts/runner-policy.mjs";
+import { claimWorker, releaseWorker } from "../scripts/worker-claim.mjs";
 
 // slop-ok: the Herdr, hc and ssh stand-ins are shell scripts, which Windows cannot start
 const posixTest = process.platform === "win32" ? test.skip : test;
@@ -763,16 +765,60 @@ for (const key of ["host", "ip"]) {
   });
 }
 
-posixTest("claim paths avoid Windows devices and wildcards", (t) => {
-  const w = runnerWorld(t);
-  for (const name of ["CON", "lpt1.txt", "a*b"]) {
-    writeFileSync(w.runners, JSON.stringify({ runners: [{ name }] }));
-    assert.equal(w.call(...w.mine, "--to", name).code, 0);
-    const [folder] = readdirSync(dirname(w.claim));
-    assert.doesNotMatch(folder, /^(con|lpt1)\.|[*]/i);
-    assert.equal(w.call(...w.theirs, "--to", name).code, 2);
-    assert.equal(w.call("collect", "--run", w.run, "--job", "edit", "--release").code, 0);
+function claimHome(t) {
+  const root = scratch(t);
+  for (const key of ["HOME", "USERPROFILE"]) {
+    const old = process.env[key];
+    process.env[key] = root;
+    t.after(() => {
+      if (old === undefined) delete process.env[key];
+      else process.env[key] = old;
+    });
   }
+  return root;
+}
+
+test("claim paths avoid Windows devices and wildcards", (t) => {
+  const home = claimHome(t);
+  for (const name of ["CON", "lpt1.txt", "a*b"]) {
+    const first = claimWorker(name, "job");
+    assert.equal(dirname(first.path), join(home, ".omo", "orchestrations", "claims"));
+    assert.doesNotMatch(first.path.split(/[\\/]/).at(-1), /^(con|lpt1)\.|[*]/i);
+    assert.equal(claimWorker(name, "another").heldBy, "job");
+    releaseWorker(name, first.token);
+    assert.equal(existsSync(first.path), false);
+  }
+});
+
+test("a worker released before owner inspection can be claimed", (t) => {
+  claimHome(t);
+  const first = claimWorker("one", "old");
+  const read = fs.readdirSync;
+  const hook = t.mock.method(fs, "readdirSync", (p, ...args) => {
+    if (p === first.path) releaseWorker("one", first.token);
+    return read(p, ...args);
+  });
+  syncBuiltinESMExports();
+  try {
+    const next = claimWorker("one", "new");
+    assert.ok(next.token);
+    assert.equal(claimWorker("one", "third").heldBy, "new");
+    releaseWorker("one", next.token);
+  } finally {
+    hook.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
+test("invalid claim tokens neither release the worker nor remove adjacent files", (t) => {
+  claimHome(t);
+  const first = claimWorker("one", "job");
+  const sibling = join(dirname(first.path), "other");
+  writeFileSync(sibling, "must survive");
+  for (const token of ["../other", "", "broken", null]) assert.throws(() => releaseWorker("one", token));
+  assert.equal(readFileSync(sibling, "utf8"), "must survive");
+  assert.equal(claimWorker("one", "second").heldBy, "job");
+  releaseWorker("one", first.token);
 });
 
 posixTest("EACCES before spawn frees the worker", (t) => {
@@ -780,15 +826,48 @@ posixTest("EACCES before spawn frees the worker", (t) => {
   chmodSync(join(w.bin, "herdr-app"), 0o600);
   const denied = w.callWith({ PATH: `${w.bin}:/usr/bin:/bin` }, ...w.mine);
   assert.equal(existsSync(w.claim), false, denied.err);
+  assert.equal(existsSync(w.remote), false);
   assert.equal(denied.code, 3);
 });
+
+posixTest("failed cleanup before spawn keeps the claim and remote work", (t) => {
+  const w = runnerWorld(t);
+  chmodSync(join(w.bin, "herdr-app"), 0o600);
+  const denied = w.callWith({ PATH: `${w.bin}:/usr/bin:/bin`, FAIL_DELETE: "1" }, ...w.mine);
+  assert.notEqual(denied.code, 0);
+  assert.ok(existsSync(w.remote) && existsSync(w.claim), denied.err);
+  assert.equal(w.call(...w.theirs).code, 2);
+});
+
+for (const legacy of [false, true]) {
+  posixTest(`unconfirmed stop leaves checkout and sandbox unchanged (legacy: ${legacy})`, (t) => {
+    const w = runnerWorld(t);
+    assert.equal(w.call(...w.mine).code, 0);
+    const path = join(w.run, "edit", "launch.json");
+    if (legacy) {
+      const launch = JSON.parse(readFileSync(path, "utf8"));
+      delete launch.claim;
+      writeFileSync(path, JSON.stringify(launch));
+    }
+    writeFileSync(join(w.remote, "work", "src", "a.txt"), "child\n");
+    const release = ["collect", "--run", w.run, "--job", "edit", "--release", "--apply"];
+    assert.equal(w.callWith({ HC_KILL_EXIT: "1" }, ...release).code, 4);
+    assert.equal(readFileSync(join(w.repo, "src", "a.txt"), "utf8"), "one, edited locally\n");
+    assert.ok(existsSync(w.remote));
+    assert.equal(w.call(...release).code, 0);
+    assert.equal(readFileSync(join(w.repo, "src", "a.txt"), "utf8"), "child\n");
+  });
+}
 
 posixTest("a last write during shutdown survives for review without a second kill", (t) => {
   const w = runnerWorld(t);
   assert.equal(w.call(...w.mine).code, 0);
   const release = ["collect", "--run", w.run, "--job", "edit", "--release"];
-  const changed = w.callWith({ LAST_WRITE: join(w.remote, "work", "src", "a.txt") }, ...release);
+  const source = join(w.remote, "work", "src", "a.txt");
+  writeFileSync(source, "initial\n");
+  const changed = w.callWith({ LAST_WRITE: source }, ...release, "--apply");
   assert.equal(changed.code, 5, changed.err);
+  assert.equal(readFileSync(join(w.repo, "src", "a.txt"), "utf8"), "one, edited locally\n");
   assert.ok(existsSync(w.remote) && existsSync(w.claim));
   assert.match(readFileSync(join(w.run, "edit", "changes.patch"), "utf8"), /^\+late$/m);
   const retry = w.callWith({ HC_KILL_EXIT: "1" }, ...release, "--apply");

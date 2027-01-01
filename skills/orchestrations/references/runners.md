@@ -148,7 +148,8 @@ Each `~/.omo/orchestrations/claims/<runner>.claim/` holds a token file naming
 the runner, job folder and time. Ordinary names are URL-encoded; Windows device
 names, names with `*` and long names use `@` plus a SHA-256 digest. A definite
 pre-start failure (including missing or non-executable `herdr-app`) frees the
-claim. Nonzero exit after spawn, timeout or interruption can mean a live child:
+claim only after cleanup of any created sandbox. If cleanup fails, follow the
+manual recovery steps below. Nonzero exit after spawn, timeout or interruption can mean a live child:
 keep the claim. Never relaunch just because the launcher failed.
 
 Recover a stuck claim in this order:
@@ -162,8 +163,9 @@ Recover a stuck claim in this order:
    local edits. After accepting the edits separately or rejecting the job, use
    `orch.mjs collect --run <run> --job <id> --reject --release`. This saves
    the patch without checking or applying it. Do not kill the terminal by hand.
-2. `hc kill` must exit zero for a claimed worker. `CLAIM_KEPT` means no such
-   evidence: don't infer success from a missing terminal. Once `childEnded`
+2. `hc kill` must exit zero even for a launch made before claims existed.
+   Don't infer success from a missing terminal. `--apply --release` checks
+   the final patch after shutdown, before writing locally. Once `childEnded`
    is recorded, retries skip kill. After the final patch matches, `cleanupReady`
    means retry `--release` alone: it resumes closing the space, deleting the
    sandbox and unlinking this token, without applying again. `released` comes

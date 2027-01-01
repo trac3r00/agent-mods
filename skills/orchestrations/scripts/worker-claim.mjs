@@ -21,9 +21,18 @@ function removeIfReleased(path) {
 
 function ownerJob(path) {
   try {
-    return JSON.parse(readFileSync(join(path, readdirSync(path)[0]), "utf8")).job;
-  } catch {
+    const [entry] = readdirSync(path);
+    if (!entry) return;
+    return JSON.parse(readFileSync(join(path, entry), "utf8")).job ?? "an unreadable claim";
+  } catch (error) {
+    if (error.code === "ENOENT") return;
     return "an unreadable claim";
+  }
+}
+
+export function validateClaimToken(token) {
+  if (typeof token !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(token)) {
+    throw new Error("Invalid worker claim token");
   }
 }
 
@@ -34,19 +43,26 @@ export function claimWorker(worker, job) {
   const draft = mkdtempSync(join(userClaimsDir(), ".draft-"));
   try {
     writeFileSync(join(draft, token), `${JSON.stringify({ worker, job, claimedAt: new Date().toISOString() })}\n`);
-    removeIfReleased(path);
-    renameSync(draft, path);
-    return { path, token };
-  } catch (error) {
-    // slop-ok: Windows reports EPERM, not ENOTEMPTY, for a rename onto an existing folder
-    if (!["ENOTEMPTY", "EEXIST", "EPERM"].includes(error.code)) throw error;
-    return { path, heldBy: ownerJob(path) };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      removeIfReleased(path);
+      try {
+        renameSync(draft, path);
+        return { path, token };
+      } catch (error) {
+        // slop-ok: Windows reports EPERM, not ENOTEMPTY, for a rename onto an existing folder
+        if (!["ENOTEMPTY", "EEXIST", "EPERM"].includes(error.code)) throw error;
+        const heldBy = ownerJob(path);
+        if (heldBy !== undefined) return { path, heldBy };
+      }
+    }
+    return { path, heldBy: "a changing claim; retry placement" };
   } finally {
     rmSync(draft, { recursive: true, force: true });
   }
 }
 
 export function releaseWorker(worker, token) {
+  validateClaimToken(token);
   const path = claimPath(worker);
   try {
     unlinkSync(join(path, token));

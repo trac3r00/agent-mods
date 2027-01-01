@@ -4,9 +4,10 @@ let childMayRun = false;
 let reviewed = false;
 let sandboxDeleted = false;
 let releases = 0;
-let revised = false;
-let archived = false;
-let replaced = false;
+let remoteRevision = 1;
+let savedRevision = 0;
+let archivedRevision = 0;
+let appliedRevision = 0;
 
 export function claim() {
 	if (phase !== "unclaimed" || owner !== 0) return;
@@ -20,6 +21,12 @@ export function compete() {
 
 export function neverStarted() {
 	if (phase !== "transfer") return;
+	phase = "aborting";
+}
+
+export function cleanFailedLaunch() {
+	if (phase !== "aborting") return;
+	sandboxDeleted = true;
 	owner = 0;
 	phase = "cancelled";
 }
@@ -35,37 +42,49 @@ export function confirmLaunch() {
 }
 
 export function collect() {
-	if (phase === "live" || phase === "changed") reviewed = true;
+	if (phase !== "live" && phase !== "changed") return;
+	if (savedRevision === 0) savedRevision = remoteRevision;
+	if (savedRevision === remoteRevision) reviewed = true;
 }
 
 export function workerRevises() {
-	if (phase !== "live" || !reviewed || revised) return;
-	revised = true;
+	if ((phase !== "live" && phase !== "stopping") || !reviewed || remoteRevision !== 1) return;
+	remoteRevision = 2;
 	reviewed = false;
 	phase = "recollect";
 }
 
+export function archivePatch() {
+	if (phase === "recollect") archivedRevision = savedRevision;
+}
+
 export function replacePatch() {
-	if (phase !== "recollect") return;
-	archived = true;
-	replaced = true;
-	phase = "live";
+	if (phase !== "recollect" || archivedRevision !== savedRevision) return;
+	savedRevision = remoteRevision;
+	phase = childMayRun ? "live" : "changed";
 }
 
 export function priorPatchSurvives(): boolean {
-	return !replaced || archived;
+	return savedRevision !== 2 || archivedRevision === 1;
 }
 
 export function stopConfirmed() {
 	if (phase !== "live" || !reviewed) return;
-	phase = "ended";
+	phase = "stopping";
 	childMayRun = false;
 }
 
-export function finalWrite() {
-	if (phase !== "ended") return;
-	phase = "changed";
-	reviewed = false;
+export function finalSnapshot() {
+	if (phase === "stopping" && savedRevision === remoteRevision) phase = "ended";
+}
+
+export function apply() {
+	if ((phase !== "ended" && phase !== "changed") || !reviewed) return;
+	appliedRevision = savedRevision;
+}
+
+export function onlyApplyFinalRevision(): boolean {
+	return appliedRevision === 0 || (!childMayRun && appliedRevision === remoteRevision && phase !== "stopping");
 }
 
 export function clean() {
@@ -94,7 +113,11 @@ export function noReassignmentWhileRunning(): boolean {
 }
 
 export function noCleanupBeforeReview(): boolean {
-	return !sandboxDeleted || (reviewed && !childMayRun);
+	return !sandboxDeleted || (phase === "cancelled" && !childMayRun) || (reviewed && !childMayRun);
+}
+
+export function failedLaunchKeepsClaimUntilClean(): boolean {
+	return (phase !== "aborting" || owner === 1) && (phase !== "cancelled" || sandboxDeleted);
 }
 
 export function releaseMeansUnlinkedOnce(): boolean {
