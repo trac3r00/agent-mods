@@ -162,6 +162,11 @@ the plan, file ownership, allowed actions and verification locally. A worker
 returns evidence or `BLOCKED`; do not let it choose a new scope or a bigger model.
 `runner` is a dispatch category, not a local `task` category. See `/runner policy`.
 
+The launch claims the runner before sending anything (`place` stays advisory), so
+another job, from any project on this computer, is refused until `collect
+--release` confirms the child ended. For a refusal, `CLAIM_KEPT` or a stuck claim,
+see [worker claims](references/runners.md#worker-claims).
+
 The runner appears in Herdr.app as a machine, and the child in its own space,
 `orch-<job> @ <runner>`, where the person can watch and step in. The first job on
 a runner adds it to Herdr (`hc machine add`). If that fails because its hc is too
