@@ -18,9 +18,9 @@ export function eligible(pr, repo) {
 	return { ok: true };
 }
 
-/** Parents before children: a PR whose base is another open PR's head comes later. */
-export function rebaseOrder(prs) {
-	const byHead = new Map(prs.map((pr) => [pr.headRefName, pr]));
+/** Parents before children: a PR whose base is another same-repo open PR's head comes later. */
+export function rebaseOrder(prs, repo) {
+	const byHead = new Map(prs.filter((pr) => !pr.isCrossRepository && !(pr.headRepository?.nameWithOwner && pr.headRepository.nameWithOwner !== repo)).map((pr) => [pr.headRefName, pr]));
 	const seen = new Set();
 	const ordered = [];
 	const visit = (pr) => {
@@ -34,12 +34,33 @@ export function rebaseOrder(prs) {
 	return ordered;
 }
 
+export function isConflict(detail) {
+	return /conflict|cannot be rebased|not mergeable/i.test(detail);
+}
+
+export function isCurrent(detail) {
+	return /already up[- ]to[- ]date|is up to date|no new commits/i.test(detail);
+}
+
 function gh(args, options = {}) {
 	return execFileSync("gh", args, { encoding: "utf8", ...options });
 }
 
 function listOpen(repo) {
-	return JSON.parse(gh(["pr", "list", "--repo", repo, "--state", "open", "--limit", "100", "--json", "number,isDraft,isCrossRepository,headRefName,baseRefName,headRepository,labels,mergeable,mergeStateStatus"]));
+	const prs = [];
+	for (let page = 1; ; page++) {
+		const batch = JSON.parse(gh(["api", `repos/${repo}/pulls?state=open&per_page=100&page=${page}`]));
+		prs.push(...batch.map((pr) => ({
+			number: pr.number,
+			isDraft: pr.draft,
+			isCrossRepository: pr.head.repo?.full_name !== repo,
+			headRefName: pr.head.ref,
+			baseRefName: pr.base.ref,
+			headRepository: { nameWithOwner: pr.head.repo?.full_name },
+			labels: pr.labels,
+		})));
+		if (batch.length < 100) return prs;
+	}
 }
 
 function comment(repo, number, body) {
@@ -56,7 +77,7 @@ function addLabel(repo, number, label) {
 }
 
 export function plan(prs, repo) {
-	return rebaseOrder(prs).map((pr) => ({ pr, ...eligible(pr, repo) }));
+	return rebaseOrder(prs, repo).map((pr) => ({ pr, ...eligible(pr, repo) }));
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -71,19 +92,27 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
 			process.stdout.write(`skip #${pr.number} (${step.reason})\n`);
 			continue;
 		}
-		if (pr.mergeStateStatus === "CLEAN" || pr.mergeStateStatus === "UNSTABLE" || pr.mergeStateStatus === "HAS_HOOKS") {
-			process.stdout.write(`current #${pr.number}\n`);
-			continue;
-		}
 		process.stdout.write(`rebase #${pr.number} onto ${pr.baseRefName}\n`);
 		if (dry) continue;
 		try {
 			gh(["pr", "update-branch", String(pr.number), "--repo", repo, "--rebase"]);
 		} catch (error) {
+			const detail = error instanceof Error ? `${error.message}\n${error.stderr ?? ""}` : String(error);
+			if (isCurrent(detail)) {
+				process.stdout.write(`current #${pr.number}\n`);
+				continue;
+			}
 			failed++;
-			const detail = error instanceof Error ? error.message : String(error);
-			addLabel(repo, pr.number, CONFLICT_LABEL);
-			comment(repo, pr.number, `Auto-rebase could not rebase this branch onto \`${pr.baseRefName}\`. The branch was left unchanged. Resolve the conflict, or add the \`no-auto-rebase\` label to skip this PR.\n\n${detail}`);
+			if (!isConflict(detail)) {
+				process.stderr.write(`error #${pr.number}: ${detail}\n`);
+				continue;
+			}
+			try {
+				addLabel(repo, pr.number, CONFLICT_LABEL);
+				comment(repo, pr.number, `Auto-rebase could not rebase this branch onto \`${pr.baseRefName}\`. The branch was left unchanged. Resolve the conflict, or add the \`no-auto-rebase\` label to skip this PR.`);
+			} catch (reportError) {
+				process.stderr.write(`report #${pr.number}: ${reportError instanceof Error ? reportError.message : String(reportError)}\n`);
+			}
 			process.stderr.write(`conflict #${pr.number}\n`);
 		}
 	}
