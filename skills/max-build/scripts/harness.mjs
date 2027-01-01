@@ -59,6 +59,7 @@ function dirtyPaths({ config, root }) {
 }
 
 function reviewLines({ config, root, base }) {
+  if (!hasRef(config, "HEAD", root)) return 0;
   return git(config, ["diff", "--numstat", "--no-renames", base, "HEAD", "--"], root).split("\n").filter(Boolean)
     .map((row) => row.split("\t"))
     .filter(([added, , path]) => added !== "-" && !SKIPPED_PATH.test(path))

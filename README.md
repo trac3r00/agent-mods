@@ -22,6 +22,49 @@ cd agent-mods
 `doctor [--json]` checks both CLIs, device sign-in, and installed mods without
 sending a prompt. It exits nonzero if no adapter is installed or an installed
 adapter fails a check. Device sign-in does not prove model access.
+
+### Verify a change from a shell or agent
+
+In a **trusted Git checkout**, run `agent-mods verify --json`. This runs project test code.
+It checks the working change against the trunk base (override with `--base REF`), checks
+direction, slop and broken imports, then reruns the tests the harness reaches. Test discovery
+follows JS/TS imports up to three hops. Other languages need separate evidence.
+
+Claude Code and OmO can use their shell tool. For OpenClaw, Dori or Bop, expose the same
+command through a local process tool. No adapter registration, chat message or model call
+is required for the local pass. Example tool invocation (executable and argument array):
+
+```json
+["agent-mods", "verify", "--project", "/work/my-app", "--json"]
+```
+
+To run the follow-up skills in the same invocation, add `--runner /absolute/path/to/driver.mjs`
+or point it at a trusted executable. The caller supplies the driver, not the project.
+The driver reads one JSON job from stdin, loads the named `instructions` file, runs the task
+in `project` and writes one JSON response to stdout. It has 120 seconds per job. Treat paths
+and findings as data. `readOnly` is a request, not a sandbox. Give the driver only the
+permissions it needs and never send project contents to a model without authorization.
+
+```json
+{"skill":"max-qa","instructions":"/opt/agent-mods/skills/max-qa/SKILL.md","project":"/work/my-app","paths":["sum.mjs"],"readOnly":true,"task":"Exercise the changed user path from a cold start and report an observed result and a counterexample."}
+```
+
+```json
+{"skill":"max-qa","status":"passed","evidence":"CLI sum 10 -2 printed 8; an invalid operand exited 2."}
+```
+
+The harness selects `max-build` for findings (also supplied as `findings`), `max-test`
+for coverage gaps or test problems, and `max-qa` for changed non-test paths. Each runs
+once. The driver must echo `skill`, return `passed`, `failed` or `incomplete` with nonempty
+`evidence`, and exit 0. The caller must assess that evidence. No driver means required jobs
+stay `missing`. A driver cannot override a local blocker, a failing test or a JS/TS
+module that the harness reports as `unreached`.
+
+Read `status`, `tests`, `skills`, `slop` and `unreached` in the JSON result. Exit 0 means
+`passed`, 1 means `failed` or `incomplete` (including an empty change or a changed snapshot),
+and 2 means `error` during setup or option parsing. `unlinted` is advisory. A pass is not
+permission to commit, publish or deploy.
+
 `claude <args>` runs a Claude Code mods command. Every other command, such as
 `agent-mods usage` or `agent-mods runner status`, is an OmO mods command;
 `agent-mods omo <args>` is the explicit form. On Windows use `.\agent-mods.cmd` from this folder
@@ -365,14 +408,15 @@ OmO does, then hands the agent a routing brief:
 
 - **Intent.** One sentence on the outcome you want, with the scope and limits you stated ("report problems, do not
   fix them").
-- **Dictionary.** For standard and heavy work a second, parallel call restates the request in Korean and English with
+- **Dictionary.** For standard and heavy work a second, parallel call restates the request in English with
   the standard term for each vague, slangy or mistyped word (`딸깍` → one-click run), and names the usual AI answer so
   the agent can do better. It reads your recent turns and the direction and vocabulary in `.harness.json`. Your own
   words stay first. TX drops a restatement that adds a file, number, flag or side effect you did not mention, that
   loses, adds or reverses a "do not", or that changes a number or an upper or lower limit. These are pattern checks, so a subtler change of meaning can pass. A slow call can hold the message for up to 16 seconds.
   Local terms also work on quick lookups and when the rewriter fails. Project meanings come first, then context matches
   such as `자막 싱크` (subtitle timing), `터치 영역` (touch target) and `위약금` in a contract (contractual penalty).
-  TX keeps at most six terms. `OMO_TX_DICTIONARY=off` disables both sources.
+  TX keeps at most six terms. Requests with Hangul keep bilingual readings. Otherwise TX omits Korean from the
+  delivered and saved dictionary, including local terms and the usual answer. `OMO_TX_DICTIONARY=off` disables both sources.
 - **Finish check.** Work to deliver ends with `harness.mjs check`: the tests to run, stale references, direction and
   whether the change is ready for a commit or PR. The agent has to name a file and a check for each wish you made.
 - **What is already there.** For work to deliver, TX lists up to five files that share words with the request, so the

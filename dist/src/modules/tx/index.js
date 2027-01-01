@@ -10,7 +10,7 @@ import { continuation, goAhead, priorTx, sessionHistory } from "./context.js";
 import { deliveryRoute } from "./delivery.js";
 import { correction, namedReview, questionTool, reportsProblem, resolveFlow, restrictedVerification, typedPlanner } from "./flow.js";
 import { detectTx, explicitSkills } from "./detect.js";
-import { dictionaryPrompt, localDictionary, parseDictionary } from "./dictionary.js";
+import { dictionaryForRequest, dictionaryPrompt, localDictionary, parseDictionary } from "./dictionary.js";
 import { withTxHighlight } from "./highlight.js";
 import { compactTxSkills } from "./skills.js";
 import { composeMessage, containRoute, ruleRoute, THINKING } from "./route.js";
@@ -231,8 +231,9 @@ export default function txModule(pi, _hub, classify, scanner = loadScan, rewrite
             if (routed.tier !== "quick" && reportsProblem(request))
                 policy.dogfood = join(extensionPackageRoot(), "skills/max-test/dogfood/MODE.md");
         }
-        const dictionary = !vocabulary || policy.flow === "plan" ? undefined
+        const reading = !vocabulary || policy.flow === "plan" ? undefined
             : (routed.tier === "quick" ? undefined : await restated) ?? localDictionary(request, await vocabulary);
+        const dictionary = reading && dictionaryForRequest(request, reading);
         const { excluded, ...selected } = routed;
         const already = root && routed.tier !== "quick" && policy.flow === "deliver" ? await existing(request, dictionary, root) : [];
         let choice = { ...(explicit.length ? selected : routed), ...(dictionary ? { dictionary } : {}), ...(already.length ? { existing: already } : {}) };

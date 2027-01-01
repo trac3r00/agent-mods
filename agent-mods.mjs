@@ -94,7 +94,11 @@ function forward(name, args) {
 	return child.status ?? 1;
 }
 
-function main([action, ...args]) {
+async function main([action, ...args]) {
+	if (action === "verify") {
+		const { verifyChange } = await import("./bin/verify.mjs");
+		return verifyChange(args);
+	}
 	if (action === "doctor" && (!args.length || (args.length === 1 && args[0] === "--json"))) {
 		const services = names.map(diagnose);
 		const enabled = services.filter(s => s.mods !== "not installed");
@@ -110,12 +114,12 @@ function main([action, ...args]) {
 	}
 	if (names.includes(action)) return forward(action, args);
 	if (action) return forward("omo", [action, ...args]);
-	console.error("Usage: agent-mods status | doctor [--json] | claude <args...> | <OmO mods command...>");
+	console.error("Usage: agent-mods status | doctor [--json] | verify [--json] | claude <args...> | <OmO mods command...>");
 	return 2;
 }
 
 try {
-	process.exitCode = main(process.argv.slice(2));
+	process.exitCode = await main(process.argv.slice(2));
 } catch (error) {
 	if (!(error instanceof SyntaxError) && !error.code) throw error;
 	console.error(`agent-mods: Cannot read component registration (${error.code || "invalid JSON"}).`);

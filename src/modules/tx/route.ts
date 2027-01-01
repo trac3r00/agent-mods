@@ -3,7 +3,7 @@ import { extensionPackageRoot } from "../../shared/paths.ts";
 import { browserBrief, type BrowserDecision } from "./browser.ts";
 import type { Turn } from "./context.ts";
 import { mask } from "./detect.ts";
-import { dictionaryBrief, existingBrief, type ExistingPart, type Restatement } from "./dictionary.ts";
+import { dictionaryBrief, existingBrief, hasHangul, type ExistingPart, type Restatement } from "./dictionary.ts";
 import { effort, type TxTier } from "./effort.ts";
 import { instructions, type Policy } from "./flow.ts";
 
@@ -180,7 +180,7 @@ function safeDictionary(dictionary: Restatement, unsafe: (text: string) => boole
 		terms: dictionary.terms.filter(t => !unsafe([t.said, t.ko, t.en, t.means, t.path ?? ""].join(" | "))),
 		usual: unsafe(dictionary.usual) ? "" : dictionary.usual,
 	};
-	return kept.ko || kept.terms.length || kept.usual ? kept : undefined;
+	return kept.en || kept.terms.length || kept.usual ? kept : undefined;
 }
 
 export function containRoute(route: TxRoute, request: string, explicit: readonly string[], policy: Policy, scan?: Scan): TxRoute {
@@ -196,7 +196,11 @@ export function containRoute(route: TxRoute, request: string, explicit: readonly
 	let delegation = route.delegation.filter(step => scan && !unsafe(step.part) && !unsafe(step.category));
 	let connectors = route.connectors.filter(c => !unsafe(c));
 	let dictionary = scan && route.dictionary ? safeDictionary(route.dictionary, unsafe) : undefined;
-	let existing = scan ? route.existing?.filter(part => !unsafe([part.path, ...part.exports].join(" "))) : undefined;
+	const bilingual = hasHangul(request);
+	let existing = scan ? route.existing?.filter(part => {
+		const label = [part.path, ...part.exports].join(" ");
+		return (bilingual || !hasHangul(label)) && !unsafe(label);
+	}) : undefined;
 	const original = scan?.(request) ?? [];
 	const prefix = () => skillTokens({ ...route, skills }, explicit);
 	function preserves(rendered?: string) {

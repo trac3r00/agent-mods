@@ -59,7 +59,10 @@ export function existingWork(request, files, terms = []) {
   const asked = wordsOf(request);
   const lower = request.toLowerCase();
   const named = new Set(terms.filter((term) => term.path && [term.ko, term.en, ...term.said].some((word) => mentions(lower, word.toLowerCase()))).map((term) => term.path));
-  const pages = [...files].filter(([path]) => (isCode(path) && !isTest(path)) || SKILL_PAGE.test(path)).map(([path, text]) => ({ path, fields: pageOf(path, text) }));
+  const hangul = /\p{Script=Hangul}/u;
+  const bilingual = hangul.test(request);
+  const pages = [...files].filter(([path]) => (bilingual || !hangul.test(path)) && ((isCode(path) && !isTest(path)) || SKILL_PAGE.test(path)))
+    .map(([path, text]) => ({ path, fields: pageOf(path, text) }));
   const seen = new Map();
   for (const { fields } of pages) for (const word of new Set(fields.flatMap(([words]) => [...words]))) seen.set(word, (seen.get(word) ?? 0) + 1);
   const ranked = pages.flatMap(({ path, fields }) => {

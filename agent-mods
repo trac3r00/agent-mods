@@ -5,7 +5,7 @@ if [ -L "$self" ]; then self=$(readlink "$self"); fi
 root=$(cd "$(dirname "$self")" && pwd -P)
 bin=${AGENT_MODS_BIN_DIR:-$HOME/.local/bin}
 fail() { echo "agent-mods: $*" >&2; exit 1; }
-usage='Usage: agent-mods install [omo|claude|both] | update | status | doctor [--json] | claude <args...> | <OmO mods command...>
+usage='Usage: agent-mods install [omo|claude|both] | update | status | doctor [--json] | verify [--project DIR] [--runner PATH] [--json] | claude <args...> | <OmO mods command...>
 Run agent-mods omo --help for the OmO mods commands.'
 case "${1:-}" in -h|--help) echo "$usage"; exit 0 ;; esac
 if command -v bun >/dev/null 2>&1; then runtime=bun

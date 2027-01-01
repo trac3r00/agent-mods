@@ -14,6 +14,11 @@ delete process.env.BUN_BE_BUN; // slop-ok: Bun's own flag, set by scriptCommand;
 if (process.argv[2] === "--version" || process.argv[2] === "-v" || process.argv[2] === "version") {
 	const { packageVersion } = await import("../src/modules/status.ts");
 	process.stdout.write(`agent-mods ${packageVersion()}\n`);
+} else if (process.argv[2] === "verify") {
+	const { extensionPackageRoot } = await import("../src/shared/paths.ts");
+	const { pathToFileURL } = await import("node:url");
+	const { verifyChange } = await import(pathToFileURL(join(extensionPackageRoot(), "bin/verify.mjs")).href);
+	process.exitCode = verifyChange(process.argv.slice(3));
 } else if (process.argv[2] === "status") {
 	const { statusCommand } = await import("../src/modules/status.ts");
 	process.exitCode = await statusCommand(process.argv.slice(3));
@@ -140,6 +145,7 @@ function printHelp(): void {
 
   agent-mods --version                                    Print this extension's version
   agent-mods status [--json] [--offline]                  Version, OmO registration, update check, installed OmO and its repair state; exit 1 if something needs attention
+  agent-mods verify [--project DIR] [--runner PATH] [--json]  Check the change, run affected tests and request skill evidence
   agent-mods doctor [--json] [--engine-root PATH]         Read-only registration, repair and engine-contract diagnostics, including unreviewed builds
   agent-mods skills health [--json]                       Read-only skill check: active vs shadowed copies and routing references to skills that are not installed
   agent-mods skills usage [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--sessions DIR]... [--json]  Read-only counts from session files: how each bundled skill was recommended, invoked, loaded, delegated and run (last 30 days)

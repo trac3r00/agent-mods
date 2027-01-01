@@ -13,7 +13,7 @@ import { continuation, goAhead, priorTx, sessionHistory, type HistoryMode, type 
 import { deliveryRoute } from "./delivery.ts";
 import { correction, namedReview, questionTool, reportsProblem, resolveFlow, restrictedVerification, typedPlanner, type Policy } from "./flow.ts";
 import { detectTx, explicitSkills } from "./detect.ts";
-import { dictionaryPrompt, type ExistingPart, localDictionary, parseDictionary, type ProjectWords, type Restatement } from "./dictionary.ts";
+import { dictionaryForRequest, dictionaryPrompt, type ExistingPart, localDictionary, parseDictionary, type ProjectWords, type Restatement } from "./dictionary.ts";
 import { withTxHighlight } from "./highlight.ts";
 import { compactTxSkills } from "./skills.ts";
 import { composeMessage, containRoute, ruleRoute, THINKING, type Scan, type TxCatalog, type TxRoute } from "./route.ts";
@@ -230,8 +230,9 @@ export default function txModule(pi: ExtensionAPI, _hub?: Hub, classify?: Classi
 			policy.harness = harnessCommand("check");
 			if (routed.tier !== "quick" && reportsProblem(request)) policy.dogfood = join(extensionPackageRoot(), "skills/max-test/dogfood/MODE.md");
 		}
-		const dictionary = !vocabulary || policy.flow === "plan" ? undefined
+		const reading = !vocabulary || policy.flow === "plan" ? undefined
 			: (routed.tier === "quick" ? undefined : await restated) ?? localDictionary(request, await vocabulary);
+		const dictionary = reading && dictionaryForRequest(request, reading);
 		const { excluded, ...selected } = routed;
 		const already = root && routed.tier !== "quick" && policy.flow === "deliver" ? await existing(request, dictionary, root) : [];
 		let choice: TxRoute = { ...(explicit.length ? selected : routed), ...(dictionary ? { dictionary } : {}), ...(already.length ? { existing: already } : {}) };
