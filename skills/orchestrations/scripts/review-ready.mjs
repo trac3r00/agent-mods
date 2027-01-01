@@ -14,7 +14,7 @@ const COUNT_PAIR = new RegExp(String.raw`\b(?:(\d+)\s+(${METRIC})|(${METRIC})(?:
 const ZERO_FAILURES = /\b(?:(?:zero|no) (?:tests? )?|0 tests? )(?:fail(?:ed|ures?|ing)?|errors?)\b/gi;
 const ZERO_SKIPPED = /\b0 tests? (?:(?:was|were) )?skipped\b/gi;
 const FAILED = /\b(?:fail(?:s|ed|ures?|ing)?|\w*errors?|not ok|blocked|incomplete|timed out|(?:not|never) (?:run|ran|executed?))\b|[✗✖]/i;
-const NO_TESTS = /\b(?:(?:zero|no) tests(?! (?:were )?skipped)|(?:tests|pass):? 0|0 (?:tests?|pass(?:ed)?))\b|^skipped\b|테스트\s*(?:없음|미실행|0\s*(?:개|건))/i;
+const NO_TESTS = /\b(?:(?:zero|no) tests(?! (?:were )?skipped)|(?:tests(?: run)?|pass):?\s*0|0 (?:tests?|pass(?:ed)?))\b|^skipped\b|테스트\s*(?:없음|미실행|0\s*(?:개|건))/i;
 const ZERO_FAILURES_KO = /(?<!\d)0\s*(?:개|건)\s*(?:의\s*)?(?:실패|오류|에러)|(?:실패|오류|에러)(?:한 테스트)?\s*:?\s*(?:0(?!\d)|없음)/g;
 const FAILED_KO = /(?:실패|오류|에러)(?!\s*처리(?:\s|$))/;
 

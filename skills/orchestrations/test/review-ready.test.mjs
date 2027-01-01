@@ -56,6 +56,7 @@ test("complete passing evidence is ready for review and is not accepted", (t) =>
     "no tests failed, no tests skipped",
     "4 tests passed, 0 tests skipped",
     "4 tests passed; 0 tests were skipped",
+    "Tests run: 10, Failures: 0, Errors: 0, Skipped: 0",
     "tests 4 pass 4 fail 0 skipped 0",
     "tests 4 skipped 0 pass 4 fail 0",
     "Summary: 4 passed 0 failed 0 skipped",
@@ -126,7 +127,8 @@ const rejected = [
   ["a failed extra check", { text: report({ checks: `${TESTS}\n${DIFF}\n- \`bun lint\` -> exit 1; 3 errors` }) }, /`bun lint`: exit 1/],
   ["a passing extra check", { text: report({ checks: `${TESTS}\n${DIFF}\n- \`bun lint\` -> exit 0; OK` }) }, /not in the brief/],
   ["two passing reports for one command", { text: report({ checks: `${TESTS}\n${TESTS}\n${DIFF}` }) }, /more than once/],
-  ...["tests were not executed", "never executed", "tests did not run", "4 tests passed, 0 tests skipped, 1 failed"].map(output => [
+  ...["tests were not executed", "never executed", "tests did not run", "4 tests passed, 0 tests skipped, 1 failed",
+    "Tests run: 0, Failures: 0, Errors: 0, Skipped: 0"].map(output => [
     output, { text: report({ checks: `${TESTS}\n- \`git diff --check\` -> exit 0; ${output}` }) }, /failed or not run/,
   ]),
   ["an earlier failure of a check that later passed", { text: report({ checks: `- \`git diff --check\` -> exit 2; whitespace\n${TESTS}\n${DIFF}` }) }, /exit 2, expected 0/],
