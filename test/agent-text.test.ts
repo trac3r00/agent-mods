@@ -37,3 +37,36 @@ test("repo scripts and source never unset core.bare", () => {
 	const bad = lines(code, /git\b[^\n]*\bconfig\b[^\n]*\bcore\.bare\b/);
 	expect(bad.map((at) => `${at}: never mutate core.bare; run git with --git-dir=.git --work-tree=. in this repo`)).toEqual([]);
 });
+
+test("the previous package name stays inside the rename migration files", () => {
+	const allowed = new Set([
+		"src/modules/manager/skill-usage.ts",
+		"src/modules/repair/hotfix.ts",
+		"src/shared/modules-config.ts",
+		"src/shared/paths.ts",
+		"src/modules/usage/command.ts",
+		"src/modules/usage/insights.ts",
+		"src/modules/manager/skill-import.ts",
+		"src/modules/model-blacklist/index.ts",
+		"src/modules/redaction/index.ts",
+		"src/modules/herdr/link-handler.ts",
+		"src/modules/dashboard/log.ts",
+		"src/modules/dashboard/teardown.ts",
+		"src/index.ts",
+		"src/modules/console/bundle-archive.ts",
+		"src/hub/page.html",
+		"scripts/platforms.ts",
+		"install.sh",
+		"install.ps1",
+		"agent-mods",
+	]);
+	const scanned = [
+		...files("src", /\.(?:ts|html)$/),
+		...files("scripts", /\.[cm]?[jt]s$/),
+		"install.sh",
+		"install.ps1",
+		"agent-mods",
+	];
+	const stray = scanned.filter((path) => !allowed.has(path) && /omo-mods|OMO_MODS_/.test(readFileSync(join(ROOT, path), "utf8")));
+	expect(stray.map((path) => `${path}: use agent-mods; keep omo-mods only in the rename migration files listed in test/agent-text.test.ts`)).toEqual([]);
+});
