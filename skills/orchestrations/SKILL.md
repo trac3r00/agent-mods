@@ -162,6 +162,12 @@ the plan, file ownership, allowed actions and verification locally. A worker
 returns evidence or `BLOCKED`; do not let it choose a new scope or a bigger model.
 `runner` is a dispatch category, not a local `task` category. See `/runner policy`.
 
+The launch claims the runner before sending anything (`place` stays advisory), so
+another job, from any project on this computer, is refused until `collect
+--release` confirms the child ended and cleans up. Use one pool with one name per
+host or IP. For a refusal, `CLAIM_KEPT` or a stuck claim,
+see [worker claims](references/runners.md#worker-claims).
+
 The runner appears in Herdr.app as a machine, and the child in its own space,
 `orch-<job> @ <runner>`, where the person can watch and step in. The first job on
 a runner adds it to Herdr (`hc machine add`). If that fails because its hc is too
@@ -185,9 +191,12 @@ node <skill-dir>/scripts/orch.mjs collect --run <run> --job <id> --apply --relea
 
 Applying a child's patch is the only write you make to product files. Read the
 patch against the job's owned files first, then run the acceptance checks here.
-Exit 5 means the patch no longer applies because this checkout changed under it:
-re-brief the job from the current tree. Release only after the patch is applied
-or the job is rejected, because a released job's sandbox is gone.
+Exit 5 keeps the sandbox. Review `changes.patch`: it may conflict, already be
+applied, or include a last write during shutdown. To keep the patch without
+applying it after review, use `collect --run <run> --job <id> --reject --release`.
+Retry interrupted cleanup with `--release` alone; see
+[worker claims](references/runners.md#worker-claims). Release only after the
+patch is applied or the job is rejected, because a released job's sandbox is gone.
 
 Launch every job whose dependencies are done in one step. A waiting job starts
 only after the jobs it depends on report `done` and pass your checks.
