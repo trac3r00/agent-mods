@@ -1,5 +1,6 @@
 let owner = 0;
 let requestingJob = 1;
+let tokenMissing = false;
 let phase = "unclaimed";
 let childMayRun = false;
 let reviewed = false;
@@ -80,7 +81,7 @@ export function finalSnapshot() {
 }
 
 export function apply() {
-	if ((phase !== "ended" && phase !== "changed") || !reviewed) return;
+	if ((phase !== "ended" && phase !== "changed") || !reviewed || tokenMissing) return;
 	appliedRevision = savedRevision;
 }
 
@@ -88,10 +89,18 @@ export function onlyApplyFinalRevision(): boolean {
 	return appliedRevision === 0 || (!childMayRun && appliedRevision === remoteRevision && phase !== "stopping");
 }
 
+export function loseTokenBeforeCleanup() {
+	if (phase === "ended" || phase === "changed") tokenMissing = true;
+}
+
 export function clean() {
-	if ((phase !== "ended" && phase !== "changed") || !reviewed) return;
+	if ((phase !== "ended" && phase !== "changed") || !reviewed || tokenMissing) return;
 	sandboxDeleted = true;
 	phase = "deleted";
+}
+
+export function tokenLossKeepsSandbox(): boolean {
+	return !tokenMissing || !sandboxDeleted;
 }
 
 export function failedUnlink() {

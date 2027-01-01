@@ -390,10 +390,15 @@ function collect(f) {
   };
   const releasing = f.release && !l.released;
   const resuming = releasing && l.cleanupReady;
+  const requireClaim = () => {
+    if (!Object.hasOwn(l, "claim")) return;
+    const owned = verifyWorkerClaim(l.machine, l.claim, dirname(path));
+    if (!owned && !l.sandboxDeleted) fail(4, `Missing worker claim for ${f.job}; inspect the sandbox and launch record before cleanup`);
+  };
   if (resuming && f.apply && !l.applied) fail(2, "cleanup already started without --apply; review changes.patch and retry --release alone");
   if (releasing) {
     checkSandbox(l.remoteDir);
-    if (Object.hasOwn(l, "claim")) verifyWorkerClaim(l.machine, l.claim, dirname(path));
+    requireClaim();
   }
   if (!l.released && !l.cleanupReady) collectPatch(l, patchPath);
   let placed;
@@ -424,6 +429,7 @@ function collect(f) {
     if (check.status !== 0) fail(5, `PATCH ${patchPath} (${files.join(", ")}) does not apply to ${l.cwd}: ${check.stderr.trim()}`);
     if (f.apply) {
       if (!l.released && !releasing) fail(2, "use --apply --release to stop the child and verify the final patch before applying");
+      if (releasing) requireClaim();
       const applied = spawnSync("git", [...base, "apply", patchPath], { cwd: root, encoding: "utf8" });
       if (applied.status !== 0) fail(5, `git apply ${patchPath} failed: ${applied.stderr.trim()}`);
       console.log(`APPLIED ${f.job}: ${files.join(", ")}`);
@@ -436,6 +442,7 @@ function collect(f) {
       checkpoint({ spaceClosed: true });
     }
     if (!l.sandboxDeleted) {
+      requireClaim();
       deleteSandbox(l.machine, l.remoteDir);
       checkpoint({ sandboxDeleted: true });
     }

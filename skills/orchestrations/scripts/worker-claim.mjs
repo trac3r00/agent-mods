@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 
 const userClaimsDir = () => join(homedir(), ".omo", "orchestrations", "claims");
 function claimPaths(worker) {
@@ -30,6 +30,15 @@ function readOwner(path) {
   }
 }
 
+function sameJob(recorded, current) {
+  if (!current || typeof recorded !== "string" || typeof current !== "string") return false;
+  if (recorded === current) return true;
+  if (!isAbsolute(recorded) || !isAbsolute(current)) return false;
+  const a = statSync(recorded, { bigint: true, throwIfNoEntry: false });
+  const b = statSync(current, { bigint: true, throwIfNoEntry: false });
+  return a?.isDirectory() && b?.isDirectory() && a.ino !== 0n && a.dev === b.dev && a.ino === b.ino;
+}
+
 export function verifyWorkerClaim(worker, token, job) {
   if (typeof token !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(token)) {
     throw new Error("Invalid worker claim token");
@@ -43,7 +52,7 @@ export function verifyWorkerClaim(worker, token, job) {
       if (error.code === "ENOENT") continue;
       throw error;
     }
-    if (!job || record?.worker !== worker || record.job !== job || (Object.hasOwn(record, "token") && record.token !== token)) {
+    if (record?.worker !== worker || !sameJob(record.job, job) || (Object.hasOwn(record, "token") && record.token !== token)) {
       throw new Error(`The worker claim for ${worker} does not belong to ${job}`);
     }
     return file;

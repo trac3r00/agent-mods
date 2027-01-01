@@ -174,7 +174,8 @@ Recover a stuck claim in this order:
    is recorded, retries skip kill. After the final patch matches, `cleanupReady`
    means retry `--release` alone: it resumes closing the space, deleting the
    sandbox and unlinking this token, without applying again. `released` comes
-   last. Repair the reported error and retry, not a new launch.
+   last. A missing token blocks cleanup unless `sandboxDeleted` was already
+   recorded. Repair the reported error and retry, not a new launch.
 3. If automatic recovery is impossible, prove no launcher is still running, no
    `orch-<job> @ <runner>` space in `herdr-app ls`, no terminal for it in `hc ls`,
    and no OmO process for its folder on the runner.

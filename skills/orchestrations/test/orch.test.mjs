@@ -863,6 +863,23 @@ test("invalid claim tokens neither release the worker nor remove adjacent files"
   releaseWorker("one", first.token, "job");
 });
 
+test("job identity follows the directory, not the spelling of its path", (t) => {
+  const home = claimHome(t);
+  const dir = join(home, "Project");
+  const alias = join(home, "alias");
+  mkdirSync(dir);
+  fs.symlinkSync(dir, alias, "junction");
+  const first = claimWorker("same", dir);
+  const other = join(home, "other");
+  mkdirSync(other);
+  assert.throws(() => releaseWorker("same", first.token, other));
+  releaseWorker("same", first.token, existsSync(join(home, "project")) ? join(home, "project") : alias);
+  assert.equal(existsSync(first.path), false);
+  const second = claimWorker("same", dir);
+  releaseWorker("same", second.token, alias);
+  assert.equal(existsSync(second.path), false);
+});
+
 posixTest("EACCES before spawn frees the worker", (t) => {
   const w = runnerWorld(t);
   chmodSync(join(w.bin, "herdr-app"), 0o600);
@@ -1011,7 +1028,8 @@ posixTest("only a release that confirmed the child ended frees the worker, and n
   const refused = (launch) => assert.match(w.call(...launch).err, /r1 already has a job/);
 
   ok(w.call(...w.mine));
-  rmSync(w.claim, { recursive: true });
+  const originalClaim = `${w.claim}.interrupted`;
+  renameSync(w.claim, originalClaim);
   ok(w.call(...w.theirs));
   const original = join(w.run, "edit", "launch.json");
   const saved = readFileSync(original, "utf8");
@@ -1022,19 +1040,31 @@ posixTest("only a release that confirmed the child ended frees the worker, and n
   assert.ok(existsSync(join(w.claim, other.claim)));
   assert.ok(existsSync(w.remote));
   writeFileSync(original, saved);
-  release(w.run, "edit");
-  refused(w.mine);
+  const missing = w.call("collect", "--run", w.run, "--job", "edit", "--release");
+  assert.equal(missing.code, 4);
+  assert.ok(existsSync(w.remote) && existsSync(join(w.claim, other.claim)));
+  assert.equal(readFileSync(original, "utf8"), saved);
+  job(w.run, "third");
+  const third = [...w.mine, "--job", "third"];
+  refused(third);
 
   ok(w.call("collect", "--run", w.otherRun, "--job", "build"));
-  refused(w.mine);
+  refused(third);
   const uncertain = w.callWith({ HC_KILL_EXIT: "1" }, "collect", "--run", w.otherRun, "--job", "build", "--release");
   assert.equal(uncertain.code, 4);
   assert.match(uncertain.err, /CLAIM_KEPT build: .*r1 stays claimed/);
   const held = JSON.parse(readFileSync(join(w.otherRun, "build", "launch.json"), "utf8"));
   assert.equal(held.released, undefined);
-  refused(w.mine);
+  refused(third);
 
   release(w.otherRun, "build");
+  renameSync(originalClaim, w.claim);
+  release(w.run, "edit");
+  const done = JSON.parse(readFileSync(original, "utf8"));
+  assert.ok(done.sandboxDeleted);
+  delete done.released;
+  writeFileSync(original, JSON.stringify(done));
+  release(w.run, "edit", { HC_KILL_EXIT: "1", FAIL_DELETE: "1" });
   ok(w.call(...w.mine));
   assert.doesNotMatch(release(w.run, "edit"), /CLAIM_KEPT/);
   ok(w.call(...w.theirs));
