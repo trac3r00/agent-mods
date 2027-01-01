@@ -52,7 +52,7 @@ function failedSummary(output) {
       .replace(COUNT_PAIR, (_, before, right, left, after) => {
         const label = right ?? left;
         const count = Number(before ?? after);
-        if (/^(?:fail|error|skip|cancel)/i.test(label) && count > 0) badCount = true;
+        if (/^(?:fail|error|skip|cancel|todo)/i.test(label) && count > 0) badCount = true;
         if (/^(?:test|pass)/i.test(label) && count === 0) badCount = true;
         return " ";
       }).trim();
