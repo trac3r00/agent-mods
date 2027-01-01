@@ -53,6 +53,8 @@ test("Windows fleet advice names the command the installer writes", () => {
 		"run install.ps1, which writes agent-mods.cmd into %USERPROFILE%\\.local\\bin",
 	]);
 	expect(missing.some((finding) => finding.fix.includes("dist/bin/agent-mods.js") || finding.fix.includes("~/.local/bin/agent-mods"))).toBe(false);
+	const legacy = { ...facts("pc", { cli: false, login: [null, null] }), platform: undefined, agentMods: { version: "0.10.0", root: "C:\\agent-mods", branch: "main", commit: "abc1234", dirty: 0, mainCommit: "abc1234" } };
+	expect(compareFleet([host(legacy)]).map((finding) => finding.fix)).toContain("run install.ps1, which writes agent-mods.cmd into %USERPROFILE%\\.local\\bin");
 });
 
 test("fleet ranks a numeric senpi serial after earlier builds of the same day", () => {

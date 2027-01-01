@@ -8,6 +8,11 @@ import { standaloneEngineVersion } from "./guard/standalone.js";
 import { locateRepairEngine } from "./repair/engine.js";
 import { compareEngineVersions } from "../shared/versions.js";
 import { packageVersion } from "./status.js";
+function windowsHost(facts) {
+    if (facts.platform)
+        return facts.platform === "win32";
+    return /^[A-Za-z]:[\\/]/.test(facts.agentMods.root) || /^[A-Za-z]:[\\/]/.test(facts.omo.login.path ?? "");
+}
 const VERSION = /\bomo\s+(\d+\.\d+\.\d+[\w.-]*)/;
 const MARK = "__agent_mods_fleet__";
 /** Windows has one user Path and no login shell, so scripts and terminals start the same program. */
@@ -116,12 +121,12 @@ export function compareFleet(rows) {
             add(`OmO engine ${facts.engine.version} is older than ${engine} elsewhere`, /[\\/]binary-runtime[\\/]/.test(facts.engine.root ?? "") ? "omo update" : "agent-mods upgrade latest");
         const { login, interactive } = facts.omo;
         if (!login.path)
-            add("`omo` is not found in a non-interactive login shell (hc exec, scripts, Herdr launches)", facts.platform === "win32" ? "install OmO so omo.cmd is on the user Path" : "link ~/.local/bin/omo to the bun omo, or put it on the login PATH");
+            add("`omo` is not found in a non-interactive login shell (hc exec, scripts, Herdr launches)", windowsHost(facts) ? "install OmO so omo.cmd is on the user Path" : "link ~/.local/bin/omo to the bun omo, or put it on the login PATH");
         else if (login.version !== interactive.version || login.path !== interactive.path) {
             add(`a non-interactive login shell runs ${login.path} (${login.version ?? "unknown"}) but an interactive one runs ${interactive.path ?? "nothing"} (${interactive.version ?? "unknown"})`, "make both shells resolve the same omo (PATH order in ~/.zprofile or ~/.zshenv)");
         }
         if (!facts.cliOnPath)
-            add("the agent-mods command is not on the login PATH", facts.platform === "win32" ? "run install.ps1, which writes agent-mods.cmd into %USERPROFILE%\\.local\\bin" : "run install.sh, or link ~/.local/bin/agent-mods to the checkout launcher");
+            add("the agent-mods command is not on the login PATH", windowsHost(facts) ? "run install.ps1, which writes agent-mods.cmd into %USERPROFILE%\\.local\\bin" : "run install.sh, or link ~/.local/bin/agent-mods to the checkout launcher");
         if (facts.agentMods.branch && facts.agentMods.branch !== "main" && facts.agentMods.branch !== "HEAD")
             add(`OmO loads agent-mods from branch ${facts.agentMods.branch}`, "register a main checkout (install.sh) or merge the branch");
         if (facts.agentMods.dirty)
