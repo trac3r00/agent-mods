@@ -3,24 +3,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameS
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-const run = promisify(execFile);
-/**
- * Parses without running. Under Bun the in-process transpiler; elsewhere `node --check`, but never through a
- * `node` that is really Bun (bun's node shim ignores --check and executes the file, engine code included).
- */
-export async function parseCheck(path) {
-    const bun = globalThis.Bun;
-    if (bun) {
-        new bun.Transpiler({ loader: "js" }).transformSync(readFileSync(path, "utf8"));
-        return;
-    }
-    const { stdout } = await run("node", ["-p", "typeof Bun"]);
-    if (stdout.trim() !== "undefined")
-        throw new Error("no parser available: `node` on PATH is Bun");
-    await run("node", ["--check", path]);
-}
+import { syntaxCheck } from "./engine.js";
+export { syntaxCheck as parseCheck };
 function toolRefresh(invalidate) {
     const changed = "activeToolNamesChanged&&this._extensionBindingPromptReadiness===void 0";
     const update = `&&(${invalidate}this.abortCompaction(),this._incrementMessageRevision())`;
@@ -90,7 +74,7 @@ export const HOTFIXES = [
         summary: "Keep a running summary and its continuation when late MCP registration refreshes the active tools",
         dir: join("dist", "bundle", "chunks"),
         edits: [toolRefresh("")],
-        versionEdits: { "2026.12.19-12": [toolRefresh("this._noteCompactionInvalidated(),")] },
+        variants: [[toolRefresh("this._noteCompactionInvalidated(),")]],
     },
     {
         id: "host-session-reclaim",
@@ -143,12 +127,17 @@ function engineVersion(engineRoot) {
         return "unknown";
     }
 }
-function bundleEdits(root, hotfix) {
-    const variants = hotfix.versionEdits;
-    if (!variants)
-        return hotfix.edits;
-    const version = engineVersion(root);
-    return Object.hasOwn(variants, version) ? variants[version] : hotfix.edits;
+function editSets(hotfix) {
+    return hotfix.variants ? [hotfix.edits, ...hotfix.variants] : [hotfix.edits];
+}
+/** The edit set whose before or after text is in this file. Two matching sets is a conflict: the file is not one reviewed shape. */
+function matchingEdits(text, hotfix) {
+    const hits = editSets(hotfix).filter((edits) => edits.some(({ before, after }) => text.includes(before) || text.includes(after)));
+    if (hits.length === 0)
+        return undefined;
+    if (hits.length > 1)
+        return "conflict";
+    return hits[0];
 }
 async function scan(engineRoot, hotfix) {
     const dir = join(engineRoot, hotfix.dir);
@@ -156,12 +145,16 @@ async function scan(engineRoot, hotfix) {
     const conflicts = [];
     if (!existsSync(dir))
         return { files, conflicts };
-    const edits = bundleEdits(engineRoot, hotfix);
     for (const name of readdirSync(dir).filter((entry) => entry.endsWith(".js")).sort()) {
         const path = join(dir, name);
         const text = await readFile(path, "utf8");
-        if (!edits.some(({ before, after }) => text.includes(before) || text.includes(after)))
+        const edits = matchingEdits(text, hotfix);
+        if (!edits)
             continue;
+        if (edits === "conflict") {
+            conflicts.push(path);
+            continue;
+        }
         const result = classify(text, edits);
         if (result === "conflict")
             conflicts.push(path);
@@ -191,7 +184,7 @@ function backupPath(stateRoot, engineRoot, path) {
 /** Applies every pending edit. The original bytes are kept first; a result that does not parse is never installed. */
 export async function applyHotfix(engineRoot, hotfix, options = {}) {
     const stateRoot = options.stateRoot ?? defaultHotfixStateRoot();
-    const check = options.check ?? parseCheck;
+    const check = options.check ?? syntaxCheck;
     const scanned = await scan(engineRoot, hotfix);
     const pending = scanned.files.filter((entry) => entry.pending.length > 0);
     if (scanned.conflicts.length || !pending.length)
@@ -204,7 +197,7 @@ export async function applyHotfix(engineRoot, hotfix, options = {}) {
         let output = file.text;
         for (const edit of file.pending)
             output = output.replace(edit.before, () => edit.after);
-        const temp = join(dirname(file.path), `.${basename(file.path)}.omo-hotfix-${process.pid}.tmp`);
+        const temp = join(dirname(file.path), `.${basename(file.path)}.omo-hotfix-${process.pid}.mjs`);
         try {
             writeFileSync(temp, output, { mode: statSync(file.path).mode & 0o777 });
             await check(temp);
@@ -232,7 +225,9 @@ export async function revertHotfix(engineRoot, hotfix, options = {}) {
         for (const sibling of HOTFIXES) {
             if (sibling.id === hotfix.id || sibling.dir !== hotfix.dir)
                 continue;
-            const edits = bundleEdits(engineRoot, sibling);
+            const edits = matchingEdits(file.text, sibling);
+            if (!edits || edits === "conflict")
+                continue;
             const live = classify(file.text, edits);
             if (!live || live === "conflict" || live.pending.length)
                 continue;
@@ -335,7 +330,7 @@ export async function ensureHotfixes(engineRoot, dataDir, agentDir, options = {}
     const targets = checkedTargets(engineRoot, agentDir);
     const stamp = () => targets.flatMap((root) => HOTFIXES.map((hotfix) => {
         const dir = join(root, hotfix.dir);
-        const variant = hotfix.versionEdits ? digest(JSON.stringify(bundleEdits(root, hotfix))) : "";
+        const variant = hotfix.variants ? digest(JSON.stringify(editSets(hotfix))) : "";
         return `${root}/${hotfix.id}:${variant}:${existsSync(dir) ? `${statSync(dir).mtimeMs}:${digest(readdirSync(dir).sort().join("\n"))}` : 0}`;
     })).join("|");
     try {

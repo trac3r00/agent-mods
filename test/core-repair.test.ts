@@ -4,6 +4,7 @@ import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { nodeBinary } from "../scripts/suites.ts";
 import { RECIPES } from "../src/modules/repair/catalog.ts";
 import { accountRoutingRepairState, recipeVersions, repair, repairStatus, syntaxCheck, type RepairOptions } from "../src/modules/repair/engine.ts";
 import { loadRecipes, REVIEWED_ENGINES } from "../src/modules/repair/index.ts";
@@ -429,8 +430,8 @@ test("current MCP refresh preserves running summaries and still invalidates idle
 		activeToolNamesChanged&&this._extensionBindingPromptReadiness===void 0&&(this._noteCompactionInvalidated(),this.abortCompaction(),this._incrementMessageRevision());
 	}`;
 	put(path, stock);
-	expect((await hotfixStatus(f.engineRoot, fix)).state).toBe("not-applicable");
-	put(join(f.engineRoot, "package.json"), JSON.stringify({ name: "@code-yeongyu/senpi", version: "2026.12.19-12" }));
+	put(join(f.engineRoot, "package.json"), JSON.stringify({ name: "@code-yeongyu/senpi", version: "2026.12.23-4" }));
+	expect((await hotfixStatus(f.engineRoot, fix)).state).toBe("pending");
 	const options = { stateRoot: f.stateRoot };
 	await applyHotfix(f.engineRoot, fix, options);
 	const { refresh } = await import(path);
@@ -452,6 +453,35 @@ test("current MCP refresh preserves running summaries and still invalidates idle
 	}
 	await revertHotfix(f.engineRoot, fix, options);
 	expect(readFileSync(path, "utf8")).toBe(stock);
+});
+
+test("Node applies and reverts a matching ESM hotfix without running the chunk", () => {
+	const f = fixture();
+	const fix = HOTFIXES.find((entry) => entry.id === "compaction-tool-refresh")!;
+	const path = join(f.engineRoot, fix.dir, "session-worker.js");
+	const chunk = `throw new Error("must not execute");
+	export function refresh(activeToolNamesChanged) {
+		activeToolNamesChanged&&this._extensionBindingPromptReadiness===void 0&&(this._noteCompactionInvalidated(),this.abortCompaction(),this._incrementMessageRevision());
+	}`;
+	put(path, chunk);
+	put(join(f.engineRoot, "package.json"), JSON.stringify({ name: "@code-yeongyu/senpi", version: "2026.12.22-7", type: "module" }));
+	const cli = fileURLToPath(new URL("../bin/agent-mods.ts", import.meta.url));
+	const node = nodeBinary();
+	const run = (action: string) => Bun.spawnSync([node, cli, "hotfix", action, "--engine-root", f.engineRoot], {
+		env: { ...process.env, HOME: f.root, USERPROFILE: f.root, OMO_CODING_AGENT_DIR: join(f.root, "agent") },
+		timeout: 15_000,
+	});
+	const applied = run("apply");
+	expect(applied.exitCode, applied.stderr.toString()).toBe(0);
+	const patched = readFileSync(path, "utf8");
+	expect(patched).toContain("this._autoCompactionAbortController===void 0");
+	expect(run("apply").exitCode).toBe(0);
+	expect(readFileSync(path, "utf8")).toBe(patched);
+	expect(run("revert").exitCode).toBe(0);
+	expect(readFileSync(path, "utf8")).toBe(chunk);
+	put(path, `${chunk}\nexport const broken = ;`);
+	expect(run("apply").exitCode).not.toBe(0);
+	expect(readFileSync(path, "utf8")).toBe(`${chunk}\nexport const broken = ;`);
 });
 
 test("late MCP registration cannot cancel a paused turn or stale its summary", async () => {
