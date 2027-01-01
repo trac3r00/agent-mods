@@ -279,8 +279,8 @@ function launchRunner(f, { dir, brief }) {
   const name = `orch-${f.job}`;
   // A second launch would empty the folder a live child is still writing to.
   const launchFile = join(dir, "launch.json");
-  const previous = existsSync(launchFile);
-  if (previous && !JSON.parse(readFileSync(launchFile, "utf8")).released) fail(2, `${f.job} is already running on a runner; collect --release it first, or re-brief as a new job id`);
+  const previous = existsSync(launchFile) ? readFileSync(launchFile, "utf8") : undefined;
+  if (previous !== undefined && !JSON.parse(previous).released) fail(2, `${f.job} is already running on a runner; collect --release it first, or re-brief as a new job id`);
   const space = (remote) => ({
     name: `${name} @ ${runner.name}`, machine: runner.name, folder: `${remote}/work`, focus: false,
     argv: ["sh", "-c", SANDBOX, "orch", remote, ...runnerArgs, `@${remote}/brief.md`, childTask(`${remote}/report.md`)],
@@ -290,6 +290,7 @@ function launchRunner(f, { dir, brief }) {
   if (!claim.token) fail(2, `${runner.name} already has a job: ${claim.heldBy} holds ${claim.path}; pick another runner (place --exclude ${runner.name}) or see "Worker claims" in references/runners.md`);
   let scratch, sandbox;
   let spawnAttempted = false;
+  const archived = [];
   try {
     scratch = mkdtempSync(join(tmpdir(), "orch-bundle-"));
     ensureMachine(runner);
@@ -305,16 +306,21 @@ function launchRunner(f, { dir, brief }) {
     must(onMachine(runner.name, ["sh", "-c", 'umask 077 && cat > "$0/src.bundle"', remote], { input: readFileSync(bundle) }), "send the repository");
     must(onMachine(runner.name, ["sh", "-c", 'cd "$0" && git init -q work && git -C work fetch -q ../src.bundle "$1:refs/heads/orch" && git -C work checkout -q orch && rm src.bundle', remote, ref]), "unpack the repository");
     must(onMachine(runner.name, ["sh", "-c", 'cat > "$0/brief.md"', remote], { input: readFileSync(brief) }), "send the brief");
-    spawnAttempted = true;
-    const result = herdr(["do", "space.new", JSON.stringify(space(remote))]).trim();
     if (previous) {
       const id = randomUUID();
       for (const [name, ext] of [["changes", "patch"], ["report", "md"]]) {
         const old = join(dir, `${name}.${ext}`);
-        if (existsSync(old)) renameSync(old, join(dir, `${name}-${id}.${ext}`));
+        if (!existsSync(old)) continue;
+        const backup = join(dir, `${name}-${id}.${ext}`);
+        renameSync(old, backup);
+        archived.push({ old, backup });
       }
     }
-    saveFile(launchFile, `${JSON.stringify({ where: "runner", machine: runner.name, remoteDir: remote, base: commit, model, category: "runner", name, cwd, claim: claim.token, startedAt: new Date().toISOString(), herdr: result }, null, 2)}\n`);
+    const launch = { where: "runner", machine: runner.name, remoteDir: remote, base: commit, model, category: "runner", name, cwd, claim: claim.token, startedAt: new Date().toISOString() };
+    saveFile(launchFile, `${JSON.stringify({ ...launch, starting: true }, null, 2)}\n`);
+    spawnAttempted = true;
+    const result = herdr(["do", "space.new", JSON.stringify(space(remote))]).trim();
+    saveFile(launchFile, `${JSON.stringify({ ...launch, herdr: result }, null, 2)}\n`);
     console.log(`LAUNCHED ${f.job} on ${runner.name} as ${name} on ${model}; Herdr space "${name} @ ${runner.name}"`);
   } catch (error) {
     const childMayExist = spawnAttempted && error.code !== HERDR_NEVER_RAN;
@@ -323,6 +329,11 @@ function launchRunner(f, { dir, brief }) {
       if (sandbox) {
         try { deleteSandbox(runner.name, sandbox); }
         catch (cleanup) { fail(4, `${error.message}\nCLAIM_KEPT ${runner.name}: ${cleanup.message}; see "Worker claims" in references/runners.md`); }
+      }
+      for (const { old, backup } of archived) renameSync(backup, old);
+      if (spawnAttempted) {
+        if (previous === undefined) rmSync(launchFile);
+        else saveFile(launchFile, previous);
       }
       releaseWorker(runner.name, claim.token, dir);
     }
@@ -397,6 +408,7 @@ function collect(f) {
   };
   if (resuming && f.apply && !l.applied) fail(2, "cleanup already started without --apply; review changes.patch and retry --release alone");
   if (releasing) {
+    if (l.starting && !l.herdr) fail(4, `CLAIM_KEPT ${f.job}: starting without a Herdr receipt; collect without --release and follow "Worker claims" in references/runners.md`);
     checkSandbox(l.remoteDir);
     requireClaim();
   }

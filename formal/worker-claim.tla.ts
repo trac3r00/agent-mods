@@ -3,6 +3,7 @@ let requestingJob = 1;
 let tokenMissing = false;
 let phase = "unclaimed";
 let childMayRun = false;
+let recorded = false;
 let reviewed = false;
 let sandboxDeleted = false;
 let releases = 0;
@@ -22,7 +23,7 @@ export function compete() {
 }
 
 export function neverStarted() {
-	if (phase !== "transfer") return;
+	if (phase !== "transfer" && phase !== "recorded") return;
 	phase = "aborting";
 }
 
@@ -33,10 +34,20 @@ export function cleanFailedLaunch() {
 	phase = "cancelled";
 }
 
-export function attempt() {
+export function recordLaunch() {
 	if (phase !== "transfer") return;
+	recorded = true;
+	phase = "recorded";
+}
+
+export function attempt() {
+	if (phase !== "recorded") return;
 	phase = "uncertain";
 	childMayRun = true;
+}
+
+export function liveChildHasRecoveryRecord(): boolean {
+	return !childMayRun || recorded;
 }
 
 export function confirmLaunch() {

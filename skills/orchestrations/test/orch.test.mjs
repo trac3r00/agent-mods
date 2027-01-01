@@ -541,7 +541,15 @@ esac
 if [ "$1" = exec ]; then while [ "$1" != "--" ]; do shift; done; shift; HOME="${remoteHome}" exec "$@"; fi
 exit 9
 `);
-  writeFileSync(join(bin, "herdr-app"), `#!/bin/sh\nprintf 'herdr-app %s\\n' "$*" >> "${log}"\necho '{"space":"spR","tab":"tb1","terminal":"t1"}'\nexit "\${HERDR_EXIT:-0}"\n`);
+  writeFileSync(join(bin, "herdr-app"), `#!/bin/sh
+printf 'herdr-app %s\\n' "$*" >> "${log}"
+if [ "$2" = space.new ] && [ -n "$CHECK_START" ]; then
+  cp "$CHECK_START" "$CHECK_START.saved" || exit 8
+  if [ -n "$BLOCK_RECEIPT" ]; then mkdir "$CHECK_START.$PPID.tmp" || exit 9; fi
+fi
+echo '{"space":"spR","tab":"tb1","terminal":"t1"}'
+exit "\${HERDR_EXIT:-0}"
+`);
   chmodSync(join(bin, "hc"), 0o755);
   chmodSync(join(bin, "herdr-app"), 0o755);
   writeFileSync(join(root, "runners.json"), JSON.stringify({ runners: [{ name: "r1", host: "r1-alias", user: "bop" }] }));
@@ -997,6 +1005,29 @@ posixTest("a second project is refused a worker whose launch is still transferri
   assert.equal(w.call(...w.theirs, "--dry-run").code, 0);
 });
 
+posixTest("a failed receipt write retains launch metadata, the sandbox and the claim", (t) => {
+  const w = runnerWorld(t);
+  const file = join(w.run, "edit", "launch.json");
+  const start = w.callWith({ CHECK_START: file, BLOCK_RECEIPT: "1" }, ...w.mine);
+  assert.notEqual(start.code, 0);
+  assert.ok(existsSync(file), start.err);
+  const raw = readFileSync(file, "utf8");
+  assert.equal(raw, readFileSync(`${file}.saved`, "utf8"));
+  const l = JSON.parse(raw);
+  assert.equal(l.starting, true);
+  assert.equal(l.remoteDir, w.remote);
+  assert.equal(l.machine, "r1");
+  assert.match(l.base, /^[a-f0-9]{40,64}$/);
+  assert.ok(existsSync(join(w.claim, l.claim)));
+  writeFileSync(join(w.remote, "work", "src", "a.txt"), "retained\n");
+  const collect = ["collect", "--run", w.run, "--job", "edit"];
+  assert.equal(w.call(...collect).code, 0);
+  assert.match(readFileSync(join(dirname(file), "changes.patch"), "utf8"), /^\+retained$/m);
+  assert.equal(w.call(...collect, "--release").code, 4);
+  assert.ok(existsSync(w.remote) && existsSync(w.claim));
+  assert.equal(w.call(...w.mine).code, 2);
+});
+
 posixTest("a failure before a child can exist frees the worker; an uncertain launch keeps it", (t) => {
   const w = runnerWorld(t);
   const unshippable = w.call(...w.mine, "--cwd", w.root);
@@ -1015,7 +1046,9 @@ posixTest("a failure before a child can exist frees the worker; an uncertain lau
   const uncertain = w.callWith({ HERDR_EXIT: "1" }, ...w.mine);
   assert.equal(uncertain.code, 4);
   assert.match(uncertain.err, /r1 stays claimed/);
-  for (const launch of [w.mine, w.theirs]) assert.match(w.call(...launch).err, /r1 already has a job/);
+  assert.equal(JSON.parse(readFileSync(join(w.run, "edit", "launch.json"), "utf8")).starting, true);
+  assert.match(w.call(...w.mine).err, /already running on a runner/);
+  assert.match(w.call(...w.theirs).err, /r1 already has a job/);
 });
 
 posixTest("only a release that confirmed the child ended frees the worker, and never another job's claim", (t) => {

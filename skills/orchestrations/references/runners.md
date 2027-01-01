@@ -158,6 +158,12 @@ keep the claim. Never relaunch just because the launcher failed.
 
 Recover a stuck claim in this order:
 
+If `launch.json` still says `starting: true`, the request might have reached
+Herdr even if no receipt was saved. Do not launch again. Use `collect` without
+`--release` to recover the patch. Match the machine, job folder and space name
+to the live session. Without a verified receipt use steps 3 and 4; do not
+guess a terminal ID.
+
 1. Read the token file. For an unreleased runner `launch.json`, finish reviewing
    `changes.patch` and run `node <skill-dir>/scripts/orch.mjs collect --run <run> --job <id> --release`.
    Run one collector at a time. Exit 5 keeps the sandbox: the patch conflicts,
