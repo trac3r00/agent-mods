@@ -61,7 +61,7 @@ export function withLock<T>(path: string, work: () => T, waitMs = WAIT_MS): T {
 	const deadline = Date.now() + waitMs;
 	while (!take(path)) {
 		if (isAbandoned(path)) clearAbandoned(path);
-		if (Date.now() > deadline) throw new Error(`another claude-mods is still working on this (${path})`);
+		if (Date.now() > deadline) throw new Error(`another agent-mods is still working on this (${path})`);
 		else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, STEP_MS);
 	}
 	try {

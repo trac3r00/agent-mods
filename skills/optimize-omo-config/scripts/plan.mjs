@@ -42,6 +42,94 @@ function validate(v, rule = schema, path = "$") {
   }
 }
 
+const BLOCKS = ["[native]", "[senpi]"];
+const MODEL_INDEPENDENT_FIELDS = ["models", "description", "prompt", "prompt_append", "disable", "warn_unavailable",
+  "execution_mode", "background", "max_depth", "allowed_subagents", "disallowed_tools", "max_turns"];
+const has = (v, k) => record(v) && Object.hasOwn(v, k);
+const same = (a, b) => canonical(a) === canonical(b);
+function section(container, name) {
+  if (!has(container, name)) return {};
+  if (!record(container[name])) throw new Error(`${name} must be an object`);
+  return container[name];
+}
+const blockIn = (config) => BLOCKS.find((name) => Object.hasOwn(config, name));
+
+function scopesLowestFirst(layers) {
+  const at = (layer, name, config) => ({ layer, name, config, draft: layers[layer].draft });
+  return [...layers.map(({ config }, i) => at(i, "root", config)),
+    ...layers.flatMap(({ config }, i) => {
+      const name = blockIn(config);
+      return name ? [at(i, name, section(config, name))] : [];
+    })];
+}
+
+function effortOf(value) {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || !value.trim()) throw new Error("invalid reasoning effort");
+  const normalized = value.trim().toLowerCase();
+  return normalized === "none" ? "off" : normalized;
+}
+
+function catalogOf(scopes) {
+  const catalog = new Map();
+  for (const { config } of scopes) {
+    const models = section(config, "models");
+    for (const name of Object.keys(models)) {
+      const entry = section(models, name);
+      const effort = effortOf(entry.reasoning ?? entry.reasoningEffort ?? entry.variant)
+        ?? (entry.thinking?.type === "disabled" ? "off" : undefined);
+      const tuned = Object.keys(entry).some((k) => !["model", "reasoning", "reasoningEffort", "variant", "thinking"].includes(k))
+        || (has(entry, "thinking") && !same(entry.thinking, { type: "disabled" }));
+      catalog.set(name, { ...catalog.get(name), ...(entry.model === undefined ? {} : { model: entry.model }),
+        ...(effort === undefined ? {} : { effort }), ...(tuned ? { tuned } : {}) });
+    }
+  }
+  return catalog;
+}
+
+const INLINE_EFFORT = /[\s()]|:(?:off|none|minimal|low|medium|high|xhigh|max|auto)$/i;
+function resolveEntry(entry, catalog) {
+  const { model, reasoning } = typeof entry === "string" ? { model: entry } : entry;
+  const alias = catalog.get(model);
+  const ref = alias ? alias.model : model;
+  if (typeof ref !== "string" || !/^[^/]+\/./.test(ref) || INLINE_EFFORT.test(ref)
+    || (alias && catalog.has(ref))) return null;
+  const effort = effortOf(reasoning) ?? alias?.effort;
+  return { ref, ...(effort === undefined ? {} : { effort }), entry, ...(alias?.tuned ? { tuned: true } : {}) };
+}
+
+function routeOf(target, { scopes, catalog, profiles, legacyFields, host }) {
+  const group = target.kind === "category" ? "categories" : "agents";
+  const defined = scopes.filter(({ config }) => has(section(config, group), target.name))
+    .map((scope) => ({ scope, entry: section(section(scope.config, group), target.name) }));
+  const merged = Object.assign({}, ...defined.map((d) => d.entry));
+  const selecting = defined.filter((d) => ["models", ...legacyFields].some((k) => Object.hasOwn(d.entry, k)));
+  const owner = selecting.at(-1)?.scope ?? null;
+  const supported = Array.isArray(merged.models) && merged.models.every((v) => typeof v === "string"
+    || (record(v) && typeof v.model === "string" && Object.keys(v).every((k) => k === "model" || k === "reasoning")));
+  const resolved = supported ? merged.models.map((v) => resolveEntry(v, catalog)) : [];
+  const incumbents = resolved.filter((v) => v !== null);
+  const refs = incumbents.map((v) => v.ref);
+  const hostRoute = host?.get(target.id);
+  const running = hostRoute && refs.filter((ref) => hostRoute.runtime.includes(ref));
+  const blocked = merged.disable === true || hostRoute?.status === "disabled" ? "disabled-target"
+    : legacyFields.some((k) => Object.hasOwn(merged, k)) ? "legacy-selection-fields-present"
+      : (Object.hasOwn(merged, "models") && !supported) || incumbents.some((v) => v.tuned) ? "per-model-settings-require-review"
+        : Object.keys(merged).some((k) => !MODEL_INDEPENDENT_FIELDS.includes(k)) ? "target-overrides-require-review"
+          : profiles.some((p) => has(p, "models") || has(section(p, group), target.name)) ? "profile-overlay-requires-review"
+            : incumbents.length !== resolved.length ? "unresolved-model-reference"
+              : new Set(refs).size !== refs.length ? "duplicate-incumbent"
+                : hostRoute && (!same(hostRoute.configured, refs) || (owner && !same(hostRoute.runtime.slice(0, running.length), running)))
+                  ? "host-route-mismatch"
+                  : hostRoute && !owner ? "inherited-route"
+                    : owner && !owner.draft ? "owned-by-another-file"
+                      : selecting.length > 1 && !hostRoute ? "ambiguous-ownership" : null;
+  return { group, blocked, incumbents,
+    home: owner ?? defined.findLast((d) => d.scope.draft)?.scope ?? null,
+    report: { owner: owner && { layer: owner.layer, scope: owner.name }, incumbents,
+      hostChain: hostRoute ? hostRoute.runtime : null } };
+}
+
 export function plan(input) {
   validate(input);
   const s = structuredClone(input);
@@ -66,25 +154,39 @@ export function plan(input) {
   s.nativeContract.targets.sort((a, b) => lexical(a.id, b.id));
   s.nativeContract.legacyModelFields.sort(lexical);
   s.policy.allowedBillingModes.sort(lexical);
+  const { effective } = s.nativeContract;
+  if (effective) {
+    if (effective.validation !== "valid") throw new Error("resolve host findings before planning");
+    if (createHash("sha256").update(canonical(s.existingConfig)).digest("hex") !== effective.draftSha256) {
+      throw new Error("draft differs from the host report; resolve it again");
+    }
+    if (effective.layers.some((l, i) => l.scope !== (i === 0 ? "user" : "project"))) throw new Error("invalid layer order");
+    effective.routes.sort((a, b) => lexical(a.targetId, b.targetId));
+    if (!same(effective.routes.map((r) => r.targetId), s.nativeContract.targets.map((t) => t.id))) {
+      throw new Error("target inventory does not match the host routes");
+    }
+    if (effective.layers.filter((l) => l.draft).length !== 1) throw new Error("exactly one layer must be the draft");
+    if (effective.layers.some((l) => l.draft === Object.hasOwn(l, "config"))) throw new Error("only non-draft layers carry config");
+  }
   const digest = createHash("sha256").update(canonical(s)).digest("hex");
   const proposal = structuredClone(s.existingConfig);
   const blockName = s.nativeContract.block;
-  const current = Object.hasOwn(proposal, blockName) ? proposal[blockName] : {};
-  if (!record(current)) throw new Error("native block must be an object");
+  const present = blockIn(proposal);
+  if (blockName !== "root" && present && present !== blockName) throw new Error(`existingConfig uses ${present}, not ${blockName}`);
+  const layers = (effective?.layers ?? [{ draft: true }]).map((l) => l.draft ? { ...l, config: proposal } : l);
+  const scopes = scopesLowestFirst(layers);
+  const view = { scopes, catalog: catalogOf(scopes), legacyFields: s.nativeContract.legacyModelFields,
+    profiles: layers.flatMap(({ config }) => Object.entries(section(config, "profiles")))
+      .filter(([name]) => !effective || name === effective.configProfile)
+      .flatMap(([, p]) => [p, ...BLOCKS.map((b) => section(p, b))]),
+    host: effective && new Map(effective.routes.map((r) => [r.targetId, r])) };
   const now = Date.parse(s.capturedAt);
   const fresh = (date, age) => date !== undefined && now - Date.parse(date) >= 0 && now - Date.parse(date) <= age;
   const p = s.policy;
   const recommendations = [];
   for (const target of s.nativeContract.targets) {
-    const group = target.kind === "category" ? "categories" : "agents";
-    const entries = Object.hasOwn(current, group) ? current[group] : {};
-    if (!record(entries)) throw new Error(`${group} must be an object`);
-    const old = Object.hasOwn(entries, target.name) ? entries[target.name] : {};
-    if (!record(old)) throw new Error(`${target.id}: assignment must be an object`);
-    const blocked = old.disable === true ? "disabled-target"
-      : s.nativeContract.legacyModelFields.some((k) => Object.hasOwn(old, k)) ? "legacy-selection-fields-present"
-        : Object.hasOwn(old, "models") && (!Array.isArray(old.models) || old.models.some((v) => typeof v !== "string")) ? "per-model-settings-require-review"
-          : Object.keys(old).some((k) => !["models", "description", "prompt", "prompt_append", "disable", "warn_unavailable", "execution_mode", "background", "max_depth", "allowed_subagents", "disallowed_tools", "max_turns"].includes(k)) ? "target-overrides-require-review" : null;
+    const { group, home, incumbents, report, ...route } = routeOf(target, view);
+    const before = home ? section(section(home.config, group), target.name) : {};
     const excluded = [];
     const eligible = [];
     for (const c of s.candidates) {
@@ -110,7 +212,7 @@ export function plan(input) {
     const remaining = [...eligible];
     while (remaining.length) {
       const best = Math.max(...remaining.map((v) => v.score));
-      const incumbent = old.models?.[ranked.length];
+      const incumbent = incumbents[ranked.length]?.ref;
       const band = remaining.filter((v) => v.score >= best - p.qualityTolerance);
       band.sort((a, b) => a.usdPerRun - b.usdPerRun
         || Number(b.ref === incumbent) - Number(a.ref === incumbent)
@@ -119,19 +221,28 @@ export function plan(input) {
       ranked.push(chosen);
       remaining.splice(remaining.indexOf(chosen), 1);
     }
-    const selected = ranked.slice(0, p.modelsPerTarget).map((v) => v.ref);
-    if (!blocked && selected.length) {
-      if (!Object.hasOwn(proposal, blockName)) proposal[blockName] = current;
-      if (!Object.hasOwn(current, group)) current[group] = entries;
-      entries[target.name] = { ...old, models: selected };
+    const chain = ranked.slice(0, p.modelsPerTarget);
+    const selected = chain.map((v) => v.ref);
+    const blocked = route.blocked ?? (!effective && !report.owner && blockName === "root" ? "ambiguous-ownership" : null)
+      ?? (incumbents.some((v) => v.effort !== undefined)
+      && chain.some((v) => v.evidence.effort === undefined) ? "effort-unverified" : null);
+    let after = before;
+    if (!blocked && chain.length) {
+      after = { ...before, models: chain.map(({ ref, evidence }) => {
+        const effort = effortOf(evidence.effort);
+        return incumbents.find((v) => v.ref === ref && v.effort === effort)?.entry
+          ?? (effort === undefined ? ref : { model: ref, reasoning: effort });
+      }) };
+      const destination = home?.config ?? (blockName === "root" ? proposal : proposal[blockName] ??= {});
+      (destination[group] ??= {})[target.name] = after;
     }
     recommendations.push({ targetId: target.id, status: blocked ? "needs-review" : selected.length ? "proposed" : "needs-evidence",
-      reason: blocked, selected, ranking: ranked, excluded,
-      before: old, after: Object.hasOwn(entries, target.name) ? entries[target.name] : old });
+      reason: blocked, route: report, selected, ranking: ranked, excluded, before, after });
   }
   return { schemaVersion: 1, policyVersion: p.version, snapshotSha256: digest,
     status: recommendations.every((r) => r.status === "proposed") ? "proposal" : "incomplete",
     validation: "snapshot-and-routing-only; native-full-config-validation-and-independent-review-required",
+    changedTargets: recommendations.filter((r) => !same(r.before, r.after)).map((r) => r.targetId),
     recommendations, proposedConfig: proposal };
 }
 

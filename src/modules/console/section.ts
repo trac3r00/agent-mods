@@ -1,5 +1,5 @@
 import type { ActionContext, HubSection } from "../../hub/hub.ts";
-import { changeModules, readModulesConfig, writeModulesConfig } from "../../shared/modules-config.ts";
+import { saveModuleSelection } from "../registry.ts";
 import { readSetupState, type SetupState } from "./state.ts";
 
 export interface ConsoleDeps {
@@ -25,7 +25,7 @@ export function consoleSection(deps: ConsoleDeps): HubSection {
 				case "modules": {
 					const words = Array.isArray(body.words) ? body.words.filter((w): w is string => typeof w === "string") : [];
 					const ids = deps.moduleInfo().map((m) => m.id);
-					const backup = writeModulesConfig(deps.dataDir, changeModules(readModulesConfig(deps.dataDir), words, ids));
+					const backup = saveModuleSelection(deps.dataDir, words, ids);
 					return { state: await state(), note: `Reload OmO (/mods reload) to apply${backup ? `; the broken modules.json was kept as ${backup}` : ""}` };
 				}
 				case "export-setup": {

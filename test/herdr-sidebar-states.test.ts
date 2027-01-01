@@ -229,10 +229,10 @@ function createSidebarHost() {
 		},
 	});
 
-	function loadSpaces() {
+	function loadSpaces(overrides: Record<string, unknown> = {}) {
 		const mod = runInNewContext(
 			`${panelSource("omo-spaces/main.js")}\n({ OmoSpaces, machineReachability, spaceReachability, spaceWorkSummary, resolveHideUnreachablePref, layoutUnreachableChoice, spaceAccessibleLabel })`,
-			env(),
+			{ ...env(), ...overrides },
 		);
 		const view = new mod.OmoSpaces();
 		view.init({}, cx);
@@ -333,6 +333,58 @@ function createSidebarHost() {
 		loadAgents,
 	};
 }
+
+test("a shared Git watcher batches bursts, ignores closed folders and catches up when visible", async () => {
+	const h = createSidebarHost();
+	const spaces = Array.from({ length: 6 }, (_, i) => ({ id: `s${i}`, folder: `/work/${i}` }));
+	h.setSpaces(spaces);
+	let visible = true;
+	let branch = "main";
+	let event = Promise.withResolvers<string[]>();
+	const calls: string[] = [];
+	const { view } = h.loadSpaces({
+		window: () => ({ visible, active: visible }),
+		watchFolder: () => (event = Promise.withResolvers<string[]>()).promise,
+		exec: async (cmd: string, args: string[], { cwd }: { cwd: string }) => {
+			if (cmd !== "git") return { code: 1, stdout: "" };
+			calls.push(cwd);
+			const stdout = args.includes("status") ? `# branch.head ${branch}\n`
+				: [args.includes("--show-toplevel") && cwd, args.includes("--git-common-dir") && "/root/.git"].filter(Boolean).join("\n");
+			return { code: 0, stdout, stderr: "" };
+		},
+	});
+	const tick = () => h.timers.find(t => t.ms === 250)!.handler(h.cx);
+	tick();
+	await flush();
+	const redraws = h.notified;
+	calls.length = 0;
+	for (let i = 0; i < 20; i++) {
+		event.resolve(["/root/.git/index"]);
+		await flush();
+		h.advance(50);
+		if (i % 5 === 4) tick();
+	}
+	h.advance(1500);
+	tick();
+	await flush();
+	expect({ calls: calls.length, redraws: h.notified - redraws }).toEqual({ calls: 12, redraws: 0 });
+	h.setSpaces(spaces.slice(0, 1));
+	visible = false;
+	branch = "next";
+	calls.length = 0;
+	event.resolve(["/root/.git/HEAD"]);
+	await flush();
+	h.advance(2000);
+	tick();
+	await flush();
+	expect(calls).toEqual([]);
+	visible = true;
+	tick();
+	await flush();
+	expect(calls).toEqual(["/work/0", "/work/0"]);
+	expect(view.git[JSON.stringify([null, "/work/0"])].branch).toBe("next");
+	expect(h.notified - redraws).toBe(1);
+});
 
 test("offline machines get no Git work and stale polling cannot hide a loading layout", async () => {
 	const h = createSidebarHost();

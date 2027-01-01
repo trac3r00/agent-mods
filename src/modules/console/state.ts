@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { enabledModules, readModulesConfig } from "../../shared/modules-config.ts";
+import { readModulesConfig } from "../../shared/modules-config.ts";
+import { activeModules } from "../registry.ts";
 import { isRecord, parseJsonc } from "../../shared/data.ts";
 export { parseJsonc };
 export interface SetupState {
@@ -96,7 +97,7 @@ export function readSetupState(o: { agentDir: string; home: string; dataDir: str
 		.sort((a, b) => a.id.localeCompare(b.id));
 
 	const config = readModulesConfig(o.dataDir);
-	const enabled = enabledModules(o.moduleInfo.map((m) => m.id), config);
+	const enabled = activeModules(o.dataDir, o.moduleInfo.map((m) => m.id), config);
 	const available = o.moduleInfo.map((m) => ({ ...m, enabled: enabled.has(m.id) }));
 
 	const defaults: SetupState["defaults"] = {};

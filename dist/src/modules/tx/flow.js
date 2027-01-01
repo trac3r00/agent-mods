@@ -1,4 +1,4 @@
-import { continuation, visibleText } from "./context.js";
+import { continuation, requestBody, visibleText } from "./context.js";
 import { AFTER, BEFORE, mask, withoutLinks } from "./detect.js";
 const SUCCESSOR = { ultrabrain: "deep" };
 export function namedReview(request, categories) {
@@ -71,8 +71,17 @@ export function purpose(request) {
 }
 const QUESTIONS = ["request_user_input", "ask_user_question", "AskUserQuestion"];
 export const questionTool = (active) => QUESTIONS.find(name => active.has(name));
+export function isReview(m) {
+    return m.role === "custom" && (m.customType === "agent-mods.tx-follow-through" || m.customType === "agent-mods.open-ends");
+}
 export function alreadyReviewed(messages) {
-    return messages.some(m => m.role === "custom" && /^(?:agent|omo)-mods\.(?:tx-follow-through|open-ends)$/.test(m.customType));
+    return messages.some(isReview);
+}
+export function waiting(text) {
+    return /승인|권한|차단|불가|중단|막혔|대기|(?:진행|실행)\s*중|\b(?:blocked|pending|running|waiting|permission|approval|uncertain|in progress|cancelled|canceled)\b/i.test(text);
+}
+export function stopRequested(raw) {
+    return /\b(?:do not|don['’]t|never|no)\s+(?:auto(?:matically)?[ -]?)?(?:continue|retry|retries|continuation|resume)\b|(?:계속|재시도|이어\s*서?\s*진행)(?:은|을|는)?\s*(?:하지\s*(?:마|말)|금지|없이)|여기서\s*멈춰/i.test(mask(requestBody(raw)));
 }
 function decision(question) {
     return question ? `Use ${question} for a material choice, recommended option first; never for permissions.` : "Ask directly only for a material choice.";
@@ -125,7 +134,18 @@ export function instructions(policy, route) {
         lines.push("Outside: try the user's workflow cold and challenge one assumption with a failure case.");
     return lines.join("\n");
 }
-export function correction(event, policy) {
+/** A bare go-ahead can resume the last request, but never imports its tool receipts. */
+export function auditRequest(messages, start, raw) {
+    if (!continuation(requestBody(raw)))
+        return raw;
+    const history = messages.slice(0, start);
+    const reply = history.findLast(m => m.role === "assistant" || m.role === "user");
+    if (reply?.role !== "assistant" || !/(?:should|shall|can) I (?:proceed|continue)\?|(?:계속|진행)할까요\?/i.test(visibleText(reply.content)))
+        return raw;
+    const prior = history.findLast(m => m.role === "user");
+    return prior ? visibleText(prior.content) : raw;
+}
+export function correction(event, policy, guide = (_, reason) => reason) {
     if (policy.flow === "plan")
         return;
     if (event.outcome !== "completed" || event.continue || event.entries.length || event.context.pendingMessages.length)
@@ -145,10 +165,14 @@ export function correction(event, policy) {
         return;
     const start = messages.findLastIndex(m => m.role === "user");
     const prompt = messages[start];
-    if (prompt?.role !== "user" || !visibleText(prompt.content).includes(`flow="${policy.flow}"`))
+    if (prompt?.role !== "user")
+        return;
+    const raw = visibleText(prompt.content);
+    const subject = auditRequest(messages, start, raw);
+    if (!raw.includes(`flow="${policy.flow}"`) || stopRequested(subject))
         return;
     const turn = messages.slice(start);
-    if (alreadyReviewed(turn))
+    if (alreadyReviewed(turn) || waiting(text))
         return;
     const tools = turn.filter(m => m.role === "toolResult");
     if (tools.some(m => QUESTIONS.includes(m.toolName)))
@@ -164,17 +188,17 @@ export function correction(event, policy) {
             return;
         if (/[?？]$|차단|불가|중단|막혔|\b(?:blocked|unable|cannot|can't)\b/i.test(text))
             return;
-        if (policy.verification)
+        if (policy.verification || restrictedVerification(requestBody(subject)))
             return;
         return { continue: true, entries: [{ type: "custom_message", customType: "agent-mods.tx-follow-through", display: false,
-                    content: failedRun
+                    content: guide(subject, failedRun
                         ? "A tool failed after the edit. Reconcile what ran before proceeding. Verify safely or report the gap. Never replay uncertain effects or count an error as a pass."
-                        : "The last operation edited a file. Verify the changed path and one failure case now within the user's limits. If blocked, state the gap; do not repeat edits or claim unobserved results." }] };
+                        : "The last operation edited a file. Verify the changed path and one failure case now within the user's limits. If blocked, state the gap; do not repeat edits or claim unobserved results.", true) }] };
     }
     if (policy.flow === "answer" || (policy.flow === "advise" && !policy.question))
         return;
     const content = policy.flow === "advise"
         ? `Present the implementation choice via ${policy.question}, recommended option first. Do not implement or repeat the report.`
-        : `If assigned work remains, do the next authorized step and verify it. Do not repeat the report. If complete, stop. ${decision(policy.question)}`;
+        : guide(subject, `If assigned work remains, do the next authorized step. ${decision(policy.question)}`, false);
     return { continue: true, entries: [{ type: "custom_message", customType: "agent-mods.tx-follow-through", display: false, content }] };
 }

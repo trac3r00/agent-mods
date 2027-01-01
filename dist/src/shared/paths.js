@@ -18,8 +18,6 @@ export function isSessionHost(argv = process.argv) {
 export const slashPath = (path) => path.split(sep).join("/");
 /** This package's name. */
 export const PACKAGE_NAME = "agent-mods";
-/** The name until 1.5: installs, data folders and stored tokens may still carry it. */
-export const PREVIOUS_NAME = "omo-mods";
 export function extensionDataDir(agentDir) {
     return join(agentDir, PACKAGE_NAME);
 }
@@ -170,8 +168,7 @@ function installedOmoVersion() {
 }
 // Held on globalThis: a /reload re-imports this module, and an OmO update installed since the process
 // started must not change the answer, because the running engine is still the version it launched with.
-/** Shared with a copy loaded before the rename, so a reload keeps the version it remembered. */
-const RUNNING_VERSION = Symbol.for("omo-mods.runningOmoVersion");
+const RUNNING_VERSION = Symbol.for("agent-mods.runningOmoVersion");
 function standaloneAt(binary) {
     try {
         const command = realpathSync(binary);

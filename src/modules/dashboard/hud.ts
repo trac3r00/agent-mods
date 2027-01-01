@@ -18,7 +18,7 @@ export interface HudSnapshot {
 	memory?: { status?: string; saves?: Array<{ at: number; subject: string }> };
 	todos?: TodoPhase[];
 	context?: { tokens: number | null; window: number; percent: number | null };
-	totals?: { input: number; output: number; cacheRead: number; cacheWrite: number; cost: number; requests?: number; latestCacheHitRate?: number };
+	totals?: { input?: number; output?: number; cacheRead?: number; cacheWrite?: number; cost?: number; requests?: number; latestCacheHitRate?: number };
 	model?: string;
 	provider?: string;
 	account?: { provider: string; name: string };
@@ -33,6 +33,16 @@ export interface HudSnapshot {
 	branch?: string;
 	now?: string;
 	updatedAt: number;
+}
+
+export function hudTotals(raw: Record<string, unknown> | undefined, requests?: number): NonNullable<HudSnapshot["totals"]> {
+	const totals: NonNullable<HudSnapshot["totals"]> = {};
+	for (const key of ["input", "output", "cacheRead", "cacheWrite", "cost", "latestCacheHitRate"] as const) {
+		const value = raw?.[key];
+		if (typeof value === "number" && Number.isFinite(value) && value >= 0 && (key !== "latestCacheHitRate" || value <= 100)) totals[key] = value;
+	}
+	if (requests !== undefined) totals.requests = requests;
+	return totals;
 }
 
 export interface GoalSnapshot {

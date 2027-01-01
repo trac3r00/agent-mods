@@ -3,7 +3,7 @@ import { basename, join, resolve } from "node:path";
 import type { HerdrRunner } from "../../shared/herdr.ts";
 import { runnerCommand } from "../runner/cli.ts";
 import { configPath, readRunnerConfig, remoteSrcDir } from "../runner/config.ts";
-import { readRunnerFrame, readStatusCache, writeStatusCache, type HandoffWatch, type RunnerFrame } from "../runner/handoffs.ts";
+import { readRunnerFrame, readStatusCache, runnerBinding, writeStatusCache, type HandoffWatch, type RunnerFrame } from "../runner/handoffs.ts";
 import { jobDirectory, readJob } from "../runner/jobs.ts";
 import { jumpToSession, listPanes, openSpace, readSpaces, runOnRunner, sendPrompt, spaceForSession, spacesPath } from "../runner/launch.ts";
 import { expandSessionPath, probeRunner, type Exec } from "../runner/remote.ts";
@@ -27,16 +27,22 @@ export function parseRunnerRequest(raw: Record<string, unknown>): RunnerRequest 
 	return { action: "runner", op, runnerId };
 }
 
-function target(dataDir: string, id: string, frame?: RunnerFrame) {
-	const runner = (frame?.runners ?? readRunnerConfig(configPath(dataDir)).runners).find((runner) => id.startsWith(`${runner.name}:`));
-	const status = runner && (frame ? frame.cache : readStatusCache(dataDir))?.statuses.find((status) => status.runner.name === runner.name);
-	const session = status?.sessions.find((session) => `${runner?.name}:${session.id}` === id);
-	return runner && status && session ? { runner, status, session } : undefined;
+function target(dataDir: string, id: string, frame = readRunnerFrame(dataDir)) {
+	const separator = id.indexOf(":");
+	if (separator < 1) return;
+	const binding = runnerBinding(frame, id.slice(0, separator));
+	if (binding.retargeted) return "retargeted";
+	const { runner, status } = binding;
+	if (!runner || !status) return;
+	const sessionId = id.slice(separator + 1);
+	const session = status.sessions.find(item => item.id === sessionId);
+	return session && { runner, status, session };
 }
 
 /** Pull needs a known local counterpart, not a guess based only on the repository's basename. */
 export function canPullRunner(dataDir: string, id: string, localCwd: string, frame?: RunnerFrame): boolean {
 	const found = target(dataDir, id, frame);
+	if (found === "retargeted") return false;
 	if (found?.session.cwd.includes("/.omo-jobs/")) {
 		if (!found.status.up || found.session.live) return false;
 		try {
@@ -54,7 +60,7 @@ export function runnerRoster(watch: HandoffWatch, dataDir: string, cwd: string, 
 	const frame = readRunnerFrame(dataDir);
 	return {
 		runners: rosterRunners(watch.rows(now, frame)).map((row) => ({ ...row, canPull: canPullRunner(dataDir, row.id, cwd, frame) })),
-		runnerHosts: watch.hosts(frame),
+		runnerHosts: watch.hosts(frame, now),
 	};
 }
 
@@ -69,6 +75,7 @@ export interface RunnerRequestDeps {
 export async function applyRunnerRequest(request: RunnerRequest, deps: RunnerRequestDeps): Promise<void> {
 	if (request.op === "stop") throw new Error("Runner stop is unsupported: the runner module exposes no stop operation");
 	const found = target(deps.dataDir, request.runnerId);
+	if (found === "retargeted") throw new Error("Runner target changed; refresh the session list");
 	const jobSpace = readSpaces(spacesPath(deps.dataDir)).findLast(s => s.jobId && `${s.runner}:${s.jobId}` === request.runnerId);
 	if (jobSpace?.jobId) {
 		const id = jobSpace.jobId;
@@ -79,7 +86,7 @@ export async function applyRunnerRequest(request: RunnerRequest, deps: RunnerReq
 			const job = readJob(deps.dataDir, id);
 			const runner = readRunnerConfig(configPath(deps.dataDir)).runners.find(r => r.name === job.host);
 			if (!runner || job.cwd !== resolve(deps.cwd)) throw new Error("Retry needs the original runner and repository");
-			await runOnRunner({ runner, repo: job.cwd, prompt: jobSpace.prompt, exec: deps.exec, run: deps.run, spaces: spacesPath(deps.dataDir) });
+			await runOnRunner({ runner, repo: job.cwd, prompt: jobSpace.prompt, retryOf: job.jobId, exec: deps.exec, run: deps.run, spaces: spacesPath(deps.dataDir) });
 			return;
 		}
 		if (request.op === "log" && released) return;

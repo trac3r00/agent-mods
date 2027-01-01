@@ -46,7 +46,7 @@ export interface TransferOptions {
 	into?: string;
 	/** Mark as just used, so Claude Code's age-based cleanup leaves it alone while it is being opened. */
 	touch?: boolean;
-	/** How long to wait for another claude-mods working on the same session. */
+	/** How long to wait for another agent-mods working on the same session. */
 	waitMs?: number;
 }
 
@@ -106,7 +106,7 @@ function extrasOf(omoPath: string, omoId: string, env: NodeJS.ProcessEnv): { goa
 }
 
 function lockFor(project: string, base: string): string {
-	return join(project, `.${base}.claude-mods.lock`);
+	return join(project, `.${base}.agent-mods.lock`);
 }
 
 export function transfer(omoPath: string, options: TransferOptions = {}): TransferResult {

@@ -46,26 +46,39 @@ const stem = (word) => word.replace(/ies$/, "y").replace(/(?<=(?:s|x|z|ch|sh))es
 const mentions = (text, word) => /^[\x20-\x7e]+$/.test(word) ? new RegExp(`(?<![a-z0-9])${word.replace(/[.+^${}()|[\]\\*?]/g, "\\$&")}(?![a-z0-9])`).test(text) : text.includes(word);
 export function wordsOf(text) {
   const parts = text.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().match(/[a-z][a-z0-9]{2,}/g) ?? [];
-  return new Set(parts.filter((word) => !FILLER.has(word)).map(stem));
+  const words = new Set(parts.filter((word) => !FILLER.has(word)).map(stem));
+  for (const [word] of text.matchAll(/[가-힣]{2,}/g)) {
+    words.add(word);
+    words.add(word.replace(/(?<=[가-힣]{2})(?:에서|으로|을|를|이|가|은|는|도|에)$/, ""));
+  }
+  return words;
 }
 
-function pageOf(path, text) {
+function pageOf(path, text, korean) {
   const summary = SKILL_PAGE.test(path) ? /^description:\s*(.+)$/m.exec(text)?.[1] ?? /^# (.+)$/m.exec(text)?.[1] ?? "" : /^(?:\/\*\*([\s\S]*?)\*\/|(?:\/\/[^\n]*\n)+)/.exec(text)?.[0] ?? "";
-  return [[wordsOf(path), 3], [wordsOf([...exportedNames(text).names].join(" ")), 2], [wordsOf(summary), 1]];
+  const fields = [[wordsOf(path), 3], [wordsOf([...exportedNames(text).names].join(" ")), 2], [wordsOf(summary), 1]];
+  if (!SKILL_PAGE.test(path) && (text.includes("<") || (korean && /[가-힣]/.test(text)))) {
+    const visible = [...text.matchAll(/>([^<>{}\r\n]{1,100})<|(?:aria-label|title|label)\s*[:=]\s*["']([^"'\r\n]{1,100})["']/g)].map(m => m[1] ?? m[2]);
+    if (korean) for (const [, label] of text.matchAll(/["'`]([^"'`\r\n]{1,100})["'`]/g)) if (/[가-힣]/.test(label)) visible.push(label);
+    fields.push([wordsOf(visible.join(" ")), 1]);
+  }
+  return fields;
 }
 
-/** Files that already do part of what a request asks, best first. Rare words count more. One shared word is enough only when few files know it and it is in the path. */
+/** Rank leads, not verified features. A single rare match must name a path or a distinctive label. */
 export function existingWork(request, files, terms = []) {
   const asked = wordsOf(request);
   const lower = request.toLowerCase();
   const named = new Set(terms.filter((term) => term.path && [term.ko, term.en, ...term.said].some((word) => mentions(lower, word.toLowerCase()))).map((term) => term.path));
-  const pages = [...files].filter(([path]) => (isCode(path) && !isTest(path)) || SKILL_PAGE.test(path)).map(([path, text]) => ({ path, fields: pageOf(path, text) }));
+  const labels = /[가-힣]/.test(request);
+  const pages = [...files].filter(([path]) => (isCode(path) && !isTest(path)) || SKILL_PAGE.test(path)).map(([path, text]) => ({ path, fields: pageOf(path, text, labels) }));
   const seen = new Map();
   for (const { fields } of pages) for (const word of new Set(fields.flatMap(([words]) => [...words]))) seen.set(word, (seen.get(word) ?? 0) + 1);
   const ranked = pages.flatMap(({ path, fields }) => {
     const matched = [...asked].filter((word) => fields.some(([words]) => words.has(word)));
     const byName = [...named].some((place) => path === place || path.startsWith(`${place}/`));
-    const distinctive = matched.some((word) => fields[0][0].has(word) && seen.get(word) <= RARE);
+    const distinctive = matched.some(word => seen.get(word) <= RARE &&
+      (fields[0][0].has(word) || (word.length >= 3 && fields[3]?.[0].has(word))));
     if (matched.length < 2 && !byName && !distinctive) return [];
     const score = matched.reduce((sum, word) => sum + Math.log(1 + pages.length / seen.get(word)) * Math.max(...fields.map(([words, weight]) => words.has(word) ? weight : 0)), byName ? 10 : 0);
     return [{ path, matched, score }];

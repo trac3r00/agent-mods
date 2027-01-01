@@ -251,7 +251,7 @@ body.chat-focus #toast{bottom:calc(var(--chat-compose-h, 0px) + var(--s-4))}
 <body>
 <div class="shell" id="app">
   <header class="topbar">
-    <a class="brand" href="#chat" data-tab="chat" aria-label="OmO home"><svg class="ic" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.6" class="fill" style="fill:currentColor;stroke:none"/></svg><span id="brand-name">Agent Mods</span></a>
+    <a class="brand" href="#chat" data-tab="chat" aria-label="Agent Mods home"><svg class="ic" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.6" class="fill" style="fill:currentColor;stroke:none"/></svg><span id="brand-name">Agent Mods</span></a>
     <nav class="tabs-top seg" id="tabs" aria-label="Sections"></nav>
     <div class="spacer"></div>
     <span id="age" aria-live="off"></span>
@@ -266,7 +266,7 @@ body.chat-focus #toast{bottom:calc(var(--chat-compose-h, 0px) + var(--s-4))}
 <script>
 const params = new URLSearchParams(location.hash.slice(1));
 const REMOTE = location.hostname !== "127.0.0.1" && location.hostname !== "localhost";
-const token = params.get("t") || sessionStorage.getItem("agent-mods-token") || sessionStorage.getItem("omo-mods-token") || "";
+const token = params.get("t") || sessionStorage.getItem("agent-mods-token") || "";
 let tab = params.get("tab") || location.hash.replace(/^#/, "").split("&")[0] || (REMOTE ? "chat" : "usage");
 if (!/^[a-z-]+$/.test(tab)) tab = REMOTE ? "chat" : "usage";
 const openOnLoad = params.get("open") || "";
@@ -448,7 +448,8 @@ function render() {
 }
 async function load(which = tab) {
   if (which === "showcase") return render();
-  const epoch = loadEpoch[which] = (loadEpoch[which] || 0) + 1;
+  const epoch = (loadEpoch[which] || 0) + 1;
+  loadEpoch[which] = epoch;
   try {
     const next = await api("/api/state/" + which);
     if (epoch !== loadEpoch[which]) return;

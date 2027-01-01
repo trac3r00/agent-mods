@@ -1,36 +1,98 @@
 # agent-mods
 
-Install OmO mods, Claude Code mods, or both from this repository. You need
-Bun and the host apps you select. On macOS or Linux:
+`agent-mods` is one command with [OmO](#omo) and [Claude Code](claude/README.md) adapters.
+Install either or both. Neither requires a runner, Proxmox, or the other host.
+For a task-to-source map, see the [documentation index](docs/README.md).
+If you are reading a generated runtime tree, open the full
+[source checkout](https://github.com/trac3r00/agent-mods) at the matching
+revision for `docs/`.
+
+**Breaking change:** use `agent-mods` for all commands and `AGENT_MODS_*` for installer and runtime options. No legacy command aliases, config fallback or automatic credential import are provided. Re-register each adapter you use from the same checkout. Keep backups of prior settings and unregister obsolete copies in their host before switching. Update remote hosts together; mixed versions do not share the new paths and protocol IDs.
+
+## Start from a checkout
+
+On macOS or Linux, put Git and the selected host apps on `PATH`. Use Bun
+or Node.js 24+ with npm for either adapter. Claude Code alone also supports
+Node.js 22.18+.
+Keep the checkout where you want to run it: the launchers refer back to it.
 
 ```sh
 git clone https://github.com/trac3r00/agent-mods.git
 cd agent-mods
-./install.sh
-./agent-mods status
-./agent-mods doctor
-./agent-mods --version
-./agent-mods claude status
-./agent-mods update
+./agent-mods status       # before installation: none on a clean machine
+./install.sh              # choose 1 OmO, 2 Claude Code, or 3 both
+./agent-mods status       # expect omo, claude, or both
+./agent-mods doctor --json
 ```
+
+For a specific target, replace `./install.sh` with `./install.sh omo`,
+`./install.sh claude` or `./install.sh both`. Do not run all three.
+Add `~/.local/bin` to `PATH` to use `agent-mods` outside this checkout.
+Inside the checkout, `./agent-mods` invokes this copy directly.
+
+| What to check | Command | What success means |
+| --- | --- | --- |
+| OmO only | `./agent-mods omo --version` | The installed launcher can run its CLI. In a new OmO session, try `/mods modules list` to check loading. |
+| Claude Code only | `./agent-mods claude status` | The adapter checks the local installation. Open a new Claude Code session for the linked skills. |
+| Both | Run both checks | Each host has its own registration, settings and worker inventory. |
 
 `status` reports installed adapters (`none`, `omo`, `claude`, or `both`).
 `doctor [--json]` checks both CLIs, device sign-in, and installed mods without
 sending a prompt. It exits nonzero if no adapter is installed or an installed
 adapter fails a check. Device sign-in does not prove model access.
-`claude <args>` runs a Claude Code mods command. Every other command, such as
-`agent-mods usage` or `agent-mods runner status`, is an OmO mods command;
-`agent-mods omo <args>` is the explicit form. On Windows use `.\agent-mods.cmd` from this folder
+`agent-mods omo …` and `agent-mods claude …` call the corresponding adapter, not
+the AI chat clients. Non-reserved OmO commands also work directly, for example
+`agent-mods graph` and `agent-mods runner status --json`. On Windows use `.\agent-mods.cmd` from this folder
 for these checks and commands; installation and updates remain platform-specific.
 
-For unattended installation pass `omo`, `claude`, or `both` to `./install.sh`.
-The `agent-mods` launcher in `~/.local/bin` updates the checkout once by
-fast-forward and refreshes installed components only. Keep this folder in
-place. The project was called `omo-mods`
-until 1.5: installing or updating moves its data and tokens to the new name and
-removes the `omo-mods` command.
+To skip the runner prompt use `AGENT_MODS_NONINTERACTIVE=1 ./install.sh omo`
+(or `claude` or `both`).
+Use `./agent-mods update` **after** installation, not as a smoke test.
+The `agent-mods` launcher in `~/.local/bin` fast-forwards the checkout if
+it tracks an upstream and refreshes installed components only. Keep this folder in
+place. Removing one adapter leaves the shared command available to the other.
 See [Claude Code setup](claude/README.md) for session transfer and settings.
 The standalone download commands below install OmO only.
+
+If `status` returns `none` but a host CLI works, check the adapter rather
+than reinstalling the host. `agent-mods.mjs` checks this checkout's OmO
+registration in the active agent's `settings.json` and the Claude plugin link at
+`$CLAUDE_CONFIG_DIR/skills/mods` (default `~/.claude/skills/mods`). A host
+binary alone is not an installed adapter. If the second install fails, run
+`status` again before retrying only the missing adapter.
+
+### Optional runners
+
+No second computer? Press Enter on the first interactive install. Local jobs
+work without PVE, SSH, or a runner file. Each new adapter asks separately
+only when both input and output are terminals and no runner file exists.
+Updates and piped installs leave the runner file alone.
+
+| Host | Set up later in a terminal | Ask the agent |
+| --- | --- | --- |
+| OmO | `agent-mods runner setup wizard` | `$orchestrations setup` |
+| Claude Code | `agent-mods claude runner setup wizard` | `/mods:orchestrations setup` |
+
+Use a trusted SSH alias for an existing worker, not the PVE management host.
+Registration does not connect, provision a machine or copy keys. In OmO,
+`/runner` stays off even in `full` until a host is registered. After adding
+or removing a host, use `/mods reload`. For `lite` or a manual opt-out,
+use `/mods modules on runner` first if you want it. `agent-mods runner setup check`
+contacts the configured hosts; it fails if there are none.
+If an empty OmO file already exists, the wizard prints commands to add a
+worker for review instead of replacing the file.
+See [runner setup and recovery](docs/runners.md) for the two file locations,
+noninteractive commands, exit codes and the difference between a registered
+worker and a reachable one.
+
+**Installing through an agent:** ask it to follow this section and the
+[OmO setup](skills/orchestrations/references/setup.md) or
+[Claude setup](claude/skills/orchestrations/references/setup.md) instructions.
+Before installation, use `AskUserQuestion` (`request_user_input` in OmO)
+to choose OmO, Claude Code or both if not already specified. For an authorized
+install, pass that target and `AGENT_MODS_NONINTERACTIVE=1` to `./install.sh`.
+After success, ask about optional runners for each new adapter as described
+in its setup guide. Never infer permission to install or connect from a choice.
 
 <p align="center">
   <img src="docs/images/dashboard-usage.png" alt="agent-mods dashboard: quota-aware account routing" width="880">
@@ -63,12 +125,12 @@ caches, not more background model calls.
 | Models | **intelligence** | [Interprets follow-ups](docs/intelligence.md#version-15-understand-the-follow-up) with shared guidance and profiles for [Claude Opus and Sonnet 5.6](docs/intelligence.md#claude-56), Opus and Sonnet 5.5, Fable 5.1, Fable/Mythos 5.2, Haiku 5.5, Codex, Sol 6.2, Astra 6.3, Gemini Neon, Muse Ember 1.1 and DeepSeek V4.1 Flash/Fast. [Selects by upstream model and permitted tools](docs/intelligence.md#version-16-upstream-identity-and-permitted-tools). [Rechecks assumptions on repeated errors](docs/intelligence.md#version-14-test-the-premise) and checks [mapped TLA-ts models](docs/intelligence.md#unified-tla-bounded-verification) in trusted projects. [Controls and measurements](docs/intelligence.md). |
 | Models | **gemini** | A short system prompt note for Gemini 4 Carbon, Neon and Hydrogen, aimed at each model's reported habits and worded to agree with OmO's own prompt, announced on a model switch like OmO's own presets (`optimized system prompt applied: gemini-4-neon`). Works under any provider's spelling of the model id. [Notes, thinking levels and limits](docs/gemini.md). |
 | Chat | **chat** | OmO in your browser. Real OmO sessions on the shared session host: same extensions, skills, models and settings, streaming output, steering, images, questions as buttons. |
-| Awareness | **dashboard**, **activity**, **herdr** | Herdr.app's omo-main right panel adds Git (branch vs default branch, branches, worktrees), OmO (session + todos), Quota (every account and limit window), and Agents beside Files and Changes. Subagent tabs and explicit `/activity` work in both Herdr hosts; terminal herdr no longer gets dashboard panes. |
+| Awareness | **dashboard**, **activity**, **herdr** | Herdr.app's omo-main right panel adds Git, HUD, Agents, Runners and Plugins beside Files and Changes. Subagent tabs and explicit `/activity` work in both Herdr hosts; terminal herdr no longer gets dashboard panes. |
 | Throughput | **parallel**, **backlog** | Agents on their own branches in isolated git worktrees, with review, feedback and merge. A backlog that starts tasks by itself when subscription quota would otherwise reset unused. |
 | Control | **control**, **notify** | `/pause`, `/timer`, a stuck-turn watchdog, low-battery pause and resume after wake. Push to ntfy or Pushover and shell hooks for blocked, done, paused, stall, incident and cap events. |
 | Messaging | **slack**, **discord**, **kakao** | Read chats and draft replies from the CLI through official APIs (desktop app as fallback); Slack can also open conversations and preview/confirm status or DND changes. Sending and status/DND changes need your explicit approval; no test messages, ever. |
 | Skills | **manager** | Browse, edit, import (GitHub, raw URL, folder), fork, disable and restore skills. Bundled skills for the messengers, Aside, pro review, Apple Home, iPhone Mirroring, Microsoft Office (Word, Excel, PowerPoint) and per-model working agreements (Opus, Fable, Sol, Luna). |
-| Offload | **runner** | Remote jobs on hosts from `config-omo-runner.json`. `run` starts a one-shot worker; `resume` imports a transcript. Each gets a fresh checkout, home and session directory. On exit, the coordinator verifies results under `runner/jobs/<uuid>/result/` in its agent-mods data directory before deleting that job's remote files. For interrupted transfers use `runner pull <repo> --to NAME --job ID`. See [runner orchestration](skills/orchestrations/references/runners.md) and `/runner` for status. |
+| Offload | **runner** | `run` starts an isolated worker; `resume` imports a transcript. Collection verifies file checksums, not behavior. Use `--check FILE` to freeze a coordinator-owned evaluator, then [verify and accept](skills/orchestrations/references/runners.md#5-verify-behavior-and-record-acceptance) the reviewed result. For interrupted transfers use `runner pull <repo> --to NAME --job ID`. |
 | Safety | **guard**, **repair** | An engine check on every start: an OmO update can only switch off the one feature it broke, never the session. Reviewed runtime repairs for the Claude and Codex account code, applied offline, and re-applied by themselves once OmO is closed after an OmO update. |
 | Artifacts | **artifacts** | Installed agent instructions require cleanup of task-owned temporary files and retention of needed deliverables in the project, including test and failure teardown. Enabled in full and lite profiles; [behavior and limits](docs/temporary-artifacts.md). |
 | Images | **media** | OCR and image generation through Codex or Grok, with generated files saved in the project. [Tools, authentication, and limits](docs/media.md). |
@@ -111,14 +173,17 @@ On every platform the command goes to `~/.local/bin`. If that folder is not on y
 open a new terminal. Then check it:
 
 ```sh
-agent-mods status             # version, OmO registration, update check, OmO and repair state
+agent-mods status             # installed adapters
+agent-mods omo status         # OmO registration, version and repair state
 ```
 
 On macOS and Linux, options pass through the pipe with `sh -s --`, for example
-`curl -fsSL https://raw.githubusercontent.com/trac3r00/agent-mods/main/install.sh | sh -s -- --ref v0.10.0`.
+`curl -fsSL https://raw.githubusercontent.com/trac3r00/agent-mods/main/install.sh | sh -s -- --ref main`.
+Use a reviewed ref for the repository you selected. Both installers default to `trac3r00/agent-mods`.
 
-You can also clone it yourself and run `sh install.sh` from the checkout (`--repo
-<path>` installs from a local clone). The script clones into
+For a **separate OmO-only copy**, `sh install.sh --repo <path>` installs
+from a local clone. This differs from `./install.sh omo` in the combined
+checkout, which registers the checkout itself. The standalone script clones into
 `~/.omo/mods/agent-mods`, installs its one runtime dependency, puts an `agent-mods`
 command in `~/.local/bin`, and runs `agent-mods setup --replace`: OmO loads this
 copy, and any other registered copy is
@@ -156,7 +221,12 @@ setup` tells you if another copy is still registered.
 
 ## Update
 
-Run `agent-mods update` to download and run the installer, updating the
+For the combined checkout, use `agent-mods update`. It refreshes the
+adapters recognized by `agent-mods status`. Without an upstream branch it
+refreshes the current files; it does not fetch an arbitrary branch. If Git
+refuses a fast-forward, preserve local edits and resolve the divergence first.
+
+For a standalone OmO installation, run `agent-mods omo update` to download and run the installer, updating the
 copy that provides your CLI. On Windows this works in PowerShell and cmd without Git: the folder is replaced as a whole and the
 version before it stays beside it as `agent-mods.previous`, until the next update. An existing Git checkout is moved forward with Git.
 Close OmO first if it says the folder is in use. It accepts `--ref <branch|tag>`, `--dir <path>`
@@ -184,13 +254,22 @@ then changes nothing and says so, even when an older npm or Bun install is still
 
 ## Uninstall
 
+Identify the installed copy first. For Claude Code follow the [Claude
+instructions](claude/README.md#install); uninstalling one adapter does not
+remove the other. The steps below are for **OmO**.
+
 1. Close OmO. To put OmO's own code back first, run `agent-mods repair revert`
    (otherwise the repairs stay until the next OmO update replaces those files).
-2. Unregister it and remove the command (`agent-mods status` prints the registered path):
+2. Unregister it (`agent-mods omo status` prints the registered path):
 
-   ```sh
-   sh ~/.omo/mods/agent-mods/install.sh --uninstall
-   ```
+   | Installed copy | From where | Command |
+   | --- | --- | --- |
+   | Combined checkout | Checkout root | `sh ./install.sh --dir "$PWD" --uninstall` |
+   | Standalone, default directory | Any directory | `sh ~/.omo/mods/agent-mods/install.sh --uninstall` |
+   | Standalone, custom directory | Installed directory | `sh ./install.sh --dir "$PWD" --uninstall` |
+
+   The uninstaller keeps the shared command. Check the package list
+   in the active agent's `settings.json` before moving the checkout.
 
    In PowerShell on Windows:
 
@@ -198,7 +277,8 @@ then changes nothing and says so, even when an older npm or Bun install is still
    powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.omo\mods\agent-mods\install.ps1" -Uninstall
    ```
 
-   The folder in `~/.omo/mods/agent-mods` is kept; delete it by hand if you want it gone.
+   The source directory is kept. The combined launcher and the Claude plugin
+   may still point there; do not delete a shared checkout to uninstall OmO.
 
 3. Optional: delete this extension's data (usage history, settings, dashboard state) in
    `~/.omo/agent/agent-mods`. Bundled skills it installed stay in your skills folder
@@ -294,8 +374,8 @@ normal model quota. This comments on a snapshot, not a direct-edit document edit
 | (eval-errors) | Marks failed eval runs as tool errors in the session record. A cell that handles a failed command and completes still succeeds. |
 | (slop) | After each `edit` or `write`, lists the lines the session added that are narrating comments, lint or type suppressions, skipped tests, empty catch handlers, TODO stubs or matches of the project's own `.slop.json` rules, each with its fix. Lines that were already there are left alone. At the end of a run it asks once to fix what is still open. A line that must stay takes `slop-ok: <reason>`. Structural warnings about nested or unbounded retries, silent fallbacks, forwarding layers and duplicate logic never block or trigger a reminder. |
 | `/harness` | One pass over the current change: direction, tests, stale parts, first-day questions, then commit or PR advice. `/harness status` reports without a model call and names languages nothing lints (from a tenth of the code files up), `/harness init` drafts `.harness.json`, strict lint and path rules. In a project with that file, `block` rules refuse edits by `edit`, `write` and `apply_patch` and stop `git push` or `gh pr create` run through `bash` when the commits being published break one or the check cannot run; changes made another way are caught at the end of the turn. Softening a rule in the same branch does not lift it. See [Tests that run themselves](#tests-that-run-themselves). |
-| `/swarm <task>` | This model plans and judges, small models do the parts in parallel (`$swarm`) |
-| `/dashboard` | Subagent tabs: `status`, `subagents on\|off`, `subagents max N`, `mouse on\|off`, `close`; Herdr.app's native OmO, Quota and Agents panels replace dashboard panes |
+| `/swarm <task>` | The lead plans and verifies. Only `quick` workers run independent units and retries (`$swarm`). |
+| `/dashboard` | Subagent tabs: `status`, `subagents on\|off`, `subagents max N`, `mouse on\|off`, `close`; Herdr.app's native HUD and Agents panels replace dashboard panes |
 | `/pause` | Stops the current turn and holds automatic follow-ups (goal/loop continuations). `/pause` again, or just typing, continues where it left off |
 | `/timer 25m` | Stops OmO when the time is up (`/timer 2h pause` pauses instead). Accepts `90s`, `25m`, `1h30m`, `2d`, `1w`; a bare number means minutes. A live countdown opens in a Herdr pane; `/timer off` cancels |
 
@@ -314,7 +394,7 @@ of the brief. Goal and task text are visible, so review before sharing.
 
 ### Command line
 
-`agent-mods help` prints the full list; the commands are:
+`agent-mods help` prints the full list. Common routes:
 
 | Command | What it does |
 | --- | --- |
@@ -324,6 +404,11 @@ of the brief. Goal and task text are visible, so review before sharing.
 | `agent-mods skills health [--json]` | Read-only skill check: which copy of each skill is active and which are shadowed (with versions), and descriptions that route to a skill that is not installed (for example a retired `session-finder`); each finding names the owner (native, bundled, edited bundled, yours) and the fix that owner can make; exit 1 on a problem |
 | `agent-mods doctor --fleet [--json]` | Compare OmO, agent-mods, hotfixes, `omo` on the PATH and Herdr reporters across every machine `hc` reaches; exit 1 on drift |
 | `agent-mods setup [--replace]` | Register this copy with OmO (install.sh runs it); `--replace` unregisters other copies (files are kept) |
+| `agent-mods update` | Refresh the standalone add-on, not OmO itself. See [Update](#update) for checkout installs. |
+| `agent-mods runner setup wizard` | Choose local work, an SSH worker or a PVE guest. For noninteractive registration see [optional runners](#optional-runners). |
+| `agent-mods runner status --json` | Probes registered workers. An empty inventory returns `[]`, not an SSH failure. `runner setup check` exits 1 for an empty inventory. |
+| `agent-mods runner help` | Show the effective config path and commands for dispatch, collection, verification and acceptance. |
+| `agent-mods sync status` | Check the local [private sync](docs/sync.md) configuration and cached state. This is independent of runner setup. |
 | `agent-mods export-setup [-o FILE] [--with-credentials]` | Pack this machine's OmO setup (models and roles, settings, providers, MCP servers, custom skills) into a `.tar.gz` with secrets redacted; `--with-credentials` adds `auth.json` |
 | `agent-mods import-setup <FILE\|DIR> [--dry-run] [--with-credentials]` | Apply an exported setup: backs up what it changes, never overwrites your skills or providers, lists values to fill in |
 | `agent-mods upgrade [version\|latest\|beta\|installed\|reviewed] [--no-wait\|--force\|--when-idle] [--allow-unreviewed]` | Update OmO and apply reviewed repairs; explicit manual opt-in permits a stock unreviewed release |
@@ -381,6 +466,7 @@ OmO does, then hands the agent a routing brief:
   define success and failure, implement through callers and recheck after editing. Heavy changes add a design
   comparison, state ownership, invariants and recovery. These are instructions, not a guarantee of correctness.
   `TX 인증 기능 구현 ㄱㄱ` requests delivery; `TX 로그인 화면 테스트만 진행해줘` is test work, not a UI build.
+  See the [30-day routing replay](docs/tx-dogfood.md) for observations and limits.
 - **Building from references.** Try `TX https://example.org/a https://example.org/b 이걸 기반으로 변환기를 만들어`.
   TX keeps the browser and build steps together even without a code keyword. It counts HTTP(S) links outside
   code and asks the agent to connect each observation to a decision or flag inaccessible or irrelevant material.
@@ -505,7 +591,8 @@ The brief is a draft from a fast model: the agent checks it against the code and
 fit. The router tries, in order, `model` from `~/.omo/agent/agent-mods/tx.json` (`provider/id`), small models of
 the session model's family on the session's provider (Haiku for a Claude session), other small models there, then
 the session model itself; a refusal such as a quota error moves to the next. Automatic fallback stays on the session's
-provider. If no model answers, keyword rules choose up to one skill and the depth. In an earlier OmO 5.1.130
+provider. Luna Fast is recognized alongside Haiku, Flash and other small models. If no model answers, rules choose
+the depth and a first skill, then the same delivery checks fill gaps. In an earlier OmO 5.1.130
 timing check with a Claude Opus session, Haiku answered in 2.4 to 6.3 seconds.
 
 In one evaluation on 2026-12-21, `claude-haiku-5-5` with TX's checks classified all 60 blind requests
@@ -601,8 +688,8 @@ The page is on this Mac only (`127.0.0.1`).
 - **Keeps the cache warm.** A running conversation keeps one account and one prompt cache for as long as it can. On OmO 5.1.90 and later agent-mods sets no account pin of its own, because OmO gives a pin to every session at once. It writes the account order instead and leaves it alone while the account at its head is usable: a session moves only when its account is spent or blocked, and autopilot re-ranks the rest only then. A Claude session also keeps its own account when a higher one returns; a Codex session goes back to a higher account of an order you set yourself as soon as it is usable again. A pin you set yourself still moves every session. On older OmO builds with the runtime repair, the extension switches accounts only at the start of a new run, and only when the current account can't cover what a run usually costs (it learns that cost from your own usage); once a conversation has sat idle longer than the provider keeps a cache (30 minutes for GPT-5.6+, up to an hour for the Claude subscription), it moves back to your preferred account at no cache cost.
 - **Cache limits across accounts.** The conversation and stable cache key survive quota failover; provider-owned cache contents are not copied between accounts. CH session totals retain past hits, while CH last reports the latest request. Only a provider's post-switch cache-read receipt proves the next account is warm.
 - **Included quota before paid.** Codex credits and Claude extra usage are spent only after every account's included quota is proven gone. An account that would draw credits stays blocked while any account has included quota, and while the quota of any usable account cannot be read; an old reading that showed its window spent counts until that window resets. Set `paid never` to rule credits out entirely. Two limits on OmO 5.1.90: when every account of a provider is blocked, OmO's Codex pool still tries the blocked account due back first, so `paid never` cannot hold once every Codex account is on credits; and an account whose quota cannot be read stays usable when no account has proven included quota.
-- **Subscription before pay-per-token.** A session on an `openai` or `anthropic` model moves to the same model on its subscription (`chatgpt-subscription`, `anthropic-subscription`) at the start of a turn while no fresh reading proves every account there is spent, and moves to the API only once one does. A model you pick by hand in a session is never moved this way; set `preferSubscription` to `false` in `usage/config.json` to turn the automatic move off everywhere.
-- **API after the subscription.** When every ChatGPT or Claude login is freshly read as spent (windows at 100%, no usable credits or extra usage), the session switches to the same model on the paid API: `openai`, or `anthropic-api` then `anthropic`, whichever has a stored key. It switches back once a login has quota again, unless you picked another model in between. The API spend cap still applies.
+- **API to subscription.** At turn start, `usage` prefers the same model on a configured ChatGPT or Claude subscription unless fresh readings prove all its accounts are spent. Picking an API model manually in the session or setting `preferSubscription` to `false` in `usage/config.json` stops this preference.
+- **Subscription to paid API.** `preferSubscription: false` is **not a spending block**. When fresh readings show all subscription accounts are spent under the current credit policy, `usage` can switch to a configured API for the same model: `openai` for ChatGPT; `anthropic-api` then `anthropic` for Claude. With no eligible API it stays put. It can restore a session it moved once quota returns, unless you changed the model in between. See [billing and automatic switching](docs/anthropic-api-native.md#billing-and-automatic-switching) before storing a key.
 - **Server errors pause only during a declared incident.** On a 5xx or overload, agent-mods checks the provider's status page for up to three seconds. If it declares an incident, the turn stops instead of hopping to another account or model, which throws the cache away. Otherwise, or if the page does not answer, OmO retries and then uses your model fallback chain. Timeouts always do that. Quota and auth errors still fall through natively: next account first, then your model fallback chain.
 - **Tracks everything.** Per account: 5h, weekly and monthly windows, credits, sub-model limits (reserve pools, per-model availability), the OpenCode Go rolling, weekly and monthly windows, and API balances for OpenRouter and the Vercel AI Gateway. A CLIProxyAPI hub (the `cpa` provider in `models.json`) lists each of its Claude and ChatGPT logins with the same windows once its management key is saved in `~/.cpa/management-key`. When the provider's address is a public front (a reverse proxy that answers 404 for `/v0/management`), save the hub's direct addresses in `~/.cpa/hub-url`, one per line (for example LAN, then tailnet); they are tried in order before the provider's address. From your session logs: tokens, cache-hit rate and cost per day and per model.
 - **Performance.** Response time (p50/p95), output tokens per second, error rate and cache savings per provider, a 48-hour hourly chart, per-project and per-session totals, and 5-hour usage blocks. OmO logs don't record time to first token, so it is shown as unavailable rather than guessed.
@@ -611,7 +698,8 @@ The page is on this Mac only (`127.0.0.1`).
 - **Spend cap.** `/usage cap daily 20` or `monthly 200` limits pay-per-token API spend (subscription accounts don't count). When the cap is reached, new turns on API providers pause with a notice instead of running.
 - **Provider status.** The Claude and OpenAI status pages (`status.claude.com`, `status.openai.com`) are read every 5 minutes and shown at the top of `/usage` and the dashboard. A session paused by an incident continues by itself once the page reports it resolved; set `autoResumeAfterIncident` to `false` in `usage/config.json` to only get told.
 - **Your own error patterns.** `/usage errors server add <regex>` makes an error text count as an outage (pause during a declared incident), and `/usage errors account add <regex>` makes it count as an account problem (switch account, then the fallback chain). Yours are checked before the built-in lists. `/usage errors test <message>` shows how a message would be handled.
-- **Snapshot for scripts.** `agent-mods usage snapshot` prints a versioned JSON document (`schema: omo-mods.usage/v1`) and exits `0` when fine, `3` for stale data, `4` when every account is exhausted and `5` when the spend cap is reached. The extension also keeps a copy at `~/.omo/agent/agent-mods/usage/state.json`.
+- **Snapshot for scripts.** `agent-mods usage snapshot` prints a versioned JSON document (`schema: agent-mods.usage/v1`) and exits `0` when fine, `3` for stale data, `4` when every account is exhausted and `5` when the spend cap is reached. The extension also keeps a copy at `~/.omo/agent/agent-mods/usage/state.json`.
+- **Runner outcomes.** `/usage outcomes` summarizes this project's recorded jobs. `agent-mods runner outcomes .` prints the attempts and counters as JSON. A retry counts toward the original task when launched from the dashboard or with `--retry-of ID`. Missing prices stay unknown; session costs are not invoices. See the [measurement rules](docs/verified-autonomy-plan.md#how-to-measure-g4).
 
 It works by steering OmO's own credential pool: it writes pins and health blocks that every OmO process reads on its next request, including subagents, title generation, compaction and memory runs. It never refreshes native OAuth tokens itself or copies native credentials. Account labels never show an email address.
 
@@ -723,14 +811,19 @@ pinning and account fallback; the usage dashboard reads those accounts and
 offers native pin and automatic-routing controls. Model availability comes
 from the installed host's complete native catalog, not a managed API allowlist.
 
-The separate managed Anthropic API mod, Setup editor, and subscription-to-paid-API
-fallback have been removed. Existing credentials and configuration files are
-not deleted. Older managed API policy files are no longer applied by agent-mods;
-select a native provider instead of a previously managed API model.
+The separate managed Anthropic API mod and its Setup editor were removed,
+not the `usage` module's automatic switching described above. Existing
+credentials and configuration files are not deleted. Older managed API policy
+files no longer apply; select a native provider instead.
 
 ### Module profiles: lighter inside OmO
 
-Only enabled modules load. `/mods modules lite` keeps guard, usage, model-blacklist, daybreak, dashboard, herdr, redaction, eval-errors, handoff, artifacts and console. `/mods modules full` restores the default set, including `intelligence`. Both profile commands reset individual overrides. `/mods modules on|off <id>` adjusts single modules, and `OMO_MODS_DISABLE=a,b` takes precedence. Changes apply after `/mods reload`.
+Only enabled modules load. `/mods modules lite` keeps guard, usage, model-blacklist, daybreak, dashboard, herdr, redaction, eval-errors, handoff, artifacts and console. `/mods modules full` restores the default set, including `intelligence`. Both profile commands reset individual overrides. `/mods modules on|off <id>` adjusts single modules, and `AGENT_MODS_DISABLE=a,b` takes precedence. Changes apply after `/mods reload`.
+
+`runner` also requires a configured host, even in `full`. An invalid file
+does not turn off other modules. Check `agent-mods runner setup show` privately
+before trying to enable it. `/mods modules list` distinguishes this session
+from the selection that will take effect after reload.
 
 The selection lives in `modules.json` in the agent-mods data folder. If that file cannot be read or is not a valid selection, agent-mods warns at session start and loads the last selection that loaded or saved cleanly (`modules.last-good.json`), or the `lite` set when there is none. The broken file is left alone; the next `/mods modules` change moves it to `modules.json.broken-<time>` before saving.
 
@@ -756,14 +849,13 @@ Orphaned task records from dead sessions are counted as stale instead of clutter
 
 **Settings → Look → Unreachable spaces → Hide** hides offline remote spaces without closing them. When the machine reconnects, its spaces return. Use **Show** to inspect offline machines.
 
-The **omo-main** layout's right panel gains six tabs beside **Files** and **Changes**, opened from the tab bar. Text in them can be selected and copied, and clicking a field in HUD copies its value. **HUD**, **Agents**, **Runners** and **Plugins** follow the AI in the focused pane; what they show for OmO is listed here, and [Claude Code](#claude-code-in-herdrapp) below:
+The **omo-main** layout's right panel gains five tabs beside **Files** and **Changes**, opened from the tab bar. Text in them can be selected and copied, and clicking a field in HUD copies its value. **HUD**, **Agents**, **Runners** and **Plugins** follow the AI in the focused pane; what they show for OmO is listed here, and [Claude Code](#claude-code-in-herdrapp) below:
 
 - **Git:** the focused terminal's repository. *Branch* shows what the current branch adds on top of the default branch (commits, files changed, uncommitted work) and its pull request; *Branches* lists every local branch, newest first and searchable, with its pull request, how far it is ahead of or behind the default branch, and the worktree it is checked out in (click one to go to its space); *Worktrees* shows each checkout with its branch, uncommitted count and the Herdr sessions working in it, and opens a space for one that has none.
 - **HUD:** the focused session: what it is doing, its branch, folder, session ID, last run, host, the clock and date, its model and OmO version; context as a meter; request count, cache hit (last request and whole session) and tokens; its todo phases with progress, goal and stuck-turn watchdog. Click the model name for a searchable model list and the effort levels; picking one switches this session (it takes effect within a moment, nothing is sent). Status lines that only repeat what is shown elsewhere (OmO Native, blocked models, session lifecycle) are left out.
-- **Quota:** two tabs. *Subscriptions* shows every account's limit windows as bars with a pace marker (how much of the window has passed), reset times, forecasts, accounts at their limit or cooling down, which account OmO routes to, and provider incidents. *APIs* shows local spend today and this month per provider, Console budgets, balances and what each key can report. **Customize** reorders providers (↑ ↓), hides providers or single limits, pins up to four limits to the top, folds limits away as "on demand", and switches compact mode, exact reset times and an alert when a limit passes 90%; the layout is saved on this computer.
 - **Agents:** what the focused OmO session has running: the session itself, its subagents (nested ones under their parent) with state, activity, todo progress, tokens and cost, omo-runner handoffs, its DAG runs (each node with its state and the subagent doing it), and its background work (monitors, background commands, eval cells). **Bots** lists personal agents outside OmO, each through its own interface: Bop (its CLI, over herdr-core on the machine it runs on), Hermes Agent, OpenClaw, Grok Build, the Grok Bot app (status only: it has no chat API), a Herdr terminal or any OpenAI-compatible endpoint. They are configured in `~/.config/herdr-app/omo-bots.json`; open one to see its status and send it a message.
 - **Runners:** hosts are grouped by type: **This computer**, **Proxmox** containers and other **SSH** hosts. A shared container appears once, with **Local** and **via &lt;machine&gt;** tags for its routes. Click a host for its OmO sessions (folder, workflow, title, todo progress, last reply). While the tab is shown it re-reads the status cache and runs `agent-mods runner status` again once the cache is two minutes old; **Refresh** checks at once.
-- **Plugins:** browse Skills and MCP by machine, using the inventories published by OmO sessions on this computer and connected Herdr machines. Browsing does not install or sync anything. Focus the owning session to use its controls or prompt templates.
+- **Plugins:** **Session** shows the focused OmO session. **Current host** combines Skills, prompts and MCP servers published by sessions on that host only. Switching to a remote host replaces the local list. Without a focused session the inventory is read-only.
 - **Render panes:** a json-render UI (https://json-render.dev) an OmO session shows with its `render` tool opens in a pane to the right of that session (one per session, reused by later views; your keyboard focus stays where it was), drawn natively: `Stack`, `Text`, `Markdown`, `Button`, `Meter`, `Table`, `Listbox` and `Input`, with `$state` bindings. `setState` actions update it in place; any other action (a button such as Approve) ends the view and goes back to the session, which `render wait` returns. agent-mods installs the layout and mods into `~/.config/herdr-app` at OmO startup when Herdr.app is installed; `agent-mods herdr install` installs them on demand.
 
 <a id="claude-code-in-herdrapp"></a>**Claude Code:** start `claude` in a pane and the same tabs show that session. No plugin or hook is needed; the pane's process leads to the session file Claude Code keeps for it, here and on connected Herdr machines (they need Bun or Node.js).
@@ -771,9 +863,9 @@ The **omo-main** layout's right panel gains six tabs beside **Files** and **Chan
 - **HUD:** title, state, permission mode, branch, folder, session ID, version, context as a meter, requests, cache hit, tokens, what the session costs at API prices, its task list, goal and how long it has been quiet. Click the model name to change the model and effort; Claude Code also keeps the choice as its default for new sessions. After Claude ends, **Resume in a new tab** opens that conversation again. Newer Claude models work without a task list.
 - **Agents:** describe a task, choose **Agent**, **Team**, **Orchestrate** or **Runner** and click **Spawn**. Running agents have **Monitor**, **Message** and **Stop**; teams and orchestrations show each part with its state. **Handoffs** lists runner jobs with **Pull** and **Retry**. **Timers** stops Claude (and clears its goal only if its prompt is visibly empty) or pauses it after a time you set.
 - **Runners:** the same hosts with their Claude Code version and open Claude sessions. **New Claude here** starts one there; **Open a copy** continues a session in a new tab and leaves the running one alone.
-- **Plugins:** skills, MCP servers with their state in this session, plugins and agent types, for this session or for every machine. **Use** puts a skill in Claude's prompt without sending it. Servers reconnect, turn on and turn off in the running session; an added server connects when Claude next starts. MCP arguments, headers and variables are never shown.
+- **Plugins:** **Session** shows skills, MCP servers, plugins and agent types. **Current host** lists skills and MCP servers only on the selected host. **Use** puts a skill in Claude's prompt without sending it. Servers reconnect, turn on and turn off in the running session; an added server connects when Claude next starts. MCP arguments, headers and variables are never shown.
 
-**Team**, **Orchestrate** and **Runner** need claude-mods installed in Claude Code. **Orchestrate** and **Runner** plan only on Astra, Fable or Mythos, and **Runner** also needs claude-mods' own runner setup.
+**Team**, **Orchestrate** and **Runner** need agent-mods installed in Claude Code. **Orchestrate** and **Runner** plan only on Astra, Fable or Mythos, and **Runner** also needs agent-mods' own runner setup.
 
 A click that needs Claude types into its prompt as you would: Claude does the work and uses your plan. It checks for a visibly empty prompt before submitting. If you have a draft, send it yourself or save it before clearing the prompt. If the panel cannot read the prompt, inspect the terminal before retrying. Avoid typing during delivery: screen inspection and submission are separate operations. In a tab with both, the focused pane decides. A Claude Code reached over `ssh` in a pane shows only its status.
 
@@ -791,7 +883,7 @@ Click **Background** or a running job chip for details. Only work published by t
 
 The layout follows Herdr 0.1.19's frame: the work area is one rounded sheet, pane headers take the running program's color and show its folder and branch, unfocused panes are veiled, and the status row is gone (the agent count is in the Agents heading).
 
-In **Settings › Look › omo-main**, adjust **Pane gaps**, choose whether the **Sidebar button** folds to a rail or hides the sidebar, set **Space marks** to colors or letters, and choose whether **Helpers** start shown or folded. You can also show or hide each right-panel tab independently: **Files**, **Changes**, **Git**, **HUD**, **Quota**, **Agents**, **Runners**, and **Plugins**.
+In **Settings › Look › omo-main**, adjust **Pane gaps**, choose whether the **Sidebar button** folds to a rail or hides the sidebar, set **Space marks** to colors or letters, and choose whether **Helpers** start shown or folded. You can also show or hide each right-panel tab independently: **Files**, **Changes**, **Git**, **HUD**, **Agents**, **Runners**, and **Plugins**.
 
 Switch layouts with:
 
@@ -845,7 +937,7 @@ agent-mods also runs inside [Herdr.app](https://herdr.dev), the desktop window o
 
 The same features work through a translation layer:
 
-- Native OmO, Quota and Agents panel tabs replace dashboard panes. Subagent and background-job views open as background tabs. Explicit activity, runner and timer panes still split beside the session's own pane (`herdr-app do pane.split`, focus restored); pane ids are hc terminal addresses.
+- Native HUD and Agents panel tabs replace dashboard panes. Subagent and background-job views open as background tabs. Explicit activity, runner and timer panes still split beside the session's own pane (`herdr-app do pane.split`, focus restored); pane ids are hc terminal addresses.
 - Explicit panes are sized by their share of each split (the same weights a drag sets, through `herdr-app do layout.resize`). A new pane's size shows once the window draws that tab. `zoom on|off` isn't honoured; the toggle works.
 - Sibling agents come from `hc ls` plus `herdr-app ls`. Focus uses `herdr-app do agent.focus`, steering `hc send`, interrupt `hc interrupt`.
 - Space naming renames the session's Herdr.app space. `/parallel` runs `git worktree add` into `<repo>-worktrees/<slug>` and opens it as a new space.
@@ -854,6 +946,34 @@ The same features work through a translation layer:
 - Runner work uses herdr-core whenever `hc` is installed: a new space while a Herdr.app window is open, else an `hc` terminal on this computer that Doriterm lists. A running job shows as `omo-runner`, `working`; `hc ls --label runner=NAME` lists one runner's terminals. Without `hc`, it opens in terminal herdr.
 
 Binaries: `HC_BIN_PATH` (else `hc` or `herdr-core` on PATH, else `~/.local/bin/herdr-core`) and `HERDR_APP_BIN_PATH` (else `herdr-app` on PATH, else `~/.local/bin/herdr-app`). `HERDR_BIN_PATH` still selects the terminal herdr CLI.
+
+### Before adding another control
+
+`/harness start 설정 내보내기를 추가해줘` searches locally without calling a model.
+Use the same script from the OmO or Claude `max-build` skill in a Git checkout:
+
+```sh
+H=/path/to/max-build/scripts/harness.mjs
+node "$H" start "설정 내보내기를 추가해줘"
+node "$H" start "설정 내보내기를 추가해줘" --observed "설정 → 내보내기에서 JSON 저장 가능"
+node "$H" start "설정 내보내기를 추가해줘" --observed "JSON 저장 가능" --gap "CSV도 필요"
+# After implementing the agreed change and checking the real UI in a trusted project:
+node "$H" finish --observed "CSV opens with headers; cancel creates no file" --suggest "Preview columns"
+```
+
+* **Human Slop** means an assumption to check, not a label for the person.
+  `verify` names candidates; `inspect` means no lead, not proof that the feature
+  is missing. Only supply `--observed` after checking the actual path. `clarify`
+  asks for a missing difference; `investigate` or `extend` follows a stated gap.
+* **AI Slop**: `finish` checks the diff, flags new repeated exports and matching
+  static button markup within a file, and runs affected tests or reuses current
+  receipts. A repeated label alone doesn't prove two actions are identical.
+  An empty selection, uncovered JS/TS, blocked change or unstable test is not
+  a pass. The observation is caller-supplied, not a substitute for UI QA or CI.
+* **Above and Beyond**: a successful check can record one optional suggestion in
+  its output. It never executes the suggestion. Use `--json` for automation.
+  Contextual bot handoffs include this review policy; context-free sends stay
+  verbatim. Neither a search nor a handoff automatically runs the finish step.
 
 ### Tests that run themselves
 
@@ -934,7 +1054,13 @@ below are a short tour; `/skills` shows what is actually installed and which cop
 - `max-fast`: optimize speed or size. Measure the same workload before and after and reject gains that break behavior, including cancellation and recovery.
 - `max-test`: replay a reported problem and vary its circumstances (`dogfood`), run the requested tests, write regressions, fuzz inputs or rebuild slow test loops. Running tests alone does not authorize edits. New tests must detect the fault they target.
 - `max-eval` (explicit only): `$max-eval reduce cost per resolved ticket without losing accuracy` builds or reuses an evaluation, freezes its scoring inputs and tests one change at a time. Use `$max-eval build <task>` for a baseline without edits to the product, or `$max-eval tune <goal>` to require an existing evaluation. These replace `$build-eval` and `$hillclimb`. A new evaluation pauses for input and grader approval. Model runs require an approved budget.
-- `swarm` (explicit only): `/swarm <task>` keeps every decision with the current model and gives small models parts of at most three files, each with a check that can fail. `swarm.mjs` reruns those checks, so a false "done" does not count.
+- `swarm` (explicit only): `/swarm <task>` keeps decisions with the current model. For two or more independent
+  units, `swarm.mjs batch` checks every `quick` fallback in the OmO home config for a known small family
+  (Luna Fast, Haiku, Flash, Mini or Nano) and emits a background `task` batch. Unknown or mixed chains stop
+  dispatch. The `usage` module also rejects other categories and pins during an expanded swarm turn. It asks
+  OmO to check the effective chain, including project overrides, before dispatch. It blocks mixed, unavailable
+  or quota-blocked chains without hiding models from other sessions. This isn't a price or latency guarantee: check the model
+  on each receipt. The lead rechecks each unit and the integrated result. No automatic upgrade on failure.
 - `init`: one skill for five kinds of project-writing work, each its own mode: `rules` (create or update a repo's root Rules.md of DO/MUST rule records grounded in project docs), `readme` (create or refresh a README from the repo's code, manifests and commands), `readme-overhaul` (overhaul the root README from file-cited explore evidence with an independent review gate), `skill` (author or revise Agent Skill packages from reports, docs and workflows) and `verify` (write a short project skill that builds the product, runs it on throwaway data and tries to break it). Use `$init <mode> <task>` or `/skill:init <mode> <task>`; with no mode named it picks the one whose trigger matches and reads only that mode's procedure.
 - `notes`: answer from an already-authorized Notion connection (`notion` mode) or an installed Obsidian vault (`obsidian` mode) with bounded, attributable excerpts. App presence, search titles and credentials alone do not prove usable content, and a vault is never modified to test access.
 - `vaultwarden`: unlock a Vaultwarden (or Bitwarden) vault through the official `bw` CLI and use its saved usernames, passwords and TOTP codes to sign in to sites and tools. After a one-time `setup` in the user's terminal (API key and master password, proven and then kept in the macOS Keychain, encrypted for your Windows account, or in the Linux keyring), `ensure` logs in and unlocks again by itself whenever the CLI is locked, logged out or expired, and parallel agents share one unlock. Secrets are filled from code, piped, or copied with a clipboard clear, never printed or put on a command line; a login is refused for a site its saved URIs do not cover. Read-only: it never edits vault items.
@@ -960,11 +1086,15 @@ hierarchical `AGENTS.md` files; the skill catalog covers skill behavior instead)
 
 ## Development
 
+Start with the [contributor guide](CONTRIBUTING.md) to choose a check.
+The full gate is **not** an offline command. The following are alternatives
+for different jobs, not a sequence to run on every checkout:
+
 ```sh
 bun install
 npm run link-host    # links your installed OmO engine for typechecking and the pool integration test
 npm run typecheck    # check against the linked engine without emitting files
-npm run ci           # local typecheck, build, dist parity, Bun and Node skill tests
+npm run ci           # full gate, including checks on other OS hosts
 npm run check        # check against the newest reviewed full-routing release
 npm run compat       # check against the latest OmO release (or: -- installed, -- 5.0.0)
 ```
@@ -977,7 +1107,14 @@ relinks `.host`, runs the contract checks, typecheck, build and both test
 suites, then restores the original engine link. Use `npm run check -- installed`
 to test the linked engine instead. Both commands rebuild `dist/`.
 
-**Preflight.** `npm run preflight -- latest` (or `installed`, `beta`, an omo-ai version, or an engine folder) checks a new OmO build against everything agent-mods needs from it: engine internals, extension events, session methods, exports and the repair recipe. It packs and unpacks the candidate into a temp folder without installing it or running any scripts, so it takes a second or two, prints PASS/WARN/FAIL grouped by the feature that would break, and exits 1 on any FAIL. `--port` also dry-runs the repair-recipe port when the build has no recipe, and `--json` prints the report as JSON. The list it checks is `src/modules/guard/contract.ts`, the same list the startup guard uses.
+**Preflight.** `npm run preflight -- installed` checks the local engine
+against the startup guard's [contracts](src/modules/guard/contract.ts).
+`latest`, `beta` and version targets download packages and unpack them in
+a temporary directory without installing them. `--port` can separately
+install a candidate in scratch to try a repair port. Read the individual
+PASS/WARN/FAIL results (`--json` for automation); a FAIL returns 1.
+The [pinned candidate check](docs/releasing.md#candidate-specific-preflight)
+is a separate operation, not the normal engine audit.
 
 **Releasing against a moving OmO.** OmO ships several betas a day, so a release is gated on the newest one. `npm run compat` does the following:
 
@@ -986,6 +1123,10 @@ to test the linked engine instead. Both commands rebuild `dist/`.
 3. Runs the typecheck, Bun tests, seam probes and an extension-API diff against the last passing build.
 4. Restores the link.
 
-A pass records the engine build in `package.json` (`agentMods.testedWith`) and writes `compat/reports/<version>.json`. A build with no reviewed repair recipe is reported with a `!` warning and does not fail the run: on an engine that ranks accounts itself (OmO 5.1.90 and later) it steers through OmO's account order and health blocks; on an older engine it runs on the extension's own pin and block steering, and the Usage pane says so (`Account-routing repairs ...: priority order and session stickiness are not verified; native account behavior applies.`). Users on a newer OmO are still covered by the guard at runtime.
+The compatibility run records `compat/reports/<version>.json` even if a
+required check fails. Only a pass updates `agentMods.testedWith` in
+`package.json` and the [version catalog](docs/compatibility.md).
+An absent recipe is advisory (`!`): a pass does not prove that routing
+repairs apply. Check the [repair state](docs/runtime-repairs.md) separately.
 
-A module is a function `(pi, hub) => void`. It can register slash commands, hooks and a dashboard section with `hub.register({ id, title, state, action })`. Add yours to `MODULE_INFO` and `MODULE_LOADERS` in `src/modules/registry.ts`. Set `OMO_MODS_DISABLE=usage,activity` to switch modules off.
+A module is a function `(pi, hub) => void`. It can register slash commands, hooks and a dashboard section with `hub.register({ id, title, state, action })`. Add yours to `MODULE_INFO` and `MODULE_LOADERS` in `src/modules/registry.ts`. Set `AGENT_MODS_DISABLE=usage,activity` to switch modules off.

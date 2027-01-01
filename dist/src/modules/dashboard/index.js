@@ -11,7 +11,7 @@ import { deliver, deliveryTarget, inboxDir, pendingMessages, writeReceipt } from
 import { closeSessionPanes, pruneStaleDashboardData, restartSessionPanes } from "./teardown.js";
 import { followJobs, isJobKey, JobBook, opensOwnTab } from "./jobs.js";
 import { clearResume, HEARTBEAT_MS, MAX_AGENT_PANES, readDashboardConfig, readSlots, writeDashboardConfig, writeJobs, writeOwner } from "./config.js";
-import { followGoalHud, readGoalHud, readSessionAccount, writeHud } from "./hud.js";
+import { followGoalHud, hudTotals, readGoalHud, readSessionAccount, writeHud } from "./hud.js";
 import { isRecord } from "../../shared/data.js";
 import { SessionLogFollower, todosFromPayload } from "./log.js";
 import { readWatchdogState } from "../control/watch-state.js";
@@ -260,7 +260,7 @@ export default function dashboardModule(pi, hub) {
         const usage = ctx.getContextUsage();
         const manager = ctx.sessionManager;
         const raw = typeof manager.getUsageTotals === "function" ? manager.getUsageTotals() : undefined;
-        const num = (value) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+        const lastRunAt = path ? statSync(path, { throwIfNoEntry: false })?.mtimeMs : undefined;
         // Interval callbacks retain the context from session_start.
         const modelContext = ctxRef ?? ctx;
         const thinking = model?.reasoning ? `:${pi.getThinkingLevel()}` : "";
@@ -280,16 +280,12 @@ export default function dashboardModule(pi, hub) {
             host: hostname(),
             sessionId: ctx.sessionManager.getSessionId(),
             cwd: ctx.cwd,
-            ...(path ? { sessionFile: path, lastRunAt: statSync(path, { throwIfNoEntry: false })?.mtimeMs } : {}),
+            ...(path ? { sessionFile: path, lastRunAt } : {}),
             ...(branch ? { branch } : {}),
             ...(extras.memory ? { memory: extras.memory } : {}),
             todos,
             ...(usage ? { context: { tokens: usage.tokens, window: usage.contextWindow, percent: usage.percent } } : {}),
-            totals: {
-                input: num(raw?.input), output: num(raw?.output), cacheRead: num(raw?.cacheRead), cacheWrite: num(raw?.cacheWrite), cost: num(raw?.cost),
-                requests: view?.usage.turns ?? 0,
-                ...(typeof raw?.latestCacheHitRate === "number" ? { latestCacheHitRate: raw.latestCacheHitRate } : {}),
-            },
+            totals: hudTotals(raw, lastRunAt === undefined ? undefined : view?.usage.turns),
             ...(model ? { model: `${model.id}${thinking}`, provider: model.provider, fastMode: (modelContext.effectiveServiceTier ?? modelContext.serviceTier) === "priority" } : {}),
             ...(hostVersion ? { omoVersion: hostVersion } : {}),
             ...(version.available ? { omoUpdateVersion: version.available } : {}),
@@ -599,8 +595,6 @@ export default function dashboardModule(pi, hub) {
         `Notifications: ${config.notify === false ? "off" : "on"}`,
         `Herdr file links: ${config.links === false ? "off" : "on (requires registered omo-open handler)"}`,
     ].join("\n");
-    // The pane views are separate processes running agent-mods' code from disk: this restarts the ones this
-    // session opened, in place, so they show the code on disk now. OmO's /reload is left alone.
     pi.registerCommand("agent-mods", {
         description: "agent-mods for this session only: reload restarts this session's agent tabs that run older code than is on disk",
         argumentHint: "reload",

@@ -1,0 +1,13 @@
+{
+  "sources": [
+    "src/storage/attempts.ts",
+    "src/storage/attempt-authority.ts",
+    "src/storage/attempt-budget.ts",
+    "src/storage/schema.ts",
+    "src/storage/work-schema.ts",
+    "src/storage/work-artifact-schema.ts",
+    "src/storage/work-automation-schema.ts"
+  ],
+  "model": "formal/products/agent-memory-platform/contract.tla.ts",
+  "property": "FencedAttempt"
+}

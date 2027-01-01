@@ -8,9 +8,8 @@ import { scriptHandler } from "../src/modules/herdr/link-handler.ts";
 import { isBundledSource } from "../src/modules/manager/skill-import.ts";
 import { Keychain } from "../src/modules/messaging/keychain.ts";
 import redactionModule from "../src/modules/redaction/index.ts";
-import { registeredEntries } from "../src/modules/setup.ts";
+import { registeredEntries, setupAgentMods } from "../src/modules/setup.ts";
 import { enabledModules } from "../src/shared/modules-config.ts";
-import { moveOldData } from "../src/shared/previous-name.ts";
 
 const made: string[] = [];
 const scratch = (): string => {
@@ -22,42 +21,72 @@ afterEach(() => {
 	for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-test("old data moves once, and a session still writing to the old path reaches the new folder", () => {
+async function register(agentDir: string) {
+	const root = scratch();
+	const calls: string[][] = [];
+	const code = await setupAgentMods(["--replace"], {
+		root, agentDir, write() {},
+		async omo(args) { calls.push([...args]); return 0; },
+	});
+	expect(code).toBe(0);
+	expect(calls.map(args => args[0])).toEqual(["install"]);
+}
+
+test("setup leaves old data alone across repeated registrations and does not link new sessions to it", async () => {
 	const home = scratch();
 	const agent = join(home, ".omo", "agent");
 	mkdirSync(join(agent, "omo-mods"), { recursive: true });
 	mkdirSync(join(home, ".local", "state", "omo-mods"), { recursive: true });
 	writeFileSync(join(agent, "omo-mods", "modules.json"), "mine");
-	expect(moveOldData(agent, home)).toEqual([join(agent, "agent-mods"), join(home, ".local", "state", "agent-mods")]);
-	expect(readFileSync(join(agent, "agent-mods", "modules.json"), "utf8")).toBe("mine");
-	expect(lstatSync(join(agent, "omo-mods")).isSymbolicLink()).toBe(true);
+	const priorHome = process.env.HOME, priorProfile = process.env.USERPROFILE;
+	try {
+		process.env.HOME = home;
+		process.env.USERPROFILE = home;
+		await register(agent);
+		await register(agent);
+	} finally {
+		for (const [key, value] of [["HOME", priorHome], ["USERPROFILE", priorProfile]] as const) {
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
+		}
+	}
+	expect(readFileSync(join(agent, "omo-mods", "modules.json"), "utf8")).toBe("mine");
+	expect(lstatSync(join(agent, "omo-mods")).isSymbolicLink()).toBe(false);
 	writeFileSync(join(agent, "omo-mods", "late"), "late");
-	expect(readFileSync(join(agent, "agent-mods", "late"), "utf8")).toBe("late");
-	expect(moveOldData(agent, home)).toEqual([]);
+	expect(existsSync(join(agent, "agent-mods"))).toBe(false);
+	expect(lstatSync(join(home, ".local", "state", "omo-mods")).isDirectory()).toBe(true);
+	expect(existsSync(join(home, ".local", "state", "agent-mods"))).toBe(false);
 });
 
-test("two folders that both exist are left alone", () => {
+test("two folders that both exist are left alone", async () => {
 	const home = scratch();
 	for (const name of ["omo-mods", "agent-mods"]) {
 		mkdirSync(join(home, name));
 		writeFileSync(join(home, name, "who"), name);
 	}
-	expect(moveOldData(home, home)).toEqual([]);
+	await register(home);
 	expect(readFileSync(join(home, "omo-mods", "who"), "utf8")).toBe("omo-mods");
 	expect(existsSync(join(home, "agent-mods", "who"))).toBe(true);
 });
 
-test("setup sees an install registered under the old name", () => {
+test("setup replaces only current registrations, not a previous local or npm install", async () => {
 	const agent = scratch();
 	mkdirSync(join(agent, "old"));
 	writeFileSync(join(agent, "old", "package.json"), JSON.stringify({ name: "omo-mods" }));
-	writeFileSync(join(agent, "settings.json"), JSON.stringify({ packages: ["./old", "npm:omo-mods@1.0.0"] }));
-	expect(registeredEntries(agent).map((entry) => entry.path)).toEqual([join(agent, "old"), "npm:omo-mods@1.0.0"]);
+	const settings = join(agent, "settings.json");
+	const previous = ["./old", "npm:omo-mods@1.0.0"];
+	const original = JSON.stringify({ packages: previous });
+	writeFileSync(settings, original);
+	await register(agent);
+	expect(readFileSync(settings, "utf8")).toBe(original);
+	writeFileSync(settings, JSON.stringify({ packages: [...previous, "npm:agent-mods@2.0.0"] }));
+	expect(registeredEntries(agent).map((entry) => entry.path)).toEqual(["npm:agent-mods@2.0.0"]);
 });
 
-test("a token stored under the old name is read, moved and removed", async () => {
+test("the active keychain never reads, imports or removes a previous credential", async () => {
 	const items = new Map([["omo-mods.messaging.slack", "xoxp-1-a"]]);
 	const keychain = new Keychain(async ({ args, input }) => {
+		expect([args.join(" "), input].join(" ")).not.toContain("omo-mods");
 		const saved = input?.match(/-s (\S+) -a \S+ -w "([^"]+)"/);
 		if (saved) items.set(saved[1]!, saved[2]!);
 		const name = args[2]!;
@@ -65,17 +94,20 @@ test("a token stored under the old name is read, moved and removed", async () =>
 		if (args[0] === "find-generic-password") return items.has(name) ? { code: 0, stdout: items.get(name)!, stderr: "" } : { code: 44, stdout: "", stderr: "" };
 		return { code: 0, stdout: "", stderr: "" };
 	});
-	expect(await keychain.get("slack")).toBe("xoxp-1-a");
-	expect([...items]).toEqual([["agent-mods.messaging.slack", "xoxp-1-a"]]);
+	expect(await keychain.get("slack")).toBeUndefined();
+	await keychain.set("slack", "xoxp-2-b");
+	expect(await keychain.get("slack")).toBe("xoxp-2-b");
+	await keychain.remove("slack");
+	expect([...items]).toEqual([["omo-mods.messaging.slack", "xoxp-1-a"]]);
 });
 
-test("both environment names switch modules off", () => {
+test("only the current environment name switches modules off", () => {
 	const saved = { now: process.env.AGENT_MODS_DISABLE, old: process.env.OMO_MODS_DISABLE };
 	try {
 		process.env.AGENT_MODS_DISABLE = "usage";
 		process.env.OMO_MODS_DISABLE = "dashboard";
 		const on = enabledModules(["usage", "dashboard", "guard"], { enabled: [], disabled: [] } as never);
-		expect([on.has("usage"), on.has("dashboard"), on.has("guard")]).toEqual([false, false, true]);
+		expect([on.has("usage"), on.has("dashboard"), on.has("guard")]).toEqual([false, true, true]);
 	} finally {
 		for (const [key, value] of [["AGENT_MODS_DISABLE", saved.now], ["OMO_MODS_DISABLE", saved.old]] as const) {
 			if (value === undefined) delete process.env[key];
@@ -84,16 +116,17 @@ test("both environment names switch modules off", () => {
 	}
 });
 
-test("records, bundles and open views from before the rename are still recognised", async () => {
-	expect(["agent-mods (bundled)", "omo-mods (bundled)", "omo-extension (bundled)", "~/mine", undefined].map(isBundledSource)).toEqual([true, true, true, false, false]);
+test("old records, bundles and panes are not owned by the current adapter", async () => {
+	expect(["agent-mods (bundled)", "omo-mods (bundled)", "omo-extension (bundled)", "~/mine", undefined].map(isBundledSource)).toEqual([true, false, true, false, false]);
 	const dir = scratch();
 	mkdirSync(join(dir, "omo-mods-setup"));
 	writeFileSync(join(dir, "omo-mods-setup", "manifest.json"), "{}");
-	expect((await openBundle(dir)).root).toBe(join(dir, "omo-mods-setup"));
-	expect(isSessionPaneView(["bun", "/x/bin/omo-mods.ts", "dashboard", "agent", "--owner", "p1"], "p1")).toBe(true);
+	expect((await openBundle(dir)).root).toBe(join(dir, "agent-mods-setup"));
+	expect(isSessionPaneView(["bun", "/x/bin/omo-mods.ts", "dashboard", "agent", "--owner", "p1"], "p1")).toBe(false);
+	expect(isSessionPaneView(["bun", "/x/bin/agent-mods.ts", "dashboard", "agent", "--owner", "p1"], "p1")).toBe(true);
 });
 
-test("a Linux link handler registered under the old name stays selected, and installing replaces it", async () => {
+test("registering the current Linux link handler leaves the old file untouched", async () => {
 	const data = scratch();
 	const old = join(data, "applications", "omo-mods-open.desktop");
 	mkdirSync(join(data, "applications"));
@@ -103,9 +136,9 @@ test("a Linux link handler registered under the old name stays selected, and ins
 		if (args[0] === "default") current = args[1]!;
 		return current;
 	}, () => "/usr/bin/bun", data);
-	expect(await handler.selected()).toBe(true);
+	expect(await handler.selected()).toBe(false);
 	await handler.register();
-	expect([current, existsSync(old), await handler.selected()]).toEqual(["agent-mods-open.desktop", false, true]);
+	expect([current, readFileSync(old, "utf8"), await handler.selected()]).toEqual(["agent-mods-open.desktop", "old", true]);
 });
 
 test("a resumed session cannot write back a marker that was hidden before the rename", async () => {

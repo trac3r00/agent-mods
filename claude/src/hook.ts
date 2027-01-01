@@ -19,7 +19,7 @@ export async function runHook(name: string | undefined): Promise<number> {
 		if (output && Object.keys(output).length) console.log(JSON.stringify(output));
 		return output ? 0 : 1;
 	} catch (error) {
-		console.log(JSON.stringify({ systemMessage: `claude-mods: ${isRecord(input) ? name : "hook"} failed: ${errorText(error)}` }));
+		console.log(JSON.stringify({ systemMessage: `agent-mods: ${isRecord(input) ? name : "hook"} failed: ${errorText(error)}` }));
 		return 0;
 	}
 }

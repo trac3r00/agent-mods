@@ -34,14 +34,24 @@ function closure(path, graph) {
 
 const FILE_NAME = /["'`]([^\s"'`/]+\.\w+)["'`]/g;
 
-/** `key` names the exact code a test ran on. `open` marks a test that also reads inputs its imports do not show: a folder, the network, or a project file it names only in part. */
-export function identify(path, graph, files, tool, names) {
+function planInputs(graph, files) {
   const settings = [...files.keys()].filter((file) => SETTINGS.test(file));
   const preloads = settings.filter((file) => PRELOADS.test(file))
     .flatMap((file) => [...files.get(file).matchAll(/["'](?:\.\/)?([\w./@-]+\.\w+)["']/g)].map((match) => match[1]).filter((name) => files.has(name)));
-  const used = new Set([...closure(path, graph), ...settings, ...preloads.flatMap((file) => closure(file, graph))]);
+  const shared = [...settings, ...preloads.flatMap((file) => closure(file, graph))];
+  const hashes = new Map();
+  const digest = (file) => {
+    if (!hashes.has(file)) hashes.set(file, files.has(file) ? sha(files.get(file)) : "absent");
+    return `${file} ${hashes.get(file)}`;
+  };
+  return { shared, digest };
+}
+
+/** `key` names the exact code a test ran on. `open` marks a test that also reads inputs its imports do not show: a folder, the network, or a project file it names only in part. */
+export function identify(path, graph, files, tool, names, inputs = planInputs(graph, files), dependencies = closure(path, graph)) {
+  const used = new Set([...dependencies, ...inputs.shared]);
   const reads = (text) => OPEN_INPUT.test(text) || [...text.matchAll(FILE_NAME)].some(([, name]) => names.has(name) && !files.has(name));
-  const key = sha([path, tool, ...[...used].sort().map((file) => `${file} ${files.has(file) ? sha(files.get(file)) : "absent"}`)].join("\n"));
+  const key = sha([path, tool, ...[...used].sort().map(inputs.digest)].join("\n"));
   return { key, used: [...used], open: [...used].some((file) => isTest(file) && reads(files.get(file) ?? "")) };
 }
 
@@ -140,15 +150,25 @@ export function planTests(tests, { graph, files, root, receiptFile }) {
   const receipts = readReceipts(receiptFile);
   const tools = new Map();
   const names = new Set([...files.keys()].map((file) => basename(file)));
+  const inputs = planInputs(graph, files);
+  const beforeRun = new Map();
+  const snapshot = (file) => {
+    if (!beforeRun.has(file)) {
+      const was = stamp(root, file);
+      const current = !files.has(file) || (was !== "absent" && readFileSync(join(root, file), "utf8") === files.get(file));
+      beforeRun.set(file, { file, was, current });
+    }
+    return beforeRun.get(file);
+  };
   return tests.map((path) => {
-    const runner = runnerOf([path, ...closure(path, graph)].map((file) => files.get(file) ?? ""), files.get("package.json"));
+    const dependencies = closure(path, graph);
+    const runner = runnerOf([path, ...dependencies].map((file) => files.get(file) ?? ""), files.get("package.json"));
     if (runner && !tools.has(runner)) tools.set(runner, findTool(runner, root));
     const tool = tools.get(runner);
     if (!tool) return { path, status: "no-runner" };
-    const { key, open, used } = identify(path, graph, files, tool.id, names);
-    const stamps = used.map((file) => [file, stamp(root, file)]);
-    const current = used.every((file) => !files.has(file) || (existsSync(join(root, file)) && readFileSync(join(root, file), "utf8") === files.get(file)));
-    const unchanged = () => current && stamps.every(([file, was]) => stamp(root, file) === was);
+    const { key, open, used } = identify(path, graph, files, tool.id, names, inputs, dependencies);
+    const stamps = used.map(snapshot);
+    const unchanged = () => stamps.every(({ file, was, current }) => current && stamp(root, file) === was);
     const receipt = receipts[key];
     return { path, key, open, unchanged, argv: tool.argv(path), receipt, status: receipt ? "proven" : "unproven" };
   });

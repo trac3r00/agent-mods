@@ -57,7 +57,7 @@ function pluginServers(env: NodeJS.ProcessEnv): string[] {
 }
 
 const isLiteral = (value: unknown): boolean => typeof value === "string";
-const COMMAND = fileURLToPath(new URL("../bin/claude-mods", import.meta.url));
+const COMMAND = fileURLToPath(new URL("../bin/adapter", import.meta.url));
 
 /** OMO-only fields are dropped; the ones Claude Code shares keep their value. A string says why it cannot be copied. */
 function toClaudeServer(name: string, server: Json): Json | string {
@@ -154,9 +154,9 @@ export function applySettings(plan: SettingsPlan, env = process.env): AppliedSet
 	const path = rulePath(env);
 	const current = storedRule(env);
 	const free = current === undefined || current === applied.rule;
-	if (plan.instructions && !free) failed.push({ name: path, reason: "it already exists and was not written by claude-mods, or was edited since" });
+	if (plan.instructions && !free) failed.push({ name: path, reason: "it already exists and was not written by agent-mods, or was edited since" });
 	if (plan.instructions && free) {
-		const content = `<!-- Copied from OMO's global AGENTS.md by claude-mods. Delete this file to undo. -->\n\n${plan.instructions}\n`;
+		const content = `<!-- Copied from OMO's global AGENTS.md by agent-mods. Delete this file to undo. -->\n\n${plan.instructions}\n`;
 		writeAtomically(path, content);
 		applied.rule = digest(content);
 	}

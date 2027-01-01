@@ -113,8 +113,8 @@ export function writeModulesConfig(dataDir: string, config: ModulesConfig, now =
 	return backup;
 }
 
-/** Module ids that load: the profile's set, plus `enabled`, minus `disabled`, minus the `AGENT_MODS_DISABLE` list (`OMO_MODS_DISABLE` still counts). */
-export function enabledModules(all: readonly string[], config: ModulesConfig, envDisable = [process.env.AGENT_MODS_DISABLE, process.env.OMO_MODS_DISABLE].filter(Boolean).join(",")): Set<string> {
+/** Module ids that load: the profile's set, plus `enabled`, minus `disabled`, minus the `AGENT_MODS_DISABLE` list. */
+export function enabledModules(all: readonly string[], config: ModulesConfig, envDisable = process.env.AGENT_MODS_DISABLE ?? ""): Set<string> {
 	const off = new Set([...config.disabled, ...envDisable.split(",").map((id) => id.trim()).filter(Boolean)]);
 	const base = config.profile === "lite" ? all.filter((id) => LITE_MODULES.includes(id)) : all;
 	return new Set([...base, ...config.enabled.filter((id) => all.includes(id))].filter((id) => !off.has(id)));

@@ -1,0 +1,26 @@
+[
+  {
+    "guard": "a failed link keeps the setlist",
+    "file": "app/actions/create-setlist.ts",
+    "from": "if (linked.error) console.error(",
+    "to": "if (linked.error) return { error: \"synthetic\" };\n        if (linked.error) console.error(",
+    "breaks": "failedLinkKeepsTheSetlist",
+    "steps": [
+      "submit",
+      "insertCommits",
+      "linkRejected"
+    ]
+  },
+  {
+    "guard": "the list is refreshed",
+    "file": "app/actions/create-setlist.ts",
+    "from": "    revalidatePath(\"/setlists\");\n",
+    "to": "",
+    "breaks": "createdSetlistExistsAndIsListed",
+    "steps": [
+      "submit",
+      "insertCommits",
+      "linkCommits"
+    ]
+  }
+]

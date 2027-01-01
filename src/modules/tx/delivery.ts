@@ -19,7 +19,7 @@ interface DeliveryInput {
 	readonly policy: Policy;
 }
 
-function refused(text: string, name: string, at = text.toLowerCase().indexOf(name)): boolean {
+export function refused(text: string, name: string, at = text.toLowerCase().indexOf(name)): boolean {
 	const after = text.slice(at + name.length, at + name.length + 22);
 	return at >= 0 && (BEFORE.test(text.slice(Math.max(0, at - 40), at)) || AFTER.test(after) || /^\s*(?:은|는|을|를)?\s*(?:말고|대신|빼고|제외)/.test(after));
 }

@@ -30,7 +30,7 @@
     ]
   },
   "bin": {
-    "agent-mods": "./dist/bin/agent-mods.js"
+    "agent-mods": "./agent-mods.mjs"
   },
   "engines": {
     "node": ">=24.0.0"

@@ -146,7 +146,6 @@ function ownPlace() {
 
 const RUN_ID = /^[a-z0-9][a-z0-9-]{0,47}$/;
 const BLOCKED_MCPS = { mcpServers: { _ast_grep: { enabled: false }, context7: { enabled: false }, grep_app: { enabled: false } } };
-// Run on the runner as: sh -c SANDBOX orch <job dir> <omo args...>. The same isolation agent-mods runner jobs use.
 // umask 077: OmO refuses credential files reached through group- or world-writable folders.
 const SANDBOX = `set -eu
 umask 077

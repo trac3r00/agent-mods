@@ -6,6 +6,10 @@ disable-model-invocation: true
 
 # Orchestrations
 
+For `/mods:orchestrations setup` or runner onboarding during an agent-led
+installation, use [the first-run questions](references/setup.md) and stop.
+Do not run the planning gate, placement or probes for setup.
+
 For `/mods:orchestrations <task>`, the parent plans and judges. Only children edit
 the product. For runner-only status, setup or collection, read the [runner contract](references/runners.md)
 first and stop at the requested operation. No configuration means no runners: say so

@@ -9,7 +9,7 @@ import { posixTest } from "./platform.ts";
 const temp = useTempDir("unified-tla-");
 posixTest("trace conformance never impersonates a bounded proof or accepts contradictory exits", async () => {
 	const { root, plan } = fixture({ "events.agent.json": ["job.ts"] });
-	writeFileSync(join(root, "events.agent.json"), "[]");
+	writeFileSync(join(root, "events.agent.json"), JSON.stringify(["create", "cancel", "cancel"].map((type, i) => ({ seq: i + 1, job: "j", type }))));
 	const binary = join(root, "probe");
 	function probe(exit: number, status: string, at: number) {
 		writeFileSync(binary, `#!/bin/sh
@@ -20,6 +20,8 @@ exit ${exit}
 		return verify(plan, { root, binary });
 	}
 	expect((await probe(0, "conformant", 3))?.status).toBe("conformant");
+	expect((await probe(0, "conformant", 2))?.status).toBe("inconclusive");
+	expect((await probe(1, "violation", 4))?.status).toBe("inconclusive");
 	expect((await probe(0, "conformant", 0))?.status).toBe("inconclusive");
 	expect((await probe(0, "violation", 3))?.status).toBe("inconclusive");
 	expect((await probe(1, "violation", 3))?.status).toBe("violation");
@@ -106,7 +108,7 @@ test("traces", () => {
 });`);
 	const run = async (...flags: string[]) => {
 		const child = Bun.spawn([process.execPath, join(import.meta.dir, "../scripts/formal.ts"), ...flags], {
-			cwd: root, env: { ...process.env, OMO_TLA_BIN: join(root, "checker") }, stderr: "pipe", stdout: "pipe",
+			cwd: root, env: { ...process.env, OMO_TLA_STATE_DIR: join(root, "state"), OMO_TLA_BIN: join(root, "checker") }, stderr: "pipe", stdout: "pipe",
 		});
 		const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
 		return { text: out + err, code };

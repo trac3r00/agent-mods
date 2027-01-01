@@ -2,14 +2,15 @@ import type { AgentBeforeSettleEvent } from "@code-yeongyu/senpi";
 import { posix } from "node:path";
 import { isRecord } from "../../shared/data.ts";
 import { requestBody, visibleText } from "../tx/context.ts";
-import { questionTool, restrictedVerification } from "../tx/flow.ts";
+import { mask } from "../tx/detect.ts";
+import { purpose, questionTool, restrictedVerification, waiting } from "../tx/flow.ts";
 
 type Turn = AgentBeforeSettleEvent["context"]["contextMessages"];
 const RUN = /^(?:bash|eval|powershell|bash_output|run_tests|test)$/;
 const EDIT = /^(?:apply_patch|edit|write)$/;
 const PR_RECEIPT = /\/pull\/(\d+)\b|\bPR\s*#(\d+)\b/gi;
 const PASS = /\b(?:tests? (?:all )?passed|test suite passed)\b|(?:^|[.!]\s+)all tests pass[.!]?$|테스트(?:가|는)?\s*(?:\d+\s*개\s*)?(?:모두\s*|전부\s*)?통과(?:했|함|됐|입니다|[.!]|$)/im;
-const PASSED_COUNT = /\b(\d+)\s+(?:tests?\s+)?pass(?:ed)?\b|\bpass\s+(\d+)\b|테스트\s*(\d+)\s*개\s*(?:모두\s*)?통과/i;
+const PASSED_COUNT = /\b(\d+)[ \t]+(?:tests?[ \t]+)?pass(?:ed)?\b|\bpass[ \t]+(\d+)\b|테스트[ \t]*(\d+)[ \t]*개[ \t]*(?:모두[ \t]*)?통과/i;
 const FAILED = /\b[1-9]\d*\s+(?:tests?\s+)?(?:fail(?:ed|ures?)?|errors?)\b|\b(?:fail|errors?)\s+[1-9]\d*\b|\btests? failed\b|테스트\s*실패/i;
 const NONZERO = /\b(?:exited with code|exit(?:[ _]code)?[:=]?)\s*-?[1-9]\d*\b/i;
 const CREATED = /(?:\b(?:created|added|wrote)\s+(?:the file\s+)?`([^`\n]+)`|`([^`\n]+)`(?:을|를)?\s*(?:생성|작성|추가)(?:했|함|완료))/gi;
@@ -33,6 +34,9 @@ function receipts(text: string) {
 }
 
 const fileKey = (path: string) => posix.normalize(path.replaceAll("\\", "/"));
+const LINT_PASS = /\b(?:lint(?:ing)? (?:passed|clean|ok)|0 warnings? and 0 errors?|no (?:es)?lint (?:warnings or )?errors?)\b|린트\s*통과/i;
+const LINT_FAIL = /\b(?:lint(?:ing)? failed|[1-9]\d* warnings? and \d+ errors?|\d+ warnings? and [1-9]\d* errors?)\b|린트\s*실패/i;
+const UNFINISHED = /\b(?:not (?:yet )?(?:implemented|finished|completed)|still (?:missing|todo)|partially implemented)\b|미구현|미완료|(?:구현|완료|수정)하지\s*(?:않았|못했)|일부만\s*(?:구현|완료)/i;
 
 function evidence(turn: Turn) {
 	const calls = new Map<string, string>();
@@ -40,6 +44,8 @@ function evidence(turn: Turn) {
 	const prs = new Set<string>();
 	let tests: string | undefined;
 	let edited = false;
+	let lint = false;
+	let outstanding = false;
 	for (const message of turn) {
 		if (message.role === "assistant" && Array.isArray(message.content)) {
 			for (const part of message.content) {
@@ -50,14 +56,21 @@ function evidence(turn: Turn) {
 		}
 		if (message.role !== "toolResult") continue;
 		const { toolName, isError } = message;
+		if (toolName === "todo" && !isError) {
+			const progress = /^(\d+)\/(\d+) DONE\b/m.exec(visibleText(message.content));
+			if (progress) outstanding = Number(progress[1]) < Number(progress[2]);
+		}
 		if (!RUN.test(toolName) && !EDIT.test(toolName) && !/(?:open|create)_pull_request/i.test(toolName)) continue;
 		const text = visibleText(message.content);
 		const failed = isError || NONZERO.test(text);
+		if (RUN.test(toolName) && (LINT_PASS.test(text) || LINT_FAIL.test(text) || (isError && /lint/i.test(text))))
+			lint = !failed && !LINT_FAIL.test(text);
 		if (RUN.test(toolName) && (PASSED_COUNT.test(text) || PASS.test(text) || FAILED.test(text) || (isError && /test/i.test(text))))
 			tests = failed || FAILED.test(text) || count(text) === "0" ? undefined : text;
 		if (failed) continue;
 		if (EDIT.test(toolName)) {
 			edited = true;
+			lint = false;
 			tests = undefined;
 			const path = calls.get(message.toolCallId);
 			if (path) files.add(fileKey(path));
@@ -70,14 +83,35 @@ function evidence(turn: Turn) {
 			}
 		}
 	}
-	return { files, prs, tests, edited };
+	return { files, prs, tests, edited, lint, outstanding };
 }
 
-export function reviewReport(turn: Turn, raw: string, report: string, active: ReadonlySet<string>): string | undefined {
+function requestedChecks(request: string) {
+	const clauses = request.split(/[,.!?;\n。！？]+|\bbut\b|\band (?=do not|don't|never|skip)\b/i)
+		.filter(s => !LIMIT.test(s) && !/빼고|없이|생략|\b(?:skip|no)\b/i.test(s));
+	const skipLint = /\b(?:skip|no|without|don't|do not|never)\s+(?:run\s+)?(?:the\s+)?lint\b|린트(?:는|를|도)?\s*(?:금지|없이|빼고|생략|하지\s*마|돌리지\s*마)/i.test(request);
+	return {
+		tests: !restrictedVerification(request) && clauses.some(s => /\b(?:run|execute|and|then|also)\s+(?:the |all |unit )*tests?\b|테스트(?:도|까지|를|는)?\s*(?:해|실행|돌려|진행|수행)/i.test(s)),
+		lint: !skipLint && clauses.some(s => /\b(?:run|and|then|also)\s+(?:(?:npm|bun) run )?lint\b|린트(?:와|랑|도|까지|를|는)?\s*(?:해|실행|돌려|진행|수행|테스트)/i.test(s)),
+	};
+}
+
+function creationTargets(body: string): string[] {
+	const targets: string[] = [];
+	for (const line of body.split("\n")) {
+		const list = /^(?:please\s+)?(?:create|write|add) (?:files? )?(`[^`]+`(?:\s*(?:,\s*(?:and\s+)?|and\s+)`[^`]+`)*)/i.exec(line.trim())?.[1];
+		if (!list) continue;
+		for (const [, path] of list.matchAll(/`([\w./-]+\.[\w-]+)`/g)) if (path) targets.push(fileKey(path));
+	}
+	return targets;
+}
+
+export function reviewReport(turn: Turn, raw: string, report: string, active: ReadonlySet<string>) {
 	const prose = report.replace(/(```|~~~)[\s\S]*?\1|^\s*[|>].*$/gm, "")
 		.split(/(?<=[.!?])\s+|\n/).filter(line => !/다고\s*가정|에\s*따르면|\baccording to (?:the )?user\b/i.test(line)).join("\n");
 	const text = prose.replace(/`[^`\n]*`/g, "");
-	const request = requestBody(raw).replace(/(```|~~~)[\s\S]*?\1|`[^`\n]*`|^\s*>.*$/gm, "");
+	const body = requestBody(raw).replace(/(```|~~~)[\s\S]*?\1|^\s*>.*$/gm, "");
+	const request = mask(body).trim();
 	const question = questionTool(active);
 	const tail = text.trim().split("\n").at(-1) ?? "";
 	const tools = turn.filter(m => m.role === "toolResult");
@@ -88,10 +122,27 @@ export function reviewReport(turn: Turn, raw: string, report: string, active: Re
 	const claims = [...prose.matchAll(CREATED)].map(m => m[1] ?? m[2]).filter(path => path && /\.[\w-]+$/.test(path));
 	const wantsPR = request.split(/[.!?;\n。！？]+/).some(clause => REQUEST_PR.test(clause) && !LIMIT.test(clause));
 	const deferred = /원하시면|다음으로|이제|if you (?:want|like)|next,? I/i.test(text) && /테스트|검증|\b(?:tests?|verify)\b/i.test(text);
-	if (!choice && !claims.length && !wantsPR && !deferred && !PASS.test(text) && !OPENED.test(text)) return;
-	const { tests, files, prs, edited } = evidence(turn);
+	const routed = /<tx-mode [^>]*\bflow="(\w+)"/.exec(raw)?.[1];
+	const flow = purpose(request);
+	const delivery = flow === "deliver" && (!routed || routed === "deliver" || routed === "resume");
+	const checkOnly = (!routed || routed === "deliver") && /^(?:please )?(?:run |execute |린트|테스트)|(?:구현|수정|개선)하고\s*(?:린트|테스트)/i.test(request) && flow === "answer";
+	const audit = (delivery || checkOnly) && !choice && !/[?？]$/.test(tail) && !waiting(text) && !/\b(?:unable|cannot|can't)\b/i.test(text);
+	if (!audit && !choice && !claims.length && !wantsPR && !deferred && !PASS.test(text) && !OPENED.test(text)) return;
+	const { tests, files, prs, edited, lint, outstanding } = evidence(turn);
+	const gaps: string[] = [];
+	if (audit) {
+		const needed = requestedChecks(request);
+		if (needed.tests && !tests) gaps.push("tests");
+		if (needed.lint && !lint) gaps.push("lint");
+		if (delivery && creationTargets(body).some(path => !files.has(path))) gaps.push("requested file creation");
+		if (delivery && outstanding) gaps.push("open todo items");
+		if (delivery && UNFINISHED.test(text)) gaps.push("unfinished implementation");
+		if (delivery && !edited && tools.every(m => /^(read|grep|glob|todo)$/.test(m.toolName)) &&
+			/^(?:done|fixed|implemented|완료(?:했습니다)?|수정했습니다)[.!]?$/i.test(text.trim())) gaps.push("delivery evidence");
+	}
 	const issues: string[] = [];
-	if (PASS.test(text) && (!tests || (count(text) && count(text) !== count(tests)))) issues.push("test result or count");
+	const claimedCount = count(text.replace(/\s+/g, " "));
+	if (PASS.test(text) && (!tests || (claimedCount && claimedCount !== count(tests)))) issues.push("test result or count");
 	if (claims.some(path => path && !files.has(fileKey(path)))) issues.push("file creation");
 	if (OPENED.test(text) && (!prs.size || receipts(text).some(id => id && !prs.has(id)))) issues.push("PR creation or number");
 	const advice: string[] = [];
@@ -101,5 +152,5 @@ export function reviewReport(turn: Turn, raw: string, report: string, active: Re
 		if (wantsPR && !prs.size && !OPENED.test(text)) advice.push("The request appears to include a PR. Check the original scope, authorization and existing PR state. Finish only explicitly authorized work or state the blocker. Ask directly for missing permission.");
 		if (edited && deferred && !tests && !restrictedVerification(request)) advice.push("Do the outstanding authorized verification now or state the blocker.");
 	}
-	if (advice.length) return `${advice.join("\n")}\nRespect all limits. No new permission. Never replay uncertain actions.`;
+	if (advice.length || gaps.length) return { gaps, advice: advice.join("\n") };
 }

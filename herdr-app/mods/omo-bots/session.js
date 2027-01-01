@@ -1,11 +1,3 @@
-// The focused OmO session, for sends that carry its context. agent-mods publishes <dataDir>/dashboard/bots/<terminal>.json
-// per OmO terminal on the current build: {sessionId, updatedAt, bots: [{id, label, adapter, machine?, state, detail?}],
-// deliveries: [{id, botId, text, withContext, state: sending|queued|running|done|failed, reply?, error?, createdAt,
-// updatedAt}]}. It takes requests dropped in <dataDir>/dashboard/requests/<terminal>/<id>.json ({id, action: "bot",
-// op: "send", botId, text, withContext} or {id, action: "bot", op: "insert", deliveryId}) and answers each in
-// <terminal>.result.json {id, ok, error?, at}, keeping only its latest answer. Request writing, answer matching and the
-// focused-session pick follow mods/omo-plugins/main.js. The data folder comes from mods/omo-bots/paths.json (written by
-// the agent-mods installer), else ~/.omo/agent/agent-mods.
 import { appHome, focused, home, panes, readTextFile } from "herdr";
 import { remoteText, sendPanelRequest, liveSession } from "./remote.js";
 import { keepWatching } from "./watch.js";

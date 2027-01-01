@@ -8,7 +8,7 @@ import { secretStore } from "./secret-store.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SELF = fileURLToPath(import.meta.url);
-const SERVICE = "claude-mods-vaultwarden";
+const SERVICE = "agent-mods-claude-vaultwarden";
 const FORMAT = "vw1:";
 const SECRETS = [
   ["client_id", "BW_CLIENTID", "API key client_id"],

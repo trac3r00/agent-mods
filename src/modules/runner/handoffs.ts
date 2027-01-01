@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { readJson, writeJsonAtomic } from "../../shared/data.ts";
-import { configPath, readRunnerConfig } from "./config.ts";
+import { configPath, readRunnerConfig, sshTarget, type RunnerEntry } from "./config.ts";
 import { jobDirectory } from "./jobs.ts";
 import { listPanes, readSpaces, type HerdrPane, type SpaceRecord, spacesPath } from "./launch.ts";
 import { expandSessionPath, probeAll, type RemoteSession, type RunnerStatus, type TodoCount } from "./remote.ts";
@@ -35,6 +35,24 @@ const HANDOFF_WINDOW_MS = 48 * 3_600_000;
 const MAX_HANDOFFS = 6;
 const PROBE_EVERY_MS = 30_000;
 export const RUNNER_STALE_MS = 3 * 60_000;
+const HOST_STALE_MS = 5 * 60_000;
+
+export interface RunnerHost {
+	host: string;
+	reachable: boolean | null;
+	sessions: number | null;
+	liveSessions?: number;
+	detail?: string;
+	computeVia?: string;
+}
+
+function sameRunner(a: RunnerEntry, b: RunnerEntry): boolean {
+	return a.name === b.name && sshTarget(a) === sshTarget(b) && a.computeVia === b.computeVia;
+}
+
+function cachedStatus(statuses: readonly RunnerStatus[], runner: RunnerEntry): RunnerStatus | undefined {
+	return statuses.find(s => sameRunner(s.runner, runner));
+}
 
 /** A process's parent: /proc on Linux runners, else ps. 0 when it is gone. */
 export function parentPid(pid: number): number {
@@ -80,7 +98,7 @@ export function writeStatusCache(dataDir: string, statuses: readonly RunnerStatu
 		const session = host.sessions.find(s => s.id === jobId && s.cwd === remoteDir);
 		const handoff = host.handoffs?.find(h => h.id === jobId && h.cwd === remoteDir);
 		const exitCode = handoff?.exitCode ?? session?.exitCode;
-		const state = !host.up ? "offline" : handoff?.state === "ended" ? (exitCode === 0 ? "completed" : "failed")
+		const state = !host.up ? "offline" : handoff?.state === "ended" ? (!Number.isInteger(handoff.exitCode) ? "unknown" : handoff.exitCode === 0 ? "executed" : "failed")
 			: handoff ? (handoff.alive ? "running" : "interrupted") : session?.live ? "running" : "unknown";
 		return [{ runner, jobId, state, exitCode, checkedAt: host.checkedAt, title: session?.title.slice(0, 160),
 			last: session?.last.slice(0, 320), lastAt: session?.lastAt, todo: session?.todo }];
@@ -98,6 +116,14 @@ export function readRunnerFrame(dataDir: string) {
 }
 
 export type RunnerFrame = ReturnType<typeof readRunnerFrame>;
+
+/** A missing probe can be retried. A probe for a different target must not be used for that retry. */
+export function runnerBinding(frame: RunnerFrame, name: string) {
+	const runner = frame.runners.find(r => r.name === name);
+	const status = frame.cache?.statuses.find(s => s.runner.name === name);
+	if (runner && status && !sameRunner(runner, status.runner)) return { retargeted: true } as const;
+	return { retargeted: false, runner, status } as const;
+}
 
 /** The newest handoffs of the last two days, each matched to its runner session by id, else by its repository folder. */
 export function handoffRows(spaces: readonly SpaceRecord[], statuses: readonly RunnerStatus[], now: number, panes: readonly HerdrPane[] = [], dataDir?: string): RunnerHandoff[] {
@@ -127,7 +153,7 @@ export function handoffRows(spaces: readonly SpaceRecord[], statuses: readonly R
 			repo: basename(space.remoteDir),
 			title: session?.title ?? "",
 			up: status?.up ?? false,
-			live: handoff ? handoff.state === "running" && handoff.alive : session?.live ?? false,
+			live: status?.up === true && !status.error && (handoff ? handoff.state === "running" && handoff.alive : session?.live ?? false),
 			...(session?.workflow ? { workflow: session.workflow } : {}),
 			...(session?.todo ? { todo: session.todo } : {}),
 			lastAt: session?.lastAt ?? space.openedAt,
@@ -166,18 +192,19 @@ export class HandoffWatch {
 	rows(now: number, frame?: RunnerFrame): RunnerHandoff[] {
 		const spaces = readSpaces(spacesPath(this.dataDir)).filter((space) => now - space.openedAt <= HANDOFF_WINDOW_MS);
 		if (spaces.length === 0 && !this.dashboard) return [];
-		const cache = frame ? frame.cache : readStatusCache(this.dataDir);
+		const current = frame ?? readRunnerFrame(this.dataDir);
+		const { cache } = current;
 		if (!this.refreshing && (!cache || now - cache.at >= (this.dashboard ? 60_000 : PROBE_EVERY_MS))) {
-			const names = this.dashboard ? (frame?.runners ?? readRunnerConfig(configPath(this.dataDir)).runners).map((runner) => runner.name) : [...new Set(spaces.map((space) => space.runner))];
+			const names = this.dashboard ? current.runners.map((runner) => runner.name) : [...new Set(spaces.map((space) => space.runner))];
 			this.refreshing = this.probe(names)
 				.then((statuses) => writeStatusCache(this.dataDir, statuses.map((status) => !status.up || status.error
-					? { ...status, sessions: cache?.statuses.find((old) => old.runner.name === status.runner.name)?.sessions ?? status.sessions }
+					? { ...status, sessions: cachedStatus(cache?.statuses ?? [], status.runner)?.sessions ?? status.sessions }
 					: status), now))
 				.catch((error: unknown) => {
 					const config = readRunnerConfig(configPath(this.dataDir));
 					writeStatusCache(this.dataDir, config.runners.filter((runner) => names.includes(runner.name)).map((runner) => ({
 						runner, up: false, error: error instanceof Error ? error.message : String(error),
-						sessions: cache?.statuses.find((status) => status.runner.name === runner.name)?.sessions ?? [], checkedAt: now,
+						sessions: cachedStatus(cache?.statuses ?? [], runner)?.sessions ?? [], checkedAt: now,
 					})), now);
 				})
 				.then(async () => {
@@ -188,15 +215,24 @@ export class HandoffWatch {
 					this.refreshing = undefined;
 				});
 		}
-		return handoffRows(spaces, cache?.statuses ?? [], now, this.panes, this.dataDir);
+		const visible = spaces.filter(space => !runnerBinding(current, space.runner).retargeted);
+		return handoffRows(visible, cache?.statuses ?? [], now, this.panes, this.dataDir);
 	}
 
-	hosts(frame?: RunnerFrame): Array<{ host: string; reachable: boolean; detail?: string; sessions: number }> {
-		const statuses = (frame ? frame.cache : readStatusCache(this.dataDir))?.statuses ?? [];
-		return (frame?.runners ?? readRunnerConfig(configPath(this.dataDir)).runners).map((runner) => {
-			const status = statuses.find((status) => status.runner.name === runner.name);
-			return { host: runner.name, reachable: status?.up ?? false, sessions: status?.sessions.length ?? 0,
-				...(!status ? { detail: "Not checked yet" } : status.error ? { detail: status.error } : {}) };
+	hosts(snapshot?: RunnerFrame | number, at = Date.now()): RunnerHost[] {
+		const now = typeof snapshot === "number" ? snapshot : at;
+		const frame = typeof snapshot === "object" ? snapshot : readRunnerFrame(this.dataDir);
+		const statuses = frame.cache?.statuses ?? [];
+		return frame.runners.map((runner) => {
+			const status = cachedStatus(statuses, runner);
+			const host = { host: runner.name, ...(runner.computeVia ? { computeVia: runner.computeVia } : {}) };
+			if (!status || !Number.isFinite(status.checkedAt) || now - status.checkedAt > HOST_STALE_MS) {
+				return { ...host, reachable: null, sessions: null, detail: status ? "Check expired" : "Not checked yet" };
+			}
+			if (!status.up || status.error || runner.computeVia || !Array.isArray(status.sessions)) {
+				return { ...host, reachable: status.up, sessions: null, ...(status.error ? { detail: status.error } : {}) };
+			}
+			return { ...host, reachable: true, sessions: status.sessions.length, liveSessions: status.sessions.filter(s => s.live).length };
 		});
 	}
 

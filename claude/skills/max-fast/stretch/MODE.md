@@ -161,5 +161,5 @@ Invoke: `/mods:max-fast stretch <task>`.
 Example: `/mods:max-fast stretch make the config loader 100x faster`.
 A request for a small, safe fix is a near miss; do it without this mode.
 
-In the original omo-mods package an executed bench unit covered the speed axis;
+In the original agent-mods package an executed bench unit covered the speed axis;
 the size axis had none. This port has not been benchmarked.

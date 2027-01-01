@@ -92,7 +92,7 @@ test("a goal follows Claude's own notices and disappears when it is cleared", ()
 	expect(claudeHome([...rows, ...said(3, "/goal", "clear", "Goal cleared: ship it")]).read("hud").hud.goal).toBeNull();
 });
 
-test("teams, orchestrations and runner jobs come from the run folders claude-mods writes", () => {
+test("teams, orchestrations and runner jobs come from the run folders agent-mods writes", () => {
 	const mods = "config/skills/mods", run = "work/.claude/mods/orchestrations/login";
 	const { work } = claudeHome([], {
 		[`${mods}/.claude-plugin/plugin.json`]: { name: "mods" }, [`${mods}/skills/swarm/SKILL.md`]: "x", [`${mods}/skills/orchestrations/SKILL.md`]: "x",

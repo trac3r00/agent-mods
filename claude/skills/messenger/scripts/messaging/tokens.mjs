@@ -16,9 +16,8 @@ export function parseToken(service, input) {
 		default: return unreachable(service);
 	}
 }
-const SERVICE = "claude-mods.messaging";
-/** The OmO mods' name now and before the rename; a token moves to the new one when the OmO side first reads it. */
-const OMO_NAMES = ["agent-mods", "omo-mods"];
+const SERVICE = "agent-mods.claude.messaging";
+const OMO_SERVICE = "agent-mods.messaging";
 const copyCommand = (read, service) => `${read} | ${CLI} ${service} login`;
 
 /** Windows and Linux: the vaultwarden skill's secret store. */
@@ -49,15 +48,12 @@ export class FileTokens {
 	/** The user's command to copy a token agent-mods left in the desktop keyring; its files under ~/.omo are never opened. */
 	async omoCopyCommand(service) {
 		if (this.platform !== "linux") return undefined;
-		for (const name of OMO_NAMES) {
-			const args = ["lookup", "service", `${name}.messaging`, "account", service];
-			const found = await this.run({ command: "secret-tool", args }).catch(error => {
-				if (error instanceof MessagingError || error?.code === "ENOENT" || error?.constructor === Error) return undefined;
-				throw error;
-			});
-			if (found?.code === 0 && found.stdout) return copyCommand(`secret-tool ${args.join(" ")} | base64 -d`, service);
-		}
-		return undefined;
+		const args = ["lookup", "service", OMO_SERVICE, "account", service];
+		const found = await this.run({ command: "secret-tool", args }).catch(error => {
+			if (error instanceof MessagingError || error?.code === "ENOENT" || error?.constructor === Error) return undefined;
+			throw error;
+		});
+		return found?.code === 0 && found.stdout ? copyCommand(`secret-tool ${args.join(" ")} | base64 -d`, service) : undefined;
 	}
 }
 
@@ -70,7 +66,7 @@ export class Keychain {
 		this.run = run;
 	}
 	async get(service) {
-		const result = await this.run({ command: "/usr/bin/security", args: ["find-generic-password", "-s", `${SERVICE}.${service}`, "-a", "claude-mods", "-w"] });
+		const result = await this.run({ command: "/usr/bin/security", args: ["find-generic-password", "-s", `${SERVICE}.${service}`, "-a", "agent-mods", "-w"] });
 		if (result.code === 44) return undefined;
 		if (result.code !== 0) throw new MessagingError("keychain", "Cannot read Keychain. Unlock it and allow security access; this is not a missing token.");
 		return parseToken(service, result.stdout);
@@ -79,7 +75,7 @@ export class Keychain {
 		const token = parseToken(service, input);
 		const result = await this.run({
 			command: "/usr/bin/security", args: ["-i"],
-			input: `add-generic-password -U -s ${SERVICE}.${service} -a claude-mods -w "${token}"\n`,
+			input: `add-generic-password -U -s ${SERVICE}.${service} -a agent-mods -w "${token}"\n`,
 		});
 		if (result.code !== 0) {
 			throw new MessagingError("keychain", "Keychain login failed. Unlock your login keychain and try again.");
@@ -87,16 +83,13 @@ export class Keychain {
 		return "macOS Keychain";
 	}
 	async remove(service) {
-		const result = await this.run({ command: "/usr/bin/security", args: ["delete-generic-password", "-s", `${SERVICE}.${service}`, "-a", "claude-mods"] });
+		const result = await this.run({ command: "/usr/bin/security", args: ["delete-generic-password", "-s", `${SERVICE}.${service}`, "-a", "agent-mods"] });
 		if (result.code !== 0 && result.code !== 44) throw new MessagingError("keychain", "Cannot remove the token from Keychain. Unlock it and try again.");
 	}
 	/** The user's command to copy a token agent-mods stored; this only checks that the item exists (no -w). */
 	async omoCopyCommand(service) {
-		for (const name of OMO_NAMES) {
-			const args = ["find-generic-password", "-s", `${name}.messaging.${service}`, "-a", name];
-			const found = await this.run({ command: "/usr/bin/security", args });
-			if (found.code === 0) return copyCommand(`security ${args.join(" ")} -w`, service);
-		}
-		return undefined;
+		const args = ["find-generic-password", "-s", `${OMO_SERVICE}.${service}`, "-a", "agent-mods"];
+		const found = await this.run({ command: "/usr/bin/security", args });
+		return found.code === 0 ? copyCommand(`security ${args.join(" ")} -w`, service) : undefined;
 	}
 }

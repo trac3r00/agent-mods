@@ -96,7 +96,7 @@ function started(cwd: string, env: NodeJS.ProcessEnv): HookOutput {
 	const [latest] = ready;
 	const notes: string[] = [];
 	if (latest) notes.push(`OMO: "${titleOf(latest)}" (${ago(latest.lastActivityMs)}) is ready here. Type /resume to continue it${ready.length > 1 ? `, or pick one of ${ready.length - 1} more` : ""}.`);
-	if (problems.length) notes.push(`OMO: ${problems.length} thing${problems.length === 1 ? "" : "s"} could not be brought over. Run claude-mods sync to see why.`);
+	if (problems.length) notes.push(`OMO: ${problems.length} thing${problems.length === 1 ? "" : "s"} could not be brought over. Run agent-mods claude sync to see why.`);
 	return notes.length ? { systemMessage: notes.join("\n") } : {};
 }
 

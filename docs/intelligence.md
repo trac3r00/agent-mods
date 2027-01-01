@@ -1,5 +1,21 @@
 # agent-mods Intelligence
 
+## Find the decision
+
+| Question | Current owner | First check |
+| --- | --- | --- |
+| Why is there no prompt layer? | `src/modules/registry.ts`, `src/modules/intelligence/index.ts` | `/mods modules list`; distinguish a disabled profile from a pending reload |
+| Which instructions apply to this model? | `src/modules/intelligence/profiles.ts` | Compare the resolved profile, local files and workspace trust before changing routing |
+| Why was an answer returned for another check? | `src/modules/intelligence/open-ends.ts` and `report.ts` | Compare the claim with visible evidence from this request; see `test/turn-proof.test.mjs` |
+| Why did an edit trigger a model check? | `formal/models.json` and `src/modules/intelligence/formal-hook.ts` | Check the mapped source, result and cache label using the [verification guide](unified-tla.md) |
+| Why did a test file run at turn end? | `src/modules/harness/tests.ts` | Separate the harness queue budget from a test timeout; see [contributor checks](../CONTRIBUTING.md#choose-the-narrowest-check-first) |
+
+The numbered sections below record changes to earlier prompts and experiments.
+Use the current source and your selected profile to diagnose a live session;
+do not combine prompts or add up measurements from different versions.
+
+## Default behavior
+
 Intelligence replaces the native behavioral core with shared agent-mods rules
 on every model. Fourteen profiles add model-specific instructions:
 Claude Opus and Sonnet 5.5 and 5.6, Fable 5.1 and 5.2 (the latter also used for Mythos 5.2),
@@ -12,11 +28,17 @@ Use `/mods modules list` to check the selection. To turn it off, run
 `/mods modules off intelligence`. To turn it back on, including under `lite`,
 run `/mods modules on intelligence`. Start a new session or run `/mods reload`
 after a change. Selecting `full` or `lite` resets individual overrides.
-`OMO_MODS_DISABLE=intelligence` takes precedence over both profiles.
+`AGENT_MODS_DISABLE=intelligence` takes precedence over both profiles.
 
 ## Write your own system prompt
 
 The versioned defaults live in `src/modules/intelligence/profiles.ts`.
+`loadProfiles` reads the shared text and model overrides once per extension
+load. A missing or whitespace-only override uses the built-in text.
+When `profileFor` finds no tuned profile, the caller uses the common one.
+Project-specific adjustments in `projectProfile` only run in a trusted
+workspace. A prompt override does not grant trust.
+
 Create any of these UTF-8 files under `<agentDir>/agent-mods/intelligence/`
 (normally `~/.omo/agent/agent-mods/intelligence/`) and run `/mods reload`:
 
@@ -73,10 +95,15 @@ actions in selected replays (§6.5.3.2). These motivate the safeguards above,
 not estimates of OmO failure rates. `bun bench/intelligence.ts` checks prompt
 assembly offline, not model behavior.
 
-## Check the report before it is final
+## Check the request and report before the turn ends
 
-When a reply that used tools admits something was not checked, the `agent_before_settle` hook sends the agent back once
-for that request, before the turn ends. It must:
+Before finishing a delivery, the agent compares the original request and its corrections with observed results.
+Passing lint and tests alone does not establish that the feature works. The `agent_before_settle` hook also checks
+the latest request against the tools in that turn. It can catch an omitted test or lint run, an open todo count,
+a missing file from an explicit creation list such as ``Create `a.ts` and `b.ts` ``, or an admission of partial work.
+An edit invalidates earlier test and lint results. The hook does not run project commands or contact a separate judge.
+
+When a reply that used tools admits something was not checked, the hook sends the agent back once. It must:
 
 1. check the open items the request or its own change depends on, or name what prevents it (spending, sending, publishing,
    deleting, a limit you set, work still running)
@@ -85,12 +112,24 @@ for that request, before the turn ends. It must:
 4. send the whole report again
 
 You see both reports. The first one is not hidden. Text in tables, block quotes and code does not count as an admission.
-The English/Korean hook also checks concrete claims against this request's tool results. A test pass or count needs
-matching output, a named file creation needs a corresponding write or addition, and a PR number needs a receipt.
-An omitted requested PR or deferred verification can prompt follow-through. A code edit alone never authorizes publishing.
-Unresolved choices go back to an active question tool. Permission requests stay in chat. TX and this review share
-one retry when the previous review is present. These are reminders, not proof: incomplete or misleading output
-can fool the check, and it cannot verify arbitrary facts or test coverage.
+The English/Korean hook also checks a few concrete claims even without an admission:
+
+- A test pass or count needs matching run output from this request. A read or failed tool is not a passing run.
+  A named file creation such as ``Created `src/a.ts` `` needs a matching edit. A PR number needs a matching receipt.
+- If a requested PR is missing, check scope, permission and existing state before acting. A code edit alone never
+  authorizes publishing. A deferred verification after edits can also trigger the check.
+- A material choice left in prose, or an assumed answer after “ask me before choosing”, goes back to an active
+  question tool. Permission requests stay in chat.
+
+TX and this hook share a limit of two automatic continuations per request. The second needs both a new edit or
+execution result after the first and an outstanding delivery gap. An abort, queued input or another continuation
+takes priority. The follow-up names missing evidence, asks the agent to plan the next check and points it to
+`max-test` or `max-build` when available. On a persistent gap it can suggest high effort and, if delegation is
+permitted, an available `ultrabrain` or successor `deep` task. This is guidance, not a model setting change,
+an automatic task launch or permission to spend. It does not wait for later `agent_end` background harness results.
+
+These are prompts to verify, not proof. Truncated or aggregated output can cause a reminder, and text in command
+output can resemble evidence. The hook cannot decide whether a test covers the change or verify arbitrary facts.
 
 **Why at the end.** In 120 local sessions (2026-12-24) only 2 of 137 requests with edits started editing before looking at
 anything, so a gate before the first edit would add waiting and fix little. About 1 in 10 reports admitted an unchecked item.
@@ -223,14 +262,28 @@ both arms satisfy the behavioral checks; calibration isn't a model score.
 
 ## unified-TLA: bounded verification
 
+[Limits, cached verdicts, native replays and product checks](unified-tla.md) are
+described separately. Checks run one at a time per host. A check that does not
+fit is `deferred`, which means not checked and makes the CLI exit nonzero. An
+unchanged, completed search is shown as `(cached)`.
+
 For TS/JS where operation order matters, identify the transition and its
 invariant before modeling. A queue accepting cancelled work is a candidate.
 A button label or a type rename is not. This is neither lint nor a language
 server. The prompt suggests what to model; the hook executes only explicitly
 mapped models, never arbitrary changed TS files.
 
-Run `bun run unified-TLA` for all models or `bun run unified-TLA --changed src/queue.ts`
-for mapped changes. The CLI, local CI and trusted edit hook share one plan and
+Use `agent-mods graph FILE` or `/harness graph FILE` in a trusted checkout
+to see source references, tests and mappings. At the Git root,
+`bun run unified-TLA --explain --changed FILE` shows the same
+[impact graph](unified-tla.md#inspect-a-working-tree-without-running-a-checker).
+Indirect candidates are review suggestions, not checks.
+
+Run `bun run unified-TLA` for all models. For one mapped change, try
+`bun run unified-TLA --replay --changed src/modules/runner/onboarding.ts`.
+It selects `FirstRunnerRegistration` and `test/runner-onboarding.test.ts`.
+The queue paths in the example below are illustrative, not files to create.
+The CLI, local CI and trusted edit hook share one plan and
 one report. Each distinct model runs once, even when several inputs change.
 Model counts are not counts of properties. A violation takes precedence over
 incomplete checks, which remain visible. No match means skipped, not verified.
@@ -273,6 +326,10 @@ Only a selected trace starts `~/Developer/agent-tla/bin/agent-tla check`
 or the absolute executable in `OMO_AGENT_TLA_BIN`. This is a separate local
 project, not an npm engine: `--update` does not install it. `conformant`
 means a single observed execution matched the rules, never a bounded proof.
+The checker must account for the entire nonempty array on success; a violation
+must point to an event in it. `trace=` is the recording's label, not a checked
+invariant. Source edits select a recording but do not regenerate its events
+or execute the mapped code. A recording cannot itself be a `combines` model.
 A successful combination of traces and bounded models reports `passed`.
 Absent tools, malformed output, gaps and contradictory exit codes are
 inconclusive. The hook never contacts a runner or captures live events.
@@ -431,6 +488,7 @@ unrelated-path skip. No model choice depends on `async` keywords.
   no reported skipped exports. This says nothing about unstated properties.
 * `violation`: inspect the trace, replay it against the actual implementation,
   then fix the responsible model or implementation and rerun both checks.
+* `deferred`: not checked, because the host was busy or the time was used up.
 * `inconclusive`: missing checker, invalid input, skipped exports, a clean
   search of a TLA-ts model that uses `await`, incomplete output, cancellation or a limit (30 seconds and 256 KiB per stream per
   model). The CLI and CI reject both violations and inconclusive checks.

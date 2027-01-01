@@ -71,6 +71,19 @@ test("runner snapshots identify sessions, match home-relative handoffs, and publ
 	expect(canPullRunner(f.dataDir, "r:missing", "/local/repo")).toBe(false);
 });
 
+test("unknown, stale and retargeted hosts are not reported as down or live", () => {
+	const f = fixture();
+	const watch = new HandoffWatch(f.dataDir);
+	writeStatusCache(f.dataDir, [{ ...f.status, sessions: [f.session, { ...f.session, id: "previous", live: false }] }], 100);
+	expect(watch.hosts(100)[0]).toMatchObject({ sessions: 2, liveSessions: 1 });
+	expect(watch.hosts(100)[1]).toMatchObject({ reachable: null, sessions: null });
+	expect(watch.hosts(400_000)[0]).toMatchObject({ reachable: null, sessions: null });
+	writeStatusCache(f.dataDir, [{ ...f.status, runner: { name: "r", host: "other" } }], 100);
+	expect(watch.hosts(100)[0]).toMatchObject({ reachable: null, sessions: null });
+	const offline = { ...f.status, up: false, error: "disconnected" };
+	expect(handoffRows([f.space], [offline], 100)[0]).toMatchObject({ live: false, failed: true });
+});
+
 test("dashboard probes all configured hosts without handoffs and reuses cache for sixty seconds", async () => {
 	const f = fixture();
 	writeFileSync(join(f.dataDir, "runner", "spaces.json"), "[]");
@@ -82,9 +95,9 @@ test("dashboard probes all configured hosts without handoffs and reuses cache fo
 	expect(asked).toEqual([["r", "empty"]]);
 	ready.resolve([f.status, { runner: { name: "empty" }, up: false, error: "ssh unavailable", sessions: [], checkedAt: 60_100 }]);
 	await watch.settled();
-	expect(watch.hosts()).toEqual([
-		{ host: "r", reachable: true, sessions: 1 },
-		{ host: "empty", reachable: false, detail: "ssh unavailable", sessions: 0 },
+	expect(watch.hosts(60_100)).toEqual([
+		{ host: "r", reachable: true, sessions: 1, liveSessions: 1 },
+		{ host: "empty", reachable: false, detail: "ssh unavailable", sessions: null },
 	]);
 	watch.rows(120_099);
 	expect(asked).toHaveLength(1);
@@ -254,6 +267,37 @@ test.each([0, 7])("runner launch wrapper atomically records the real process exi
 		expect(readdirSync(dir)).toEqual(["fixture.json"]);
 	} finally {
 		if (child.exitCode === null) { child.kill(); await child.exited; }
+	}
+});
+
+posixTest.each([
+	["7 0\n", { worker: 7, tee: 0 }],
+	["255 141\n", { worker: 255, tee: 141 }],
+	[undefined, undefined],
+	["", undefined],
+	["7\n", undefined],
+	["7 0", undefined],
+	["0 14", undefined],
+	["7 256\n", undefined],
+	["07 0\n", undefined],
+	["-1 0\n", undefined],
+	["7  0\n", undefined],
+	["7 0 1\n", undefined],
+	["7 0\n1\n", undefined],
+	["7 0\n{", undefined],
+	[',"exitCode":0 }\n', undefined],
+] as const)("a receipt takes pipeline statuses %j only when complete and canonical", async (content, pipeline) => {
+	const f = fixture();
+	const file = join(f.dataDir, "pipeline");
+	if (content !== undefined) writeFileSync(file, content);
+	for (const shell of ["sh", "bash"]) {
+		const child = Bun.spawn([shell, "-c", trackedRemoteCommand("exit 7", "fixture", "/repo", undefined, file)], {
+			env: { ...process.env, HOME: f.dataDir }, stdout: "ignore", stderr: "ignore",
+		});
+		expect(await child.exited).toBe(7);
+		const receipt = JSON.parse(readFileSync(join(f.dataDir, ".omo/agent/runner-handoffs/fixture.json"), "utf8"));
+		expect(receipt).toMatchObject({ id: "fixture", state: "ended", exitCode: 7 });
+		expect(receipt.pipeline).toEqual(pipeline);
 	}
 });
 

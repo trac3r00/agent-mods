@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import type { TaskState } from "../activity/collect.ts";
-import type { RunnerHandoff } from "../runner/handoffs.ts";
+import type { RunnerHandoff, RunnerHost } from "../runner/handoffs.ts";
 import { dashboardDir, writeSnapshot } from "./config.ts";
 import { todoProgress } from "./log.ts";
 import { agentLabel, type SubagentView } from "./render.ts";
@@ -56,7 +56,7 @@ export interface RosterSnapshot {
 	updatedAt: number;
 	subagents: RosterAgent[];
 	runners: RosterRunner[];
-	runnerHosts?: Array<{ host: string; reachable: boolean; detail?: string; sessions: number }>;
+	runnerHosts?: RunnerHost[];
 	dags?: RosterDag[];
 }
 

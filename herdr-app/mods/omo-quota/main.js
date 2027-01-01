@@ -1,7 +1,3 @@
-// Quota: every provider account agent-mods tracks, in two tabs. Subscriptions: each limit window as a bar with a
-// pace marker, the account's tier, forecast and cooldown, its paid headroom (Codex credits, Claude extra usage) and
-// reset credits, and the provider's service status. APIs: local spend,
-// Console budgets and balances. Reads agent-mods' usage folder (snapshot.json, state.json, routing.json, status.json).
 
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -110,8 +106,6 @@ export default class OmoQuota extends View {
       this.dir = `${this.root}/usage`;
       await this.load(cx);
       this.checkUsage = keepWatching(cx, this.dir, (changed, cx) => (!changed || changed.some((p) => /\/(snapshot|state|routing|status)\.json$/.test(p)) ? this.load(cx) : null));
-      // The OmO folder holds every session's files, so a busy one can send a root batch often: pins are read again
-      // for one at most every QUIET_MS (each read runs the agent-mods CLI).
       this.checkAuth = keepWatching(cx, `${this.root}/..`, (changed, cx) => {
         if (changed ? !changed.some((p) => /\/auth\.json$/.test(p)) : Date.now() - this.pinsAt < QUIET_MS) return null;
         return this.loadPins(cx);

@@ -11,7 +11,7 @@ const PERFORMANCE = /최적화|성능\s*개선|속도\s*개선|\b(?:optimi[zs]e|
 const BUILD = /만들어|구현\s*(?:해|ㄱㄱ)|개발해|\b(?:build|implement|create)\b/i;
 const LIBRARY_DOCS = /\b(?:latest|current|official|versioned)\s+(?:[\w.-]+\s+){0,2}(?:docs|documentation)\b|(?:최신|공식)\s*(?:라이브러리|프레임워크|sdk|api)\s*문서/i;
 const SPECIALIST = new Set(["finish-pr", "init", "moffice", "messenger", "notes", "mac-apps", "reorient", "eli5"]);
-function refused(text, name, at = text.toLowerCase().indexOf(name)) {
+export function refused(text, name, at = text.toLowerCase().indexOf(name)) {
     const after = text.slice(at + name.length, at + name.length + 22);
     return at >= 0 && (BEFORE.test(text.slice(Math.max(0, at - 40), at)) || AFTER.test(after) || /^\s*(?:은|는|을|를)?\s*(?:말고|대신|빼고|제외)/.test(after));
 }

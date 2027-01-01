@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Plans and cuts agent-mods releases (policy: docs/releasing.md, "Versioning").
 //
 //   node scripts/release.mjs plan [--json] [--urgent] [--batch-days N]
 //   node scripts/release.mjs cut  [--dry-run] [--urgent] [--batch-days N] [--push]

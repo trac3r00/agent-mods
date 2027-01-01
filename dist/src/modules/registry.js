@@ -1,3 +1,5 @@
+import { changeModules, enabledModules, readModulesConfig, writeModulesConfig } from "../shared/modules-config.js";
+import { runnerUnavailable } from "./runner/config.js";
 export const MODULE_INFO = [
     { id: "guard", description: "Checks the engine seams on start and switches off only what an OmO update broke (/mods health)" },
     { id: "usage", description: "Quota-aware account routing, usage tracker, and dashboard (/usage)" },
@@ -29,8 +31,23 @@ export const MODULE_INFO = [
     { id: "review", description: "Interactive local document comments sent once to the originating session (/review)" },
     { id: "worktrees", description: "Automatic worktree spaces for new sessions and parallel agents with diff review and merge (/parallel)" },
     { id: "console", description: "Setup tab in the /mods console: models and roles, providers and accounts, modules, setup export/import (/mods setup)" },
-    { id: "runner", description: "Heavy work on remote omo-runner hosts: status, run/resume in a Herdr space, pull results, session switcher pane (/runner)" },
+    { id: "runner", description: "Remote jobs and sessions (/runner). Requires a host: agent-mods runner setup wizard" },
 ];
+export function activeModules(dataDir, ids, config) {
+    const active = enabledModules(ids, config);
+    if (active.has("runner") && runnerUnavailable(dataDir))
+        active.delete("runner");
+    return active;
+}
+export function saveModuleSelection(dataDir, words, ids) {
+    const updated = changeModules(readModulesConfig(dataDir), words, ids);
+    if (words[0] === "on" && words.includes("runner")) {
+        const reason = runnerUnavailable(dataDir);
+        if (reason)
+            throw new RangeError(reason);
+    }
+    return writeModulesConfig(dataDir, updated);
+}
 export const MODULE_LOADERS = {
     guard: () => import("./guard/index.js"),
     usage: () => import("./usage/index.js"),

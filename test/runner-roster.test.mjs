@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { DEFAULT_CONFIG, writeRunnerConfig } from "../src/modules/runner/config.ts";
 import { HandoffWatch, statusCachePath, writeStatusCache } from "../src/modules/runner/handoffs.ts";
-import { canPullRunner, runnerRoster } from "../src/modules/dashboard/runner-requests.ts";
+import { applyRunnerRequest, canPullRunner, runnerRoster } from "../src/modules/dashboard/runner-requests.ts";
 
 function fixture(t) {
 	const root = fs.mkdtempSync(join(tmpdir(), "runner-roster-"));
@@ -46,7 +46,7 @@ test("all runner rows, host counts and pull eligibility come from one fresh snap
 		syncBuiltinESMExports();
 		const first = runnerRoster(watch, root, "/local/repo", 100);
 		assert.deepEqual(first.runners.map(row => row.canPull), Array(6).fill(true));
-		assert.deepEqual(first.runnerHosts, [{ host: "fixture", reachable: true, sessions: 6 }]);
+		assert.deepEqual(first.runnerHosts, [{ host: "fixture", reachable: true, sessions: 6, liveSessions: 0 }]);
 		assert.deepEqual([...reads.values()], [1, 1]);
 		writeStatusCache(root, [{ ...status, up: false, error: "link lost" }], 101);
 		const offline = runnerRoster(watch, root, "/local/repo", 101);
@@ -78,4 +78,40 @@ test("a missing status file stays unknown during a shared probe, then recovers",
 	await watch.settled();
 	assert.equal(frame().runners[0].canPull, true);
 	assert.equal(probes, 1);
+});
+
+test("a late probe for a reused runner name cannot expose sessions or authorize a queued request", async t => {
+	const { root, config, status } = fixture(t);
+	const pending = Promise.withResolvers();
+	const watch = new HandoffWatch(root, () => pending.promise, true, async () => []);
+	const cwd = "/local/repo";
+	const runnerId = "fixture:s0";
+	const configure = runner => writeRunnerConfig(config, { ...DEFAULT_CONFIG, runners: [runner] });
+	configure({ name: "fixture", host: "fixture" });
+	const first = runnerRoster(watch, root, cwd, 60_100);
+	assert.equal(first.runners[0].canPull, true);
+	const replacement = { name: "fixture", host: "other" };
+	configure(replacement);
+	pending.resolve([{ ...status, checkedAt: 60_100 }]);
+	await watch.settled();
+
+	let attempts = 0;
+	const exec = async () => { attempts++; return { code: 1, stdout: "", stderr: "unexpected remote call" }; };
+	const checkBlocked = async () => {
+		const stale = runnerRoster(watch, root, cwd, 60_101);
+		assert.deepEqual(stale.runners.map(row => row.id), []);
+		assert.equal(canPullRunner(root, runnerId, cwd), false);
+		assert.equal(stale.runnerHosts[0].reachable, null);
+		for (const op of ["pull", "log", "retry"]) {
+			await assert.rejects(applyRunnerRequest({ action: "runner", op, runnerId }, { dataDir: root, cwd, exec }));
+		}
+		assert.equal(attempts, 0);
+	};
+	await checkBlocked();
+	configure({ name: "fixture", computeVia: "relay" });
+	await checkBlocked();
+
+	configure(replacement);
+	writeStatusCache(root, [{ ...status, runner: replacement, checkedAt: 60_102 }], 60_102);
+	assert.equal(runnerRoster(watch, root, cwd, 60_102).runners[0].canPull, true);
 });

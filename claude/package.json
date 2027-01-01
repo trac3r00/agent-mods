@@ -1,5 +1,5 @@
 {
-  "name": "claude-mods",
+  "name": "@agent-mods/claude",
   "version": "0.1.0",
   "private": true,
   "description": "Work skills for Claude Code, and OMO sessions, memory and settings that continue in it.",
@@ -8,9 +8,6 @@
   "author": "trac3r00 (https://github.com/trac3r00)",
   "engines": {
     "node": ">=22.18.0"
-  },
-  "bin": {
-    "claude-mods": "./bin/claude-mods"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

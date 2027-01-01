@@ -4,6 +4,7 @@ import { isApiProvider } from "./insights.js";
 import { currentCapBreach } from "./runtime.js";
 import { selector, subscriptionLane } from "./subscription-fallback.js";
 import { taskQuota } from "./task-quota.js";
+import { loadSwarmCheck } from "./swarm.js";
 const thinking = /:(off|minimal|low|medium|high|xhigh|max)$/i;
 function split(raw, available) {
     const suffix = available.has(raw) ? "" : raw.match(thinking)?.[0] ?? "";
@@ -88,10 +89,35 @@ function openView(registry) {
 const views = new WeakMap();
 export function registerTaskRouting(pi, rt) {
     const sessions = new Map();
+    const swarms = new Map();
+    pi.on("before_agent_start", async (event, ctx) => {
+        if (event.preview)
+            return;
+        const id = ctx.sessionManager.getSessionId();
+        swarms.delete(id);
+        if (!event.prompt.includes('<skill-instruction name="swarm"'))
+            return;
+        const turn = {};
+        swarms.set(id, turn);
+        const invocation = (await loadEngine()).parseSkillBlock(event.prompt);
+        if (!invocation?.skills.some(skill => skill.name === "swarm")) {
+            if (swarms.get(id) === turn)
+                swarms.delete(id);
+            return;
+        }
+        turn.check = await loadSwarmCheck();
+    }, { previewSafe: true });
     const dispatch = (ctx, id) => sessions.get(ctx.sessionManager.getSessionId())?.get(id);
     pi.on("tool_call", async (event, ctx) => {
         if (event.toolName !== "task" || !isRecord(event.input))
             return;
+        const input = event.input;
+        const items = Array.isArray(input.tasks) ? input.tasks.filter(isRecord) : [input];
+        const sessionId = ctx.sessionManager.getSessionId();
+        const swarm = swarms.get(sessionId);
+        if (swarm && items.some(item => (item.category ?? input.category) !== "quick"
+            || (item.model ?? input.model) !== undefined || (item.subagent_type ?? input.subagent_type) !== undefined))
+            return { block: true, reason: "Swarm workers require category quick, including retries. Use the checked swarm batch without a model or agent override, or keep the decision with the lead." };
         const { store, analytics } = rt.init(ctx).parts;
         const config = store.config();
         const now = Date.now();
@@ -101,13 +127,16 @@ export function registerTaskRouting(pi, rt) {
             accounts: store.snapshot().accounts, config, now,
             capped: currentCapBreach(analytics, config.spendCap, now) !== undefined,
         }, registry.getAll());
+        if (swarm) {
+            if (swarm.check?.(ctx.cwd, models, quota.blocked))
+                return;
+            return { block: true, reason: "Swarm: the resolved quick chain is missing, mixed, or quota-blocked. No worker started; do not escalate." };
+        }
         if (quota.blocked.size === 0)
             return;
         if (quota.available.size > 0 && models.every((model) => quota.blocked.has(selector(model)))) {
             return { block: true, reason: "Task quota: all available models are blocked. No child started." };
         }
-        const input = event.input;
-        const items = Array.isArray(input.tasks) ? input.tasks.filter(isRecord) : [input];
         const edits = new Map();
         let automatic = false;
         for (const item of items) {
@@ -134,7 +163,6 @@ export function registerTaskRouting(pi, rt) {
             return;
         const id = event.toolCallId;
         const token = Symbol(id);
-        const sessionId = ctx.sessionManager.getSessionId();
         dispatch(ctx, id)?.close();
         const calls = sessions.get(sessionId) ?? new Map();
         sessions.set(sessionId, calls);
@@ -179,6 +207,11 @@ export function registerTaskRouting(pi, rt) {
                 call.close();
     };
     pi.on("agent_end", closeSession);
-    pi.on("session_abort", closeSession);
-    pi.on("session_shutdown", closeSession);
+    const endSwarm = (_event, ctx) => {
+        swarms.delete(ctx.sessionManager.getSessionId());
+        closeSession(_event, ctx);
+    };
+    pi.on("agent_settled", endSwarm);
+    pi.on("session_abort", endSwarm);
+    pi.on("session_shutdown", endSwarm);
 }

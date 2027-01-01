@@ -85,7 +85,7 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/moffice.py" powerpoint export-pdf FILE.pptx
 - The helper uses Python's standard library plus `/usr/bin/osascript` on macOS or Windows PowerShell 5.1 on
   Windows; no Office file-format packages, pip packages or Accessibility keystrokes.
 - Office never touches your folders directly. Each command copies the file into a private folder inside
-  Office's shared container (`~/Library/Group Containers/UBF8T346G9.Office/claude-mods-moffice/`; `claude-mods-moffice` in
+  Office's shared container (`~/Library/Group Containers/UBF8T346G9.Office/agent-mods-claude-moffice/`; `agent-mods-claude-moffice` in
   the temporary folder on Windows), works on the copy, and only after success replaces or creates the real
   file with one rename. On macOS that container needs no sandbox **Grant File Access** prompt, so the
   prompt doesn't appear for files anywhere on disk. The

@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 import { env, repo, script } from "./harness-project.mjs";
 
 const source = (value) => `export const price = () => ${value};\n`;
@@ -43,6 +44,34 @@ test("only the tests a change reaches run, and one that passed on the same code 
   assert.match(r.harness("test", "--path", "src/price.js").out[0], /^passed/);
   assert.deepEqual(r.ran(), ["price", "price", "price"]);
   assert.match(r.harness("test", "--rerun", "--path", "src/price.js").out[0], /^passed/);
+});
+
+test("a renamed test runs once at its new path even when the session reports both names", (t) => {
+  const r = project(t, shop);
+  const old = "test/price.test.js", moved = "test/total.test.js";
+  renameSync(join(r.root, old), join(r.root, moved));
+  assert.deepEqual(JSON.parse(r.harness("check", "--json").out[0]).tests.run, [moved]);
+  const run = r.harness("test", "--json", `--path=${old}`, `--path=${moved}`);
+  assert.equal(run.code, 0, run.err.join("\n"));
+  const { results, unreached } = JSON.parse(run.out[0]);
+  assert.deepEqual(results.map(({ path, status }) => [path, status]), [[moved, "passed"]]);
+  assert.deepEqual(unreached, []);
+  assert.deepEqual(r.ran(), ["price"]);
+
+  r.put(old, "export const custom = 1;\n");
+  const unknown = r.harness("test", "--json", `--path=${old}`);
+  assert.equal(JSON.parse(unknown.out[0]).results[0].status, "no-runner");
+});
+
+test("deleting an imported test still selects and fails the surviving suite", (t) => {
+  const r = project(t, { ...shop, "test/all.spec.js": suite("all", "", 'import "./price.test.js";') });
+  rmSync(join(r.root, "test/price.test.js"));
+  const check = r.harness("check", "--json");
+  assert.equal(check.code, 1);
+  assert.deepEqual(JSON.parse(check.out[0]).tests.run, ["test/all.spec.js"]);
+  const run = r.harness("test", "--json", "--path=test/price.test.js");
+  assert.equal(run.code, 1);
+  assert.deepEqual(JSON.parse(run.out[0]).results.map(({ path, status }) => [path, status]), [["test/all.spec.js", "failed"]]);
 });
 
 test("a failing test shows its assertion, exits 1 and is never remembered as passed", (t) => {
@@ -207,4 +236,79 @@ test("a new export that repeats another file's is named, one built on the other 
   assert.match(repeated()[0], /^repeated src\/report\.js exports formatDate, which src\/dates\.js already does/);
   r.put("src/report.js", 'import { formatDate as plain } from "./dates.js";\nexport const formatDate = () => plain() + 1;\n');
   assert.deepEqual(repeated(), []);
+});
+
+test("a Korean label is a lead, not proof; only observed behavior without a delta needs clarification", t => {
+  const r = project(t, {
+    "src/preferences.jsx": 'export const Panel = () => <button onClick={save}>설정 내보내기</button>;\n',
+    "src/menu.jsx": 'export const Menu = () => <button aria-label="Export invoices" />;\n',
+  });
+  const paths = query => JSON.parse(r.harness("existing", query, "--json").out[0]).map(item => item.path);
+  assert.deepEqual(paths("내보내기 버튼 만들어줘"), ["src/preferences.jsx"]);
+  assert.deepEqual(paths("add export invoices"), ["src/menu.jsx"]);
+  assert.deepEqual(paths("버튼 추가"), []);
+  const start = (...args) => {
+    const run = r.harness("start", "설정 내보내기를 추가해줘", "--json", ...args);
+    assert.equal(run.code, 0, run.err.join("\n"));
+    return JSON.parse(run.out[0]);
+  };
+  const leads = start();
+  assert.equal(leads.action, "verify");
+  assert.deepEqual(leads.candidates.map(c => c.path), ["src/preferences.jsx"]);
+  assert.equal(leads.question, undefined);
+  const observed = ["--observed", "환경설정 → 설정 내보내기: JSON 저장"];
+  const ask = start(...observed);
+  assert.equal(ask.action, "clarify");
+  assert.ok(ask.question.includes(observed[1]));
+  assert.equal(start(...observed, "--gap", "CSV로도 저장").action, "extend");
+  assert.equal(start("--gap", "클릭하면 오류").action, "investigate");
+  const empty = r.harness("start", "테마 미리보기", "--json");
+  assert.equal(JSON.parse(empty.out[0]).action, "inspect");
+});
+
+test("a working export is demonstrated before dispatch and a duplicate export control fails finish", async t => {
+  const path = "src/export-invoices.js";
+  const button = "<button onClick={exportInvoices}>Export invoices</button>";
+  const feature = `export const exportInvoices = rows => JSON.stringify(rows.map(({ id }) => id));\n`;
+  const r = project(t, { "package.json": '{"type":"module"}', [path]: `${feature}export const menu = '${button}';\n` });
+  const start = (...args) => JSON.parse(r.harness("start", "add export invoices", "--json", ...args).out[0]);
+  const discovery = start();
+  assert.equal(discovery.action, "verify");
+  assert.equal(discovery.candidates[0].path, path);
+  const existing = await import(pathToFileURL(join(r.root, discovery.candidates[0].path)).href);
+  const observed = existing.exportInvoices([{ id: 17 }, { id: 42 }]);
+  assert.equal(observed, "[17,42]");
+  assert.equal(start("--observed", observed).action, "clarify");
+  assert.equal(r.git("status", "--porcelain"), "");
+  r.put(path, `${feature}export const menu = '${button}${button}';\n`);
+  const duplicate = r.harness("finish", "--json", "--observed", observed);
+  assert.equal(duplicate.code, 1);
+  assert.deepEqual(JSON.parse(duplicate.out[0]).controls, [{ path, label: "Export invoices", count: 2 }]);
+});
+
+test("finish rejects missing proof, failing tests and repeated controls; an extra is never run", t => {
+  const r = project(t, shop);
+  const finish = (...args) => {
+    const run = r.harness("finish", "--json", ...args);
+    return { code: run.code, ...JSON.parse(run.out[0]) };
+  };
+  const proof = ["--observed", "checkout shows 3"];
+  assert.equal(finish(...proof).code, 1);
+  r.put("src/price.js", source(15));
+  assert.equal(finish(...proof).code, 1);
+  assert.deepEqual(r.ran(), ["price"]);
+  r.put("src/price.js", source(3));
+  assert.equal(finish().code, 1);
+  const extra = "node -e \"require('fs').writeFileSync('unexpected','')\"";
+  const passed = finish(...proof, "--suggest", extra);
+  assert.equal(passed.code, 0);
+  assert.deepEqual(passed.proposal, { text: extra, requiresApproval: true });
+  assert.equal(existsSync(join(r.root, "unexpected")), false);
+  const button = '<button onClick={buy}>Buy</button>';
+  r.put("src/price.js", source(3) + `export const ui = '${button}${button}';\n`);
+  const duplicate = finish(...proof);
+  assert.equal(duplicate.code, 1);
+  assert.deepEqual(duplicate.controls, [{ path: "src/price.js", label: "Buy", count: 2 }]);
+  r.put("src/price.js", source(3) + `export const ui = '${button}<button onClick={cancel}>Cancel</button>';\n`);
+  assert.equal(finish(...proof).code, 0);
 });

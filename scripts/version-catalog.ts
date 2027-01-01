@@ -1,9 +1,4 @@
 #!/usr/bin/env bun
-// One answer to "which OmO builds does agent-mods support?", derived from data that already decides it:
-//   tested     package.json agentMods.testedWith (what the startup guard and `agent-mods doctor` read; compat.ts appends to it)
-//   repairable the reviewed recipes in src/modules/repair/catalog.ts, with their scope
-//   OmO build  the recipe's omoVersion, else the compat/reports file for that engine
-// Generated: the OmO badge in README.md and docs/compatibility.md.
 //   bun scripts/version-catalog.ts           rewrite both
 //   bun scripts/version-catalog.ts --check   exit 1 when either is stale (test/core-version-catalog.test.ts runs the same check)
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
