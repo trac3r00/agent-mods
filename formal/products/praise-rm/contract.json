@@ -1,0 +1,8 @@
+{
+  "sources": [
+    "app/actions/create-setlist.ts",
+    "lib/setlist-activity.ts"
+  ],
+  "model": "formal/products/praise-rm/contract.tla.ts",
+  "property": "PartialSuccess"
+}

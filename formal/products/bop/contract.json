@@ -1,0 +1,8 @@
+{
+  "sources": [
+    "src/capability-effects.ts",
+    "src/capability-records.ts"
+  ],
+  "model": "formal/products/bop/contract.tla.ts",
+  "property": "SaidOnce"
+}

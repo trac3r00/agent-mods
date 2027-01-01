@@ -1,0 +1,8 @@
+{
+  "sources": [
+    "crates/ct-desktop/src/backlog.rs",
+    "crates/ct-core/src/live.rs"
+  ],
+  "model": "formal/products/church-transcribe/contract.tla.ts",
+  "property": "UndeliveredSoundSurvives"
+}

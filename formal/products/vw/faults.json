@@ -1,0 +1,27 @@
+[
+  {
+    "guard": "the first sign-in sets the clock",
+    "file": "src/db/models/two_factor_incomplete.rs",
+    "from": "        if existing.is_some() {\n            return Ok(());\n        }",
+    "to": "        if existing.is_some() {\n            Self::delete_by_user_and_device(user_uuid, device_uuid, conn).await?;\n        }",
+    "breaks": "repeatedLoginsNeverPostponeTheNotice",
+    "steps": [
+      "passwordAccepted",
+      "fourMinutesPass",
+      "passwordAccepted"
+    ]
+  },
+  {
+    "guard": "a reported login is removed",
+    "file": "src/api/core/two_factor/mod.rs",
+    "from": "login.delete(&conn).await",
+    "to": "Ok::<(), crate::error::Error>(())",
+    "breaks": "eachLoginIsReportedAtMostOnce",
+    "steps": [
+      "passwordAccepted",
+      "fourMinutesPass",
+      "noticeJobRuns",
+      "noticeJobRuns"
+    ]
+  }
+]

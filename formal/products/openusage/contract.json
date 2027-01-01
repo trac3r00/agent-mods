@@ -1,0 +1,7 @@
+{
+  "sources": [
+    "Sources/OpenUsage/Stores/ProviderRefreshDeadline.swift"
+  ],
+  "model": "formal/products/openusage/contract.tla.ts",
+  "property": "RefreshAnswersOnceAndStopsLateWork"
+}

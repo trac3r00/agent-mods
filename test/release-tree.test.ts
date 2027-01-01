@@ -82,3 +82,56 @@ test("the builder refuses an output link to the developer checkout", () => {
 	expect(build().stderr).toContain("destination already exists");
 	expect(existsSync(join(output, ".git"))).toBe(true);
 }, 30_000);
+
+const list = "src/modules/intelligence/formal-product-list.ts";
+function snapshot(files: Record<string, string>) {
+	const source = mkdtempSync(join(tmpdir(), "release-products-"));
+	onTestFinished(() => rmSync(source, { recursive: true, force: true }));
+	const base = {
+		"scripts/formal-products.ts": 'import "../src/shared/data.ts";', "scripts/formal.ts": "", "src/shared/data.ts": "",
+		"formal/models.json": "{}", "formal/wave2/explore.ts": 'export * from "./load.ts";', "formal/wave2/load.ts": "", "formal/wave2/unused.ts": "",
+		"formal/products/vw/contract.json": "{}", "formal/products/vw/contract.tla.ts": "", "formal/products/vw/driver.rs": "", "formal/products/vw/probe.test.ts": "",
+		"formal/products/vw/probe.ts": 'import type { A } from "../../wave2/explore.ts";\nconst b = await import("../bop/helper.ts");\nconst stub = [\n\t\'export { a } from "./only-text";\',\n];',
+		"formal/products/bop/helper.ts": "", "formal/products/bop/contract.tla.ts": "", "formal/products/unlisted/contract.json": "{}",
+	};
+	for (const [path, text] of Object.entries({ ...base, ...files })) {
+		mkdirSync(dirname(join(source, path)), { recursive: true });
+		writeFileSync(join(source, path), text);
+	}
+	mkdirSync(dirname(join(source, list)), { recursive: true });
+	copyFileSync(join(root, list), join(source, list));
+	return source;
+}
+const { productRuntime } = await import(join(root, "scripts/release-tree.mjs")) as { productRuntime: (source: string) => Promise<string[]> };
+
+test("a release carries the product command, finished contracts and what they import, nothing else", async () => {
+	expect(await productRuntime(snapshot({}))).toEqual([
+		"formal/products/bop/helper.ts", "formal/products/vw/contract.json", "formal/products/vw/contract.tla.ts", "formal/products/vw/driver.rs",
+		"formal/products/vw/probe.ts", "formal/wave2/explore.ts", "formal/wave2/load.ts", "scripts/formal-products.ts",
+	]);
+	for (const [files, reason] of [
+		[{ "formal/products/vw/probe.ts": 'import "../../../test/x.ts";', "test/x.ts": "" }, "not released: test/x.ts"],
+		[{ "formal/products/vw/probe.ts": 'import "./gone.ts";' }, "missing from the snapshot"],
+		[{ "formal/products/bop/contract.json": "{}" }, "incomplete product contract"],
+	] as const) await expect(productRuntime(snapshot(files))).rejects.toThrow(reason);
+});
+
+test("the released product files run from a tree without the rest of the checkout", async () => {
+	const tree = mkdtempSync(join(tmpdir(), "release-run-"));
+	onTestFinished(() => rmSync(tree, { recursive: true, force: true }));
+	const put = (path: string) => { mkdirSync(dirname(join(tree, path)), { recursive: true }); copyFileSync(join(root, path), join(tree, path)); };
+	const shipped = await productRuntime(root);
+	for (const path of shipped) put(path);
+	put("package.json");
+	for (const dir of ["src/modules/intelligence", "src/shared"]) for (const name of readdirSync(join(root, dir))) if (name.endsWith(".ts")) put(join(dir, name));
+	const run = (...args: string[]) => spawnSync(process.execPath, ["--no-install", "scripts/formal-products.ts", ...args], { cwd: tree, encoding: "utf8", env: { ...process.env, OMO_TLA_STATE_DIR: join(tree, "state") } });
+	const absent = run("--product", "bop", "--root", join(tree, "absent"));
+	expect(absent.stdout).toContain("unified-TLA [inconclusive] product=bop\nthe product is not on this host");
+	expect(absent.status).toBe(1);
+	expect(run("--product", "unknown").status).toBe(2);
+	for (const path of shipped.filter((file) => file.endsWith("probe.ts"))) {
+		const probe = spawnSync(process.execPath, ["--no-install", path], { cwd: tree, encoding: "utf8" });
+		expect(probe.stdout + probe.stderr, path).not.toMatch(/Cannot find module|ENOENT/);
+		expect(probe.status, path).not.toBe(0);
+	}
+});
