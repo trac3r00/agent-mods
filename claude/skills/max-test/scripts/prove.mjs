@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import * as nodeModule from "node:module";
 import { dirname, resolve } from "node:path";
@@ -127,7 +127,8 @@ export function declare(contractPath) {
 
 function enumerate(data, timeout) {
   return new Promise((done, fail) => {
-    const worker = new Worker(new URL(import.meta.url), { workerData: { prove: data }, stdout: true });
+    const ticket = randomUUID();
+    const worker = new Worker(new URL(import.meta.url), { workerData: { prove: data, ticket }, stdout: true });
     worker.stdout.on("data", (chunk) => process.stderr.write(chunk));
     let settled = false;
     const settle = (finish, value) => {
@@ -138,7 +139,10 @@ function enumerate(data, timeout) {
       void worker.terminate();
     };
     const timer = setTimeout(() => settle(fail, new Refusal(`timed out after ${timeout}s`)), timeout * 1000);
-    worker.on("message", (message) => settle(done, message));
+    worker.on("message", (message) => {
+      if (message?.ticket !== ticket) settle(fail, new Refusal("unexpected worker message"));
+      else settle(done, message.result);
+    });
     worker.on("error", (error) => settle(fail, new Refusal(error.message)));
     worker.on("exit", (code) => settle(fail, new Refusal(`the checked code ended the run without a result (exit ${code})`)));
   });
@@ -216,6 +220,10 @@ async function runCases({ domain, total, subject, invariant }) {
   const holds = await exported(invariant);
   const run = await exported(subject);
 
+  return evaluateDomain({ domain, total }, run, holds);
+}
+
+export async function evaluateDomain({ domain, total }, run, holds) {
   let executed = 0;
   const odometer = domain.map(() => 0);
   while (executed < total) {
@@ -262,10 +270,12 @@ async function main(argv) {
 }
 
 if (!isMainThread && workerData?.prove) {
-  runCases(workerData.prove).then(
-    (result) => parentPort.postMessage(result),
-    (error) => parentPort.postMessage({ refusal: String(error?.message ?? error) }),
-  );
+  const { prove, ticket } = workerData;
+  delete workerData.ticket;
+  delete workerData.prove;
+  const post = parentPort.postMessage.bind(parentPort);
+  const reply = result => post({ ticket, result });
+  runCases(prove).then(reply, error => reply({ refusal: String(error?.message ?? error) }));
 } else if (isMainThread && process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main(process.argv.slice(2)).then(
     (code) => {

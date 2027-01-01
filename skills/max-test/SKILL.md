@@ -79,4 +79,5 @@ and use the reported backup. Report survivors and unverified cases separately.
 Say which you have: tests (the cases that ran), fuzzing (generated cases within
 a budget), or a [bounded proof](references/proof.md) (every case of a declared
 finite domain, from a successful check in this session). Only the last may be
-called proved.
+called proved by `prove.mjs`. In `bugs` mode keep the qualified verdicts
+`proven (types)`, `proven (exhaustive)` and `proven (tool)` with their own evidence.

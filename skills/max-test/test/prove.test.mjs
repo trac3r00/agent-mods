@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import { existsSync, linkSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { check, declare } from "../scripts/prove.mjs";
+import { pathToFileURL } from "node:url";
+import { evaluateDomain } from "../scripts/prove.mjs";
 import { cli, CONTRACT, declared, fixture, flags, RIGHT, RULE_FROM_REQUIREMENT } from "./prove-fixture.mjs";
 
 const WRONG = "export const release = (passed, reviewed, owner) => passed && reviewed || owner;\n";
@@ -28,17 +29,21 @@ function failed(path) {
 
 describe("calibration on three boolean inputs", () => {
   test("of all 256 truth tables exactly one is accepted, after all 8 cases", async (t) => {
-    const { path, put } = fixture(t, { subject: null });
-    await declare(path);
+    const { dir } = fixture(t, { subject: null });
+    const { holds } = await import(pathToFileURL(join(dir, "invariant.mjs")).href);
     const accepted = [];
     let rejected = 0;
     for (let table = 0; table < 256; table++) {
-      put("subject.mjs", `export const release = (a, b, c) => Boolean((${table} >> (a * 4 + b * 2 + Number(c))) & 1);\n`);
-      const { exitCode, report } = await check(path);
-      if (exitCode === 0) accepted.push({ table, cases: report.cases });
-      else if (exitCode === 1) rejected++;
+      const release = (a, b, c) => Boolean((table >> (a * 4 + b * 2 + Number(c))) & 1);
+      const result = await evaluateDomain({ domain: flags, total: 8 }, release, holds);
+      if (result.counterexample) {
+        const { input, output } = result.counterexample;
+        assert.equal(output, release(...input));
+        assert.equal(holds(input, output), false);
+        rejected++;
+      } else accepted.push({ table, executed: result.executed });
     }
-    assert.deepEqual(accepted, [{ table: 0b1110_0000, cases: { executed: 8, total: 8 } }]);
+    assert.deepEqual(accepted, [{ table: 0b1110_0000, executed: 8 }]);
     assert.equal(rejected, 255);
   });
 
@@ -89,7 +94,12 @@ describe("what does not count as a pass", () => {
   ]) {
     test(name, (t) => {
       const { path } = declared(t, { subject, invariant });
-      assert.deepEqual(failed(path).input, [false, false, false]);
+      const report = failed(path);
+      assert.deepEqual(report.input, [false, false, false]);
+      if (name === "a throwing subject") {
+        assert.equal(Object.hasOwn(report, "output"), false);
+        assert.match(report.reason, /boom/);
+      }
     });
   }
 
@@ -128,7 +138,7 @@ describe("what does not count as a pass", () => {
 
   test("a subject whose promise never settles", (t) => {
     const { path } = declared(t, { subject: "export const release = () => new Promise(() => {});\n" });
-    refused(path, /without a result/);
+    refused(path, /without a result/, "--timeout", "1");
   });
 
   test("a subject that hangs", (t) => {
@@ -136,11 +146,13 @@ describe("what does not count as a pass", () => {
     refused(path, /timed out after 1s/, "--timeout", "1");
   });
 
-  test("a result that covers fewer cases than the domain has", (t) => {
-    const forged = 'import { parentPort } from "node:worker_threads";\nparentPort.postMessage({ executed: 1 });\n';
-    const { path } = declared(t, { subject: forged + RIGHT });
-    refused(path, /1 of 8 cases/);
-  });
+  for (const count of [1, 8]) {
+    test(`the subject cannot report ${count} cases on behalf of the checker`, (t) => {
+      const message = `import { parentPort } from "node:worker_threads";\nparentPort.postMessage({ executed: ${count} });\n`;
+      const { path } = declared(t, { subject: message + WRONG });
+      refused(path, /unexpected worker message/);
+    });
+  }
 });
 
 describe("missing proof", () => {

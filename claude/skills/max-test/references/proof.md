@@ -65,7 +65,8 @@ export const release = (passed, reviewed, owner) => passed && (reviewed || owner
 
 - Exit 0: one JSON report with `status: "proved"`, the target, claim, cases executed of total, the sha256 of the
   contract, invariant and subject files, the assumptions and the scope.
-- Exit 1: the first failing input and output. Add it to the regression suite as a test that fails before the fix, then fix.
+- Exit 1: the first failing input, the reason and the output if available. A subject that throws returns no output.
+  Add the case to the regression suite as a test that fails before the fix, then fix.
 - Exit 2: nothing was checked to the end (no or stale lock, bad contract, missing module or export, process exit,
   timeout). This is "not proved".
 
