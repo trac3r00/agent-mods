@@ -121,6 +121,59 @@ test("an amendment without a reason is rejected and changes nothing", (t) => {
   assert.equal(r.scope("check", "--slug", "s").code, 1);
 });
 
+test("product handoff requires fresh operator checks and both outcomes of every journey", t => {
+  const r = repo(t);
+  const check = ["check", "--slug", "s", "--report", "report.md"];
+  const run = () => r.scope(...check, "--runner", join(r.root, "verify.mjs"));
+  const checks = ["setup", "configure", "operate", "deploy", "recover", "book:success", "book:failure", "cancel:success", "cancel:failure"];
+  const verifier = (names, tail = "") => r.put("verify.mjs", `
+    import { readFileSync, writeFileSync } from "node:fs";
+    const input = JSON.parse(readFileSync(0, "utf8"));
+    const ids = ${JSON.stringify(names)};
+    console.log(JSON.stringify(ids.map(check => ({ check, result: "pass", evidence: "trace/" + check }))));
+    ${tail}`);
+  const report = "- O1: book VERIFIED\n- O2: cancel VERIFIED\n";
+  const init = ["init", "--slug", "s", "--delivery", "product", "--path", "**", "--order", "book", "--order", "cancel"];
+  assert.equal(r.scope(...init, "--journey", "book").code, 2);
+  assert.equal(r.scope(...init, "--journey", "book", "--journey", "cancel").code, 0);
+  r.put("report.md", report);
+  assert.equal(r.scope(...check).code, 1);
+  verifier(checks.slice(0, -1));
+  assert.match(run().err.join("\n"), /missing cancel:failure/);
+  verifier(checks.filter(key => key !== "configure"));
+  assert.match(run().err.join("\n"), /missing configure/);
+  verifier(checks, "process.exitCode = 1;");
+  assert.equal(run().code, 1);
+  verifier(checks, 'writeFileSync("src/a.js", "drift");');
+  assert.match(run().err.join("\n"), /changed during/);
+  verifier(checks, 'if (input.checks.length !== ids.length) process.exitCode = 1;');
+  for (const verdict of ["UNKNOWN", "NOT VERIFIED", "BLOCKED — NOT VERIFIED"]) {
+    r.put("report.md", report.replace("cancel VERIFIED", `cancel ${verdict}`));
+    assert.equal(run().code, 1, verdict);
+  }
+  r.put("report.md", report);
+  const result = run();
+  assert.equal(result.code, 0, result.err.join("\n"));
+  assert.match(result.out, /delivery ok: product \(9 checks\)/);
+});
+
+test("a feature keeps its regression and changed boundary without replaying unrelated setup", t => {
+  const r = repo(t);
+  assert.equal(r.scope("init", "--slug", "s", "--delivery", "feature", "--order", "download",
+    "--journey", "export", "--require", "configure", "--path", "**").code, 0);
+  r.put("report.md", "O1: download VERIFIED");
+  const run = () => r.scope("check", "--slug", "s", "--report", "report.md", "--runner", join(r.root, "verify.mjs"));
+  const cases = ["export:success", "export:failure", "regression"];
+  const set = keys => r.put("verify.mjs", `console.log(JSON.stringify(${JSON.stringify(keys)}
+    .map(check => ({check, result: "pass", evidence: "run/" + check}))));`);
+  set(cases);
+  assert.match(run().err.join("\n"), /missing configure/);
+  set([...cases, "configure"]);
+  assert.equal(run().code, 0);
+  set(["export:success", "export:failure", "configure"]);
+  assert.match(run().err.join("\n"), /missing regression/);
+});
+
 test("the report must answer every order once, in order", (t) => {
   const r = repo(t);
   r.scope("init", "--slug", "s", "--order", "one", "--order", "two", "--order", "three", "--path", "src/**");

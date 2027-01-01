@@ -1,8 +1,8 @@
 ---
 name: max-build
-description: "Build and verify a finished deliverable end to end; modes prompt and master. Use for feature or product work. Not for QA alone (max-qa)."
+description: "Build and verify products from kickoff through deployment. Use for project setup, features or service rollout. Not for QA alone (max-qa)."
 metadata:
-  version: "2.13.0"
+  version: "2.15.0"
   status: "unbenchmarked"
 ---
 
@@ -55,11 +55,8 @@ command help, route, visible label or failing example. Separate what happened
 from the user's proposed cause. Which observation would distinguish two
 plausible causes? Get that observation before choosing a fix.
 
-> “The sidebar forgets my selection after reload.” Select an item and inspect
-> the saved ID. Missing ID: trace the selection handler to the writer. Correct ID:
-> trace restoration and any later default assignment. Verify the same item after
-> reopening and the original default on a fresh profile. A highlighted row
-> before reload proves neither.
+> Selection lost on reload? Check the saved ID to distinguish a failed
+> write from a later reset. Verify both reopen and a fresh profile.
 
 Check prior decisions, reverts and failures on the target paths. Use memory
 and past session transcripts for missing context, not authorization. If the
@@ -90,6 +87,7 @@ files. Revisit the choice when evidence changes it.
 | UI layout and interaction; TUI, debugging, refactoring, data, Git or loops | ui-probe.md; embedded-playbooks.md |
 | Parser, codec, validator, protocol or state machine | oracles.md |
 | CLI, API, release, config, docs or asynchronous result | qa-gates.md |
+| New products and features, readiness, rollout or recovery | [delivery.md](references/delivery.md) before scoping |
 | Accounts, others' data, money or a public service | production.md |
 | `.harness.json`, commit or PR timing, symbol search, an answer any AI would give | harness.md |
 | Tests, CI or agent evaluation; measured optimization | qa-testing-ci.md; karpathy.md |
@@ -131,8 +129,9 @@ plan mode, `/loop` and `Workflow`.
 For report-only work, keep the plan and draft outside the project in the
 session scratch directory (or `mktemp -d`). If writes are forbidden, answer in chat without creating files.
 
-Before the first project edit, run this from the **project root**. Repeat
-`--order` and `--path` as needed. Include affected tests and documentation.
+Before editing, run at the project root. Repeat orders and paths, including
+tests and docs. For products and features add `--delivery product` or
+`--delivery feature` and a `--journey` per outcome as in delivery.md.
 Below and in the references, bare `scope.mjs`, `harness.mjs` and `slop.mjs`
 mean `node "${CLAUDE_SKILL_DIR}/scripts/<name>"`, and `<skill-dir>` means
 `${CLAUDE_SKILL_DIR}`.
@@ -308,6 +307,6 @@ rule ids) outside code; fix each. Save commit and PR bodies to scratch
 files and check them the same way.
 
 If scope was frozen, run `scope.mjs check --slug <slug> --report <draft>`
-before replying. Exit 1 identifies a scope or report mismatch; fix only your
-own changes. Exit 2 means setup failed. A pass checks paths and order coverage,
-not whether a claim is true.
+before replying. Delivery profiles require `--runner <absolute-path>`.
+Exit 1: finish missing work or report blocked. Exit 2: setup error.
+Check the evidence yourself. A pass alone does not prove the claims.

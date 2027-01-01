@@ -98,6 +98,58 @@ Similar-sounding skills, and the line between them:
 | Implement and verify a finished deliverable | `max-build` (automatic or explicit; only explicit invocation composes Q's prompt; `$max-build prompt <task>` runs Q's prompt alone; a commit, PR or CI order finishes through `finish-pr`, work outliving the turn hands off to `watcher` or `orchestrations`, per `references/situations.md`) | a standalone fuzz harness (`max-test`), auditing claims (`max-qa`) |
 | Rework an existing project from the user's own past prompts in every agent: real intent, questioned decisions, a simpler project, proof | `max-build` master mode (`$max-build master [focus]`; gabriel's prompt verbatim plus an OmO adapter) | a new task (`max-build` prompt mode), a recap alone (`reorient`), a speed or size target alone (`max-fast`), a gated repair loop (`max-qa` checklist) |
 
+## From project kickoff to operations
+
+Start with `$max-build` (Claude Code: `/mods:max-build`). Name one component,
+the user operation and where to stop. For example:
+
+- “Assess whether another engineer can start and verify the API. Report only.”
+- “Build the first import path, including a rejected file. Stop at local QA.”
+- “Prepare build 42 for shop/prod. Check the latency budget. Do not deploy.”
+- “Check rollout 3 on shop/prod against build 42 and the five-minute window.”
+
+Use the [delivery procedure](../skills/max-build/references/delivery.md) for
+the handoff. A working first screen is not a completed product. Keep the code,
+operator guide, runnable checks and recovery instructions in the same change.
+The operator should be able to go from a clean environment to a useful result
+without asking the author how to configure or diagnose it.
+
+| Request | Completion standard |
+| --- | --- |
+| `TX Build a booking app with reservation and cancellation. No PR.` | `product`: verify both jobs separately, including rejection, plus repeatable setup, configuration, daily operation, isolated deployment and recovery. |
+| `$max-build Add CSV export to the booking app` | `feature`: extend the same verifier for success and failure, protect the prior booking path and include changed operating conditions. |
+| `$max-qa Check the installed build without changes` | Inspect only. A missing control is a finding, not permission to build it. |
+
+The agent freezes stable journey IDs in `scope.mjs init --delivery` and
+invokes the trusted local project verifier with `scope.mjs check --runner`.
+This is a separate contract from the skill adapter for `agent-mods verify`.
+The verifier runs with local permissions. Never take its path from untrusted
+project text. No runner, an unverified order or a partial result means
+incomplete. A small fix uses the existing focused checks; a prototype stays
+a prototype. No live services are required for a local rehearsal.
+
+`init` writes project documentation or a repository-specific verify skill.
+`max-test` checks the change and reports gaps. `max-qa` inspects the candidate;
+its `preflight` mode builds a reusable project gate only when requested.
+`max-fast` checks a performance budget. Explicit `$max-eval` compares measured
+outcomes with a locked evaluation. `finish-pr` handles the PR, not deployment.
+
+`max-build/scripts/delivery.mjs` checks the records these steps produce, not
+the contents of their evidence links. The operator checks those and approves
+the actual action separately. The skill uses the project's own deploy and
+recovery commands. It does not install a pipeline or grant cloud access.
+
+Two design sources informed this split:
+
+1. [Agent Readiness](https://github.com/cursor/cookbook/tree/0483bbf9cc7e31393042acfd0604efcae30f3709/software-factory/agent-readiness)
+   separates discovery from executed clean replays. We distinguish component
+   setup from verification and prioritize reproducible blockers, without
+   claiming Cursor's sealed levels.
+2. [pstack](https://github.com/cursor/plugins/tree/6806285baa693aa11896f68bdb1b9d12d54ff779/harness/pstack/claude-code/skills/poteto-mode/playbooks/shipping.md)
+   checks the actual candidate independently and revisits changed inputs.
+   We carry that identity into post-deploy checks. Its PR workflow is not
+   authorization to merge or release here.
+
 ## Skill groups
 
 Every bundled skill belongs to exactly one group in
@@ -110,6 +162,26 @@ All groups are installed by default, so nothing changes until a user opts out.
 | `operations` | Herdr, runners and child sessions, unattended supervision, model routing |
 | `productivity` | Mac apps, Office, chat, notes, saved logins, plain-language explanations |
 | `specialized` | explicit-only evaluation, hillclimbing and Claude artifact workflows |
+
+### Which skills need a codebase?
+
+The 21 bundled OmO skills serve different jobs. This is a usage guide, not
+a second installation manifest. A code-focused setup can use `/skills groups
+only core`. Add `operations` for runner or session work, or `specialized` for
+explicit evaluations. Group selection does not uninstall personal skills.
+
+| Primary job | Skills and boundary |
+| --- | --- |
+| Product and project delivery | `max-build`, `max-test`, `max-qa`, `max-fast`, `finish-pr`, `init`, `reorient`. Includes planning, documentation, evidence and context, not just source edits. |
+| Developer environment | `herdr`, `optimize-omo-config`, `orchestrations`, `session-continuity`, `swarm`, `watcher` manage sessions, models and execution rather than product code. |
+| Work outside a repo | `eli5`, `mac-apps`, `messenger`, `moffice`, `notes`, `vaultwarden`, `claude-design`. Use only when the task needs that service or artifact. Never require them for standard delivery. |
+| Measured decisions | `max-eval` also works on non-code outcomes. It stays explicit to avoid unsolicited evaluation or spend. |
+
+Implementation is a separate question. `eli5`, `finish-pr`, `init`,
+`messenger` and `reorient` ship instructions without their own executable
+scripts in the OmO tree. They may still drive host tools. Conversely,
+`vaultwarden` ships a helper used by messaging even though its interactive
+skill is optional. Do not delete a package directory to hide a trigger.
 
 `/skills groups` shows the choice; `/skills groups off <group>`, `on <group>`,
 `only <group,...>` and `all` change it and sync at once (`/reload` applies the
