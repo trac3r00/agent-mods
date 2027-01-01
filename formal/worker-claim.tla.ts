@@ -61,7 +61,7 @@ export function collect() {
 }
 
 export function workerRevises() {
-	if ((phase !== "live" && phase !== "stopping") || !reviewed || remoteRevision !== 1) return;
+	if ((phase !== "live" && phase !== "stopFailed" && phase !== "stopping") || !reviewed || remoteRevision !== 1) return;
 	remoteRevision = 2;
 	reviewed = false;
 	phase = "recollect";
@@ -81,8 +81,16 @@ export function priorPatchSurvives(): boolean {
 	return savedRevision !== 2 || archivedRevision === 1;
 }
 
+export function stopFailed() {
+	if (phase === "live" && reviewed) phase = "stopFailed";
+}
+
+export function stopFailureKeepsLiveClaim(): boolean {
+	return phase !== "stopFailed" || (childMayRun && owner === 1 && appliedRevision === 0 && !sandboxDeleted && releases === 0);
+}
+
 export function stopConfirmed() {
-	if (phase !== "live" || !reviewed) return;
+	if ((phase !== "live" && phase !== "stopFailed") || !reviewed) return;
 	phase = "stopping";
 	childMayRun = false;
 }
@@ -101,11 +109,19 @@ export function onlyApplyFinalRevision(): boolean {
 }
 
 export function loseTokenBeforeCleanup() {
-	if (phase === "ended" || phase === "changed") tokenMissing = true;
+	if (phase === "ended" || phase === "changed" || phase === "deleteFailed") tokenMissing = true;
+}
+
+export function deletionFailed() {
+	if ((phase === "ended" || phase === "changed") && reviewed && !tokenMissing) phase = "deleteFailed";
+}
+
+export function deletionFailureKeepsClaimAndSandbox(): boolean {
+	return phase !== "deleteFailed" || (owner === 1 && !childMayRun && !sandboxDeleted && releases === 0 && reviewed);
 }
 
 export function clean() {
-	if ((phase !== "ended" && phase !== "changed") || !reviewed || tokenMissing) return;
+	if ((phase !== "ended" && phase !== "changed" && phase !== "deleteFailed") || !reviewed || tokenMissing) return;
 	sandboxDeleted = true;
 	phase = "deleted";
 }
@@ -154,5 +170,5 @@ export function failedLaunchKeepsClaimUntilClean(): boolean {
 }
 
 export function releaseMeansUnlinkedOnce(): boolean {
-	return releases <= 1 && (phase !== "released" || (owner !== 1 && releases === 1 && sandboxDeleted));
+	return releases <= 1 && (releases === 0 || sandboxDeleted) && (phase !== "released" || (owner !== 1 && releases === 1 && sandboxDeleted));
 }
