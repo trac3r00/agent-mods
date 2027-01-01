@@ -2,12 +2,13 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { nodeBinary } from "../scripts/suites.ts";
 import { repairRecipeCheck, testTotals } from "../scripts/compat.ts";
 import { candidateArguments, ciCandidateStatus, recipeReviewed, runPreflight, treeVersions } from "../scripts/preflight.ts";
 import { newestVersion } from "../scripts/omo-versions.mjs";
 import { releaseNotes, releaseProblems } from "../scripts/release-notes.mjs";
 import { bumpVersion, classifyCommit, lastReleaseTag, planRelease } from "../scripts/release.mjs";
-import { reviewedVersions, upstreamStatus } from "../scripts/upstream-check.mjs";
+import { reviewedVersions, testedOmoVersions, upstreamStatus } from "../scripts/upstream-check.mjs";
 import type { RepairRecipe } from "../src/modules/repair/types.ts";
 
 const roots: string[] = [];
@@ -38,7 +39,7 @@ test("preflight resolves aliased versions and reports missing contracts from a f
 test.each(["account-routing", "account-management"] as const)("qualification distinguishes %s from full routing", (scope) => {
 	const candidate = { ...recipe, scope };
 	expect(recipeReviewed(versions, [candidate])).toBe(scope === "account-routing");
-	expect(reviewedVersions([candidate])).toEqual(scope === "account-routing" ? [versions.omo] : []);
+	expect(reviewedVersions([candidate])).toEqual([versions.omo]);
 	expect(repairRecipeCheck(versions.omo, versions.senpi, [candidate], "patched")).toMatchObject({ ok: true, scope });
 	expect(repairRecipeCheck("different", versions.senpi, [candidate], "patched").ok).toBe(false);
 	expect(repairRecipeCheck(versions.omo, versions.senpi, [candidate], "unsupported").ok).toBe(false);
@@ -94,6 +95,41 @@ test("version selection and upstream gaps use numeric release ordering", () => {
 	const registry = { distTags: { latest: "5.1.6" }, versions: ["5.1.5", "5.1.6", "5.2.0-beta.1"] };
 	expect(upstreamStatus(registry, ["5.1.5"])).toMatchObject({ newest: "5.1.6", upToDate: false, unreviewed: [{ version: "5.1.6" }] });
 	expect(upstreamStatus(registry, ["5.1.6"])).toMatchObject({ upToDate: true, unreviewed: [] });
+});
+
+test("the local reviewed pin needs no registry and online checks respect the published ceiling", () => {
+	const root = mkdtempSync(join(tmpdir(), "omo-upstream-"));
+	roots.push(root);
+	const registry = join(root, "registry.mjs");
+	writeFileSync(registry, `globalThis.fetch = async () => {
+		const latest = process.env.FIXTURE_LATEST;
+		if (!latest) throw new Error("offline");
+		return Response.json({ "dist-tags": { latest }, versions: { [latest]: {} } });
+	};`);
+	const node = nodeBinary();
+	const run = (flag: string, latest = "") => Bun.spawnSync([node, "--import", registry, resolve("scripts/upstream-check.mjs"), flag], {
+		env: { ...process.env, FIXTURE_LATEST: latest }, timeout: 10_000,
+	});
+	const pin = run("--newest-reviewed");
+	expect(pin.exitCode, pin.stderr.toString()).toBe(0);
+	expect(pin.stdout.toString().trim()).toMatch(/^\d+\.\d+\.\d+[-\w.]*$/);
+	const native = run("--check", "5.1.164");
+	expect(native.exitCode).toBe(0);
+	expect(native.stdout.toString()).toContain("newest reviewed: 5.1.164");
+	expect(native.stdout.toString()).not.toContain("has a reviewed repair recipe");
+	expect(run("--check", "9999.0.0").exitCode).toBe(3);
+});
+
+test("a tested native OmO counts as reviewed even when it has no repair recipe", () => {
+	expect(reviewedVersions([{ scope: "account-management", omoVersion: "5.1.90" }], ["5.1.164"])).toEqual(["5.1.90", "5.1.164"]);
+	expect(upstreamStatus({ distTags: { latest: "5.1.164" }, versions: ["5.1.90", "5.1.164"] }, reviewedVersions([], ["5.1.164"]))).toMatchObject({ newest: "5.1.164", newestReviewed: "5.1.164", upToDate: true, unreviewed: [] });
+	expect(testedOmoVersions()).toContain("5.1.164");
+	const root = mkdtempSync(join(tmpdir(), "omo-tested-omo-"));
+	roots.push(root);
+	mkdirSync(join(root, "compat", "reports"), { recursive: true });
+	writeFileSync(join(root, "package.json"), JSON.stringify({ agentMods: { testedWith: ["2026.12.19-12"] } }));
+	writeFileSync(join(root, "compat", "reports", "5.1.164.json"), JSON.stringify({ senpi: "2026.12.19-12", omo: "5.1.164", pass: false }));
+	expect(testedOmoVersions(root)).toEqual([]);
 });
 
 test("release notes extraction uses section boundaries and release gates", () => {

@@ -69,10 +69,10 @@ the newest OmO, newest reviewed release, all unreviewed versions, and the latest
 result. It closes the issue when the newest version is reviewed. Run
 `node scripts/upstream-check.mjs` for the same version inventory, `bun scripts/port-check.ts latest`
 for an isolated, non-writing port trial, and `bun scripts/compat.ts latest` for the conformance
-gate. A clean port is a candidate for review, not an automatically reviewed recipe. `npm run check`
-builds against the newest reviewed OmO (`upstream-check.mjs --newest-reviewed`); `latest` means the
-highest omo-ai dist-tag, not npm's stale `beta` tag. The catalog retains the newest two reviewed
-OmO releases: the current one and the previous port base.
+gate. A clean port is not a review. `node scripts/upstream-check.mjs --newest-reviewed` prints the newest
+local version with a reviewed recipe or a passing report for a tested engine, without contacting npm.
+`--json` and `--check` compare against the highest published dist-tag. `--check` exits 3 when that build
+still needs review. A tested native build need not have a repair recipe.
 
 ## What guards a release
 

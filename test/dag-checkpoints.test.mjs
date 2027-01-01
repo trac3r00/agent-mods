@@ -12,9 +12,11 @@ const NOW = Date.parse("2026-11-02T01:00:00Z");
 const at = new Date(NOW).toISOString();
 const roots = [];
 const originalRead = fs.readFileSync;
+const originalStat = fs.statSync;
 
 afterEach(() => {
 	fs.readFileSync = originalRead;
+	fs.statSync = originalStat;
 	syncBuiltinESMExports();
 	for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
@@ -88,10 +90,17 @@ test("a same-size rewrite with its modified time restored is noticed", async () 
 	assert.equal(rosterDags([tasks], "owner", NOW)[0].nodes[0].state, "running");
 });
 
-test("output is not shown after access to its checkpoint is revoked", { skip: process.platform === "win32" || process.getuid?.() === 0 }, () => {
+test("revoked access hides checkpoint output even when chmod leaves ctime unchanged", { skip: process.platform === "win32" || process.getuid?.() === 0 }, () => {
 	const { tasks, runs } = store();
 	const path = join(runs, "run.json");
 	fs.writeFileSync(path, checkpoint("completed", { output: "secret" }));
+	const { ctimeNs } = originalStat(path, { bigint: true });
+	fs.statSync = (file, options) => {
+		const stat = originalStat(file, options);
+		if (file === path && options?.bigint) stat.ctimeNs = ctimeNs;
+		return stat;
+	};
+	syncBuiltinESMExports();
 	assert.equal(collectTasks(NOW, [tasks])[0].output, "secret");
 	fs.chmodSync(path, 0o000);
 	assert.deepEqual(collectTasks(NOW, [tasks]), []);

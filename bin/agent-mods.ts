@@ -25,6 +25,9 @@ if (process.argv[2] === "--version" || process.argv[2] === "-v" || process.argv[
 } else if (process.argv[2] === "doctor") {
 	const { doctorCommand } = await import("../src/modules/doctor.ts");
 	process.exitCode = await doctorCommand(process.argv.slice(3));
+} else if (process.argv[2] === "skills" && process.argv[3] === "usage") {
+	const { skillUsageCommand } = await import("../src/modules/manager/skill-usage.ts");
+	process.exitCode = await skillUsageCommand(process.argv.slice(4));
 } else if (process.argv[2] === "skills") {
 	const { skillsCommand } = await import("../src/modules/manager/skill-health.ts");
 	process.exitCode = skillsCommand(process.argv.slice(3));
@@ -145,6 +148,7 @@ function printHelp(): void {
   agent-mods verify [--project DIR] [--runner PATH] [--json]  Check the change, run affected tests and request skill evidence
   agent-mods doctor [--json] [--engine-root PATH]         Read-only registration, repair and engine-contract diagnostics, including unreviewed builds
   agent-mods skills health [--json]                       Read-only skill check: active vs shadowed copies and routing references to skills that are not installed
+  agent-mods skills usage [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--sessions DIR]... [--json]  Read-only counts from session files: how each bundled skill was recommended, invoked, loaded, delegated and run (last 30 days)
   agent-mods doctor --fleet [--json]                      Compare OmO, agent-mods, hotfixes, PATH and Herdr reporters across every machine hc reaches
   agent-mods web [usage|skills|activity|setup]            Open the dashboard in your browser (chat needs a running OmO: /mods chat)
   agent-mods usage [status|json]                          Usage, quota and token stats from stored data

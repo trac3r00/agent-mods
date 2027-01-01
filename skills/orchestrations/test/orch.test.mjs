@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import fs, { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { runnerCheck, runnerInstructions, runnerScope } from "../scripts/runner-policy.mjs";
+import { claimWorker, releaseWorker } from "../scripts/worker-claim.mjs";
 
 // slop-ok: the Herdr, hc and ssh stand-ins are shell scripts, which Windows cannot start
 const posixTest = process.platform === "win32" ? test.skip : test;
@@ -23,7 +26,7 @@ function scratch(t) {
 const NO_HOME = join(tmpdir(), "orchestrations-test-no-home");
 
 function orch(args, env = {}) {
-  const r = spawnSync(process.execPath, [script, ...args], { env: { PATH: process.env.PATH, HOME: NO_HOME, USERPROFILE: env.HOME ?? NO_HOME, ...env }, encoding: "utf8", timeout: 10000 });
+  const r = spawnSync(process.execPath, [script, ...args], { env: { PATH: process.env.PATH, TMPDIR: tmpdir(), GIT_CEILING_DIRECTORIES: tmpdir(), HOME: NO_HOME, USERPROFILE: env.HOME ?? NO_HOME, ...env }, encoding: "utf8", timeout: 10000 });
   assert.equal(r.error, undefined);
   return { code: r.status, out: r.stdout.trim(), err: r.stderr.trim() };
 }
@@ -522,24 +525,51 @@ function runnerWorld(t, { bare = false } = {}) {
   const log = join(root, "calls.log");
   writeFileSync(join(bin, "hc"), `#!/bin/sh
 printf 'hc %s\\n' "$*" >> "${log}"
-if [ "$1 $2" = "machine ls" ]; then echo '{"machines":[]}'; exit 0; fi
+if [ "$1 $2" = "machine ls" ]; then
+  if [ -n "$RIVAL" ]; then rival="$RIVAL"; unset RIVAL; sh "$rival"; fi
+  echo '{"machines":[]}'; exit 0
+fi
 if [ "$1 $2" = "machine add" ]; then exit 0; fi
+if [ "$1" = kill ]; then
+  if [ -n "$LAST_WRITE" ]; then echo late > "$LAST_WRITE"; fi
+  exit "\${HC_KILL_EXIT:-0}"
+fi
+case "$*" in *'rm -rf --'*)
+  if [ -n "$FAIL_DELETE" ]; then exit 8; fi
+  if [ -n "$BREAK_TOKEN" ]; then mv "$BREAK_TOKEN" "$BREAK_TOKEN.saved" && mkdir "$BREAK_TOKEN" || exit 9; fi;;
+esac
 if [ "$1" = exec ]; then while [ "$1" != "--" ]; do shift; done; shift; HOME="${remoteHome}" exec "$@"; fi
 exit 9
 `);
-  writeFileSync(join(bin, "herdr-app"), `#!/bin/sh\nprintf 'herdr-app %s\\n' "$*" >> "${log}"\necho '{"space":"spR","tab":"tb1","terminal":"t1"}'\n`);
+  writeFileSync(join(bin, "herdr-app"), `#!/bin/sh
+printf 'herdr-app %s\\n' "$*" >> "${log}"
+if [ "$2" = space.new ] && [ -n "$CHECK_START" ]; then
+  cp "$CHECK_START" "$CHECK_START.saved" || exit 8
+  if [ -n "$BLOCK_RECEIPT" ]; then mkdir "$CHECK_START.$PPID.tmp" || exit 9; fi
+fi
+echo '{"space":"spR","tab":"tb1","terminal":"t1"}'
+exit "\${HERDR_EXIT:-0}"
+`);
   chmodSync(join(bin, "hc"), 0o755);
   chmodSync(join(bin, "herdr-app"), 0o755);
   writeFileSync(join(root, "runners.json"), JSON.stringify({ runners: [{ name: "r1", host: "r1-alias", user: "bop" }] }));
-  const env = { PATH: `${bin}:${process.env.PATH}`, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
-  const call = (...args) => orch([...args, "--runners", join(root, "runners.json")], env);
-  return { root, repo, run, remote: join(remoteHome, "orch", "demo", "edit"), log, call };
+  const env = { PATH: `${bin}:${process.env.PATH}`, HOME: root, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
+  const runners = join(root, "runners.json");
+  const callWith = (extra, ...args) => orch([...args, "--runners", runners], { ...env, ...extra });
+  const call = (...args) => callWith({}, ...args);
+  const launchArgs = (folder, id) => ["launch", "--run", folder, "--job", id, "--where", "runner", "--to", "r1", "--cwd", repo];
+  const otherRun = join(root, "other-project", ".omo", "orchestrations", "other");
+  job(otherRun, "build");
+  const mine = launchArgs(run, "edit");
+  const theirs = launchArgs(otherRun, "build");
+  const claim = join(root, ".omo", "orchestrations", "claims", `@${createHash("sha256").update("r1").digest("hex")}.claim`);
+  return { root, repo, run, otherRun, remote: join(remoteHome, "orch", "demo", "edit"), bin, log, runners, claim, mine, theirs, call, callWith };
 }
 
 posixTest("orch.mjs ignores a GIT_DIR and GIT_WORK_TREE inherited from a git hook", (t) => {
   const w = runnerWorld(t);
   const hook = { GIT_DIR: join(w.root, "elsewhere", ".git"), GIT_WORK_TREE: "." };
-  const r = orch(["launch", "--run", w.run, "--job", "edit", "--where", "runner", "--to", "r1", "--cwd", w.repo, "--runners", join(w.root, "runners.json")], { PATH: `${join(w.root, "bin")}:${process.env.PATH}`, ...hook });
+  const r = orch(["launch", "--run", w.run, "--job", "edit", "--where", "runner", "--to", "r1", "--cwd", w.repo, "--runners", join(w.root, "runners.json")], { PATH: `${join(w.root, "bin")}:${process.env.PATH}`, HOME: w.root, ...hook });
   assert.equal(r.code, 0, r.err);
   assert.equal(readFileSync(join(w.remote, "work", "src", "new.txt"), "utf8"), "untracked\n");
 });
@@ -595,6 +625,15 @@ for (const bare of [false, true]) {
     assert.ok(kill >= 0 && kill < close && close < remove, "the child ends before its folder is deleted");
     const again = w.call("launch", "--run", w.run, "--job", "edit", "--where", "runner", "--to", "r1", "--cwd", w.repo);
     assert.equal(again.code, 0, "a released job id may run again");
+    const dir = join(w.run, "edit");
+    assert.equal(existsSync(join(dir, "report.md")), false);
+    const previous = readdirSync(dir).find(f => /^changes-.*\.patch$/.test(f));
+    assert.ok(previous);
+    assert.match(readFileSync(join(dir, previous), "utf8"), /^\+from the child$/m);
+    writeFileSync(join(work, "src", "a.txt"), "second run\n");
+    const latest = w.call("collect", "--run", w.run, "--job", "edit");
+    assert.equal(latest.code, 0, latest.err);
+    assert.match(readFileSync(join(dir, "changes.patch"), "utf8"), /^\+second run$/m);
   });
 }
 
@@ -699,6 +738,369 @@ posixTest("a patch that no longer applies is refused, and a runner job needs a k
   assert.equal(r.code, 5);
   assert.match(r.err, /does not apply/);
   assert.equal(readFileSync(join(w.repo, "src", "a.txt"), "utf8"), "changed here meanwhile\n");
+  const release = ["collect", "--run", w.run, "--job", "edit", "--release"];
+  assert.equal(w.call(...release).code, 5);
+  assert.ok(existsSync(w.remote) && existsSync(w.claim));
+  const rejected = w.call(...release, "--reject");
+  assert.equal(rejected.code, 0, rejected.err);
+  assert.match(readFileSync(join(w.run, "edit", "changes.patch"), "utf8"), /^\+child$/m);
+  assert.equal(readFileSync(join(w.repo, "src", "a.txt"), "utf8"), "changed here meanwhile\n");
+  assert.equal(existsSync(w.remote), false);
+  assert.equal(existsSync(w.claim), false);
+});
+
+posixTest("rejecting a conflict preserves the reviewed patch if the worker changed it", (t) => {
+  const w = runnerWorld(t);
+  assert.equal(w.call(...w.mine).code, 0);
+  const job = join(w.run, "edit");
+  const remote = join(w.remote, "work", "src", "a.txt");
+  const collect = ["collect", "--run", w.run, "--job", "edit"];
+  writeFileSync(remote, "child\n");
+  writeFileSync(join(w.repo, "src", "a.txt"), "local\n");
+  assert.equal(w.call(...collect).code, 5);
+  const original = readFileSync(join(job, "changes.patch"), "utf8");
+  writeFileSync(remote, "revised\n");
+  const changed = w.call(...collect, "--reject", "--release");
+  assert.equal(changed.code, 5, changed.err);
+  assert.ok(existsSync(w.remote) && existsSync(w.claim));
+  const archive = readdirSync(job).find(file => file.startsWith("changes-") && file.endsWith(".patch"));
+  assert.ok(archive);
+  assert.equal(readFileSync(join(job, archive), "utf8"), original);
+  assert.match(readFileSync(join(job, "changes.patch"), "utf8"), /^\+revised$/m);
+  assert.equal(w.call(...collect, "--reject", "--release").code, 0);
+  assert.equal(readFileSync(join(job, archive), "utf8"), original);
+  assert.equal(readFileSync(join(w.repo, "src", "a.txt"), "utf8"), "local\n");
+  assert.equal(existsSync(w.claim), false);
+});
+
+for (const key of ["host", "ip"]) {
+  posixTest(`duplicate configured ${key} cannot launch a second writer`, (t) => {
+    const w = runnerWorld(t);
+    const first = { name: "r1", host: "alpha", ip: "192.0.2.1" };
+    writeFileSync(w.runners, JSON.stringify({ runners: [first] }));
+    assert.equal(w.call(...w.mine).code, 0);
+    const alias = { name: "r2", host: "beta", ip: "192.0.2.2", [key]: first[key] };
+    writeFileSync(w.runners, JSON.stringify({ runners: [first, alias] }));
+    assert.equal(w.call(...w.theirs, "--to", "r2").code, 2);
+    assert.equal(existsSync(join(w.otherRun, "build", "launch.json")), false);
+  });
+}
+
+function claimHome(t) {
+  const root = scratch(t);
+  for (const key of ["HOME", "USERPROFILE"]) {
+    const old = process.env[key];
+    process.env[key] = root;
+    t.after(() => {
+      if (old === undefined) delete process.env[key];
+      else process.env[key] = old;
+    });
+  }
+  return root;
+}
+
+test("claim paths avoid Windows devices and wildcards", (t) => {
+  const home = claimHome(t);
+  for (const name of ["CON", "lpt1.txt", "a*b"]) {
+    const first = claimWorker(name, "job");
+    assert.equal(dirname(first.path), join(home, ".omo", "orchestrations", "claims"));
+    assert.doesNotMatch(first.path.split(/[\\/]/).at(-1), /^(con|lpt1)\.|[*]/i);
+    assert.equal(claimWorker(name, "another").heldBy, "job");
+    releaseWorker(name, first.token, "job");
+    assert.equal(existsSync(first.path), false);
+  }
+});
+
+test("runner names differing in case have independent claims on folding filesystems", (t) => {
+  claimHome(t);
+  const first = claimWorker("r1", "first");
+  const other = claimWorker("R1", "other");
+  assert.ok(first.token && other.token);
+  assert.notEqual(first.path.toLowerCase(), other.path.toLowerCase());
+  releaseWorker("R1", other.token, "other");
+  assert.equal(claimWorker("r1", "third").heldBy, "first");
+  releaseWorker("r1", first.token, "first");
+});
+
+test("an uppercase runner with an existing legacy claim stays busy until release", (t) => {
+  const home = claimHome(t);
+  const dir = join(home, ".omo", "orchestrations", "claims", "Case.claim");
+  const token = "12345678-1234-4000-8000-123456789012";
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, token), JSON.stringify({ worker: "Case", job: "existing" }));
+  assert.equal(claimWorker("Case", "new").heldBy, "existing");
+  const distinct = claimWorker("case", "lower");
+  assert.ok(distinct.token);
+  assert.notEqual(distinct.path.toLowerCase(), dir.toLowerCase());
+  releaseWorker("Case", token, "existing");
+  assert.equal(existsSync(dir), false);
+  assert.equal(claimWorker("case", "another").heldBy, "lower");
+  releaseWorker("case", distinct.token, "lower");
+  assert.ok(claimWorker("Case", "new").token);
+});
+
+test("a worker released before owner inspection can be claimed", (t) => {
+  claimHome(t);
+  const first = claimWorker("one", "old");
+  const read = fs.readdirSync;
+  const hook = t.mock.method(fs, "readdirSync", (p, ...args) => {
+    if (p === first.path) releaseWorker("one", first.token, "old");
+    return read(p, ...args);
+  });
+  syncBuiltinESMExports();
+  try {
+    const next = claimWorker("one", "new");
+    assert.ok(next.token);
+    assert.equal(claimWorker("one", "third").heldBy, "new");
+    releaseWorker("one", next.token, "new");
+  } finally {
+    hook.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
+test("invalid claim tokens neither release the worker nor remove adjacent files", (t) => {
+  claimHome(t);
+  const first = claimWorker("one", "job");
+  const sibling = join(dirname(first.path), "other");
+  writeFileSync(sibling, "must survive");
+  for (const token of ["../other", "", "broken", null]) assert.throws(() => releaseWorker("one", token, "job"));
+  assert.throws(() => releaseWorker("one", first.token, "wrong job"));
+  assert.equal(readFileSync(sibling, "utf8"), "must survive");
+  assert.equal(claimWorker("one", "second").heldBy, "job");
+  releaseWorker("one", first.token, "job");
+});
+
+test("job identity follows the directory, not the spelling of its path", (t) => {
+  const home = claimHome(t);
+  const dir = join(home, "Project");
+  const alias = join(home, "alias");
+  mkdirSync(dir);
+  fs.symlinkSync(dir, alias, "junction");
+  const first = claimWorker("same", dir);
+  const other = join(home, "other");
+  mkdirSync(other);
+  assert.throws(() => releaseWorker("same", first.token, other));
+  releaseWorker("same", first.token, existsSync(join(home, "project")) ? join(home, "project") : alias);
+  assert.equal(existsSync(first.path), false);
+  const second = claimWorker("same", dir);
+  releaseWorker("same", second.token, alias);
+  assert.equal(existsSync(second.path), false);
+});
+
+posixTest("EACCES before spawn frees the worker", (t) => {
+  const w = runnerWorld(t);
+  chmodSync(join(w.bin, "herdr-app"), 0o600);
+  const denied = w.callWith({ PATH: `${w.bin}:/usr/bin:/bin` }, ...w.mine);
+  assert.equal(existsSync(w.claim), false, denied.err);
+  assert.equal(existsSync(w.remote), false);
+  assert.equal(denied.code, 3);
+});
+
+posixTest("failed cleanup before spawn keeps the claim and remote work", (t) => {
+  const w = runnerWorld(t);
+  chmodSync(join(w.bin, "herdr-app"), 0o600);
+  const denied = w.callWith({ PATH: `${w.bin}:/usr/bin:/bin`, FAIL_DELETE: "1" }, ...w.mine);
+  assert.notEqual(denied.code, 0);
+  assert.ok(existsSync(w.remote) && existsSync(w.claim), denied.err);
+  assert.equal(w.call(...w.theirs).code, 2);
+});
+
+for (const legacy of [false, true]) {
+  posixTest(`unconfirmed stop leaves checkout and sandbox unchanged (legacy: ${legacy})`, (t) => {
+    const w = runnerWorld(t);
+    assert.equal(w.call(...w.mine).code, 0);
+    const path = join(w.run, "edit", "launch.json");
+    if (legacy) {
+      const launch = JSON.parse(readFileSync(path, "utf8"));
+      delete launch.claim;
+      writeFileSync(path, JSON.stringify(launch));
+    }
+    writeFileSync(join(w.remote, "work", "src", "a.txt"), "child\n");
+    const release = ["collect", "--run", w.run, "--job", "edit", "--release", "--apply"];
+    assert.equal(w.callWith({ HC_KILL_EXIT: "1" }, ...release).code, 4);
+    assert.equal(readFileSync(join(w.repo, "src", "a.txt"), "utf8"), "one, edited locally\n");
+    assert.ok(existsSync(w.remote));
+    assert.equal(w.call(...release).code, 0);
+    assert.equal(readFileSync(join(w.repo, "src", "a.txt"), "utf8"), "child\n");
+  });
+}
+
+posixTest("a last write during shutdown survives for review without a second kill", (t) => {
+  const w = runnerWorld(t);
+  assert.equal(w.call(...w.mine).code, 0);
+  const release = ["collect", "--run", w.run, "--job", "edit", "--release"];
+  const source = join(w.remote, "work", "src", "a.txt");
+  writeFileSync(source, "initial\n");
+  const changed = w.callWith({ LAST_WRITE: source }, ...release, "--apply");
+  assert.equal(changed.code, 5, changed.err);
+  assert.equal(readFileSync(join(w.repo, "src", "a.txt"), "utf8"), "one, edited locally\n");
+  assert.ok(existsSync(w.remote) && existsSync(w.claim));
+  assert.match(readFileSync(join(w.run, "edit", "changes.patch"), "utf8"), /^\+late$/m);
+  const retry = w.callWith({ HC_KILL_EXIT: "1" }, ...release, "--apply");
+  assert.equal(retry.code, 0, retry.err);
+  assert.equal(readFileSync(join(w.repo, "src", "a.txt"), "utf8"), "late\n");
+  assert.equal(existsSync(w.remote), false);
+});
+
+posixTest("apply alone cannot change a checkout while a child may still write", (t) => {
+  const w = runnerWorld(t);
+  assert.equal(w.call(...w.mine).code, 0);
+  writeFileSync(join(w.remote, "work", "src", "a.txt"), "child\n");
+  const collect = ["collect", "--run", w.run, "--job", "edit"];
+  assert.equal(w.call(...collect, "--apply").code, 2);
+  assert.equal(readFileSync(join(w.repo, "src", "a.txt"), "utf8"), "one, edited locally\n");
+  assert.ok(existsSync(w.claim) && existsSync(w.remote));
+  assert.equal(w.call(...collect, "--release").code, 0);
+  assert.equal(w.call(...collect, "--apply").code, 0);
+  assert.equal(readFileSync(join(w.repo, "src", "a.txt"), "utf8"), "child\n");
+});
+
+for (const fault of ["delete", "unlink", "close"]) {
+  posixTest(`failed ${fault} resumes release after the terminal has ended`, (t) => {
+    const w = runnerWorld(t);
+    assert.equal(w.call(...w.mine).code, 0);
+    writeFileSync(join(w.remote, "work", "src", "a.txt"), "finished\n");
+    const release = ["collect", "--run", w.run, "--job", "edit", "--release"];
+    const record = () => JSON.parse(readFileSync(join(w.run, "edit", "launch.json"), "utf8"));
+    const token = join(w.claim, record().claim);
+    const env = fault === "delete" ? { FAIL_DELETE: "1" } : fault === "close" ? { HERDR_EXIT: "1" } : { BREAK_TOKEN: token };
+    const failed = w.callWith(env, ...release, "--apply");
+    assert.equal(record().released, undefined);
+    assert.notEqual(failed.code, 0);
+    assert.doesNotMatch(failed.out, /RELEASED/);
+    assert.equal(existsSync(w.remote), fault !== "unlink");
+    assert.equal(w.call(...w.theirs).code, 2);
+    if (fault === "unlink") {
+      rmSync(token, { recursive: true });
+      renameSync(`${token}.saved`, token);
+    }
+    const retry = w.callWith({ HC_KILL_EXIT: "1" }, ...release);
+    assert.equal(retry.code, 0, retry.err);
+    assert.ok(record().released);
+    assert.equal(existsSync(w.remote), false);
+    assert.equal(existsSync(w.claim), false);
+    assert.equal(readFileSync(join(w.repo, "src", "a.txt"), "utf8"), "finished\n");
+  });
+}
+
+posixTest("a second project is refused a worker whose launch is still transferring, and dry-run claims nothing", (t) => {
+  const w = runnerWorld(t);
+  assert.equal(w.call(...w.theirs, "--dry-run").code, 0);
+  assert.equal(existsSync(join(w.root, ".omo")), false);
+
+  const rival = join(w.root, "rival");
+  const quoted = [process.execPath, script, ...w.theirs, "--runners", w.runners].map((arg) => `'${arg}'`).join(" ");
+  writeFileSync(`${rival}.sh`, `${quoted} > '${rival}.out' 2>&1\necho $? > '${rival}.code'\n`);
+  const first = w.callWith({ RIVAL: `${rival}.sh` }, ...w.mine);
+  assert.equal(first.code, 0, first.err);
+  assert.equal(readFileSync(`${rival}.code`, "utf8").trim(), "2");
+  const refusal = readFileSync(`${rival}.out`, "utf8");
+  assert.match(refusal, /^r1 already has a job: .*demo\/edit holds /);
+  assert.ok(refusal.includes(w.claim));
+  assert.equal(readFileSync(w.log, "utf8").split("\n").filter((c) => c.startsWith("hc machine ls")).length, 1, "the rival never reached the runner");
+
+  const later = w.call(...w.theirs);
+  assert.equal(later.code, 2, "the claim outlives the launching process");
+  assert.equal(w.call(...w.theirs, "--dry-run").code, 0);
+});
+
+posixTest("a failed receipt write retains launch metadata, the sandbox and the claim", (t) => {
+  const w = runnerWorld(t);
+  const file = join(w.run, "edit", "launch.json");
+  const start = w.callWith({ CHECK_START: file, BLOCK_RECEIPT: "1" }, ...w.mine);
+  assert.notEqual(start.code, 0);
+  assert.ok(existsSync(file), start.err);
+  const raw = readFileSync(file, "utf8");
+  assert.equal(raw, readFileSync(`${file}.saved`, "utf8"));
+  const l = JSON.parse(raw);
+  assert.equal(l.starting, true);
+  assert.equal(l.remoteDir, w.remote);
+  assert.equal(l.machine, "r1");
+  assert.match(l.base, /^[a-f0-9]{40,64}$/);
+  assert.ok(existsSync(join(w.claim, l.claim)));
+  writeFileSync(join(w.remote, "work", "src", "a.txt"), "retained\n");
+  const collect = ["collect", "--run", w.run, "--job", "edit"];
+  assert.equal(w.call(...collect).code, 0);
+  assert.match(readFileSync(join(dirname(file), "changes.patch"), "utf8"), /^\+retained$/m);
+  assert.equal(w.call(...collect, "--release").code, 4);
+  assert.ok(existsSync(w.remote) && existsSync(w.claim));
+  assert.equal(w.call(...w.mine).code, 2);
+});
+
+posixTest("a failure before a child can exist frees the worker; an uncertain launch keeps it", (t) => {
+  const w = runnerWorld(t);
+  const unshippable = w.call(...w.mine, "--cwd", w.root);
+  assert.equal(unshippable.code, 2);
+  assert.match(unshippable.err, /not in a git repository/);
+  assert.equal(existsSync(w.claim), false);
+
+  const herdr = join(w.bin, "herdr-app");
+  const stub = readFileSync(herdr, "utf8");
+  rmSync(herdr);
+  const absent = w.callWith({ PATH: `${w.bin}:/usr/bin:/bin` }, ...w.mine);
+  assert.equal(absent.code, 3, absent.err);
+  assert.equal(existsSync(w.claim), false);
+
+  writeFileSync(herdr, stub, { mode: 0o755 });
+  const uncertain = w.callWith({ HERDR_EXIT: "1" }, ...w.mine);
+  assert.equal(uncertain.code, 4);
+  assert.match(uncertain.err, /r1 stays claimed/);
+  assert.equal(JSON.parse(readFileSync(join(w.run, "edit", "launch.json"), "utf8")).starting, true);
+  assert.match(w.call(...w.mine).err, /already running on a runner/);
+  assert.match(w.call(...w.theirs).err, /r1 already has a job/);
+});
+
+posixTest("only a release that confirmed the child ended frees the worker, and never another job's claim", (t) => {
+  const w = runnerWorld(t);
+  const ok = (result) => {
+    assert.equal(result.code, 0, result.err);
+    return result.out;
+  };
+  const release = (folder, id, env = {}) => ok(w.callWith(env, "collect", "--run", folder, "--job", id, "--release"));
+  const refused = (launch) => assert.match(w.call(...launch).err, /r1 already has a job/);
+
+  ok(w.call(...w.mine));
+  const originalClaim = `${w.claim}.interrupted`;
+  renameSync(w.claim, originalClaim);
+  ok(w.call(...w.theirs));
+  const original = join(w.run, "edit", "launch.json");
+  const saved = readFileSync(original, "utf8");
+  const other = JSON.parse(readFileSync(join(w.otherRun, "build", "launch.json"), "utf8"));
+  writeFileSync(original, JSON.stringify({ ...JSON.parse(saved), claim: other.claim }));
+  const mismatch = w.call("collect", "--run", w.run, "--job", "edit", "--release");
+  assert.notEqual(mismatch.code, 0);
+  assert.ok(existsSync(join(w.claim, other.claim)));
+  assert.ok(existsSync(w.remote));
+  writeFileSync(original, saved);
+  const missing = w.call("collect", "--run", w.run, "--job", "edit", "--release");
+  assert.equal(missing.code, 4);
+  assert.ok(existsSync(w.remote) && existsSync(join(w.claim, other.claim)));
+  assert.equal(readFileSync(original, "utf8"), saved);
+  job(w.run, "third");
+  const third = [...w.mine, "--job", "third"];
+  refused(third);
+
+  ok(w.call("collect", "--run", w.otherRun, "--job", "build"));
+  refused(third);
+  const uncertain = w.callWith({ HC_KILL_EXIT: "1" }, "collect", "--run", w.otherRun, "--job", "build", "--release");
+  assert.equal(uncertain.code, 4);
+  assert.match(uncertain.err, /CLAIM_KEPT build: .*r1 stays claimed/);
+  const held = JSON.parse(readFileSync(join(w.otherRun, "build", "launch.json"), "utf8"));
+  assert.equal(held.released, undefined);
+  refused(third);
+
+  release(w.otherRun, "build");
+  renameSync(originalClaim, w.claim);
+  release(w.run, "edit");
+  const done = JSON.parse(readFileSync(original, "utf8"));
+  assert.ok(done.sandboxDeleted);
+  delete done.released;
+  writeFileSync(original, JSON.stringify(done));
+  release(w.run, "edit", { HC_KILL_EXIT: "1", FAIL_DELETE: "1" });
+  ok(w.call(...w.mine));
+  assert.doesNotMatch(release(w.run, "edit"), /CLAIM_KEPT/);
+  ok(w.call(...w.theirs));
 });
 
 test("status on a run with no jobs is an error, not success", (t) => {

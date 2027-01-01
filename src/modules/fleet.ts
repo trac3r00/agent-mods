@@ -6,7 +6,8 @@ import { hcMachines, runAgentMods, runProcess, type Runner, shortHost } from "..
 import { HOTFIXES, hotfixStatus, type HotfixState } from "./repair/hotfix.ts";
 import { standaloneEngineVersion } from "./guard/standalone.ts";
 import { locateRepairEngine } from "./repair/engine.ts";
-import { compareVersions, packageVersion } from "./status.ts";
+import { compareEngineVersions } from "../shared/versions.ts";
+import { packageVersion } from "./status.ts";
 
 // What one machine runs. `doctor --host-facts --json` prints this; `doctor --fleet` gathers it from every
 // machine `hc` reaches and compares the rows, so a machine that drifted from the others shows up by name.
@@ -108,7 +109,7 @@ export function compareFleet(rows: readonly FleetRow[]): Finding[] {
 	const hosts = rows.filter((row): row is Extract<FleetRow, { kind: "host" }> => row.kind === "host");
 	const findings: Finding[] = [];
 	const newest = (values: Array<string | null>): string | null =>
-		values.filter((value): value is string => Boolean(value)).sort(compareVersions).at(-1) ?? null;
+		values.filter((value): value is string => Boolean(value)).sort(compareEngineVersions).at(-1) ?? null;
 	const engine = newest(hosts.map((row) => row.facts.engine.version));
 	for (const row of rows) {
 		if (row.kind === "unreachable" || row.kind === "old-agent-mods" || row.kind === "no-agent-mods") {
@@ -117,7 +118,7 @@ export function compareFleet(rows: readonly FleetRow[]): Finding[] {
 	}
 	for (const { machine, facts } of hosts) {
 		const add = (issue: string, fix: string): void => { findings.push({ machine, issue, fix }); };
-		if (engine && facts.engine.version && compareVersions(facts.engine.version, engine) < 0) add(`OmO engine ${facts.engine.version} is older than ${engine} elsewhere`, /[\\/]binary-runtime[\\/]/.test(facts.engine.root ?? "") ? "omo update" : "agent-mods upgrade latest");
+		if (engine && facts.engine.version && compareEngineVersions(facts.engine.version, engine) < 0) add(`OmO engine ${facts.engine.version} is older than ${engine} elsewhere`, /[\\/]binary-runtime[\\/]/.test(facts.engine.root ?? "") ? "omo update" : "agent-mods upgrade latest");
 		const { login, interactive } = facts.omo;
 		if (!login.path) add("`omo` is not found in a non-interactive login shell (hc exec, scripts, Herdr launches)", "link ~/.local/bin/omo to the bun omo, or put it on the login PATH");
 		else if (login.version !== interactive.version || login.path !== interactive.path) {

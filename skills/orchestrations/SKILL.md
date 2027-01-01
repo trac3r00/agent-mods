@@ -162,6 +162,12 @@ the plan, file ownership, allowed actions and verification locally. A worker
 returns evidence or `BLOCKED`; do not let it choose a new scope or a bigger model.
 `runner` is a dispatch category, not a local `task` category. See `/runner policy`.
 
+The launch claims the runner before sending anything (`place` stays advisory), so
+another job, from any project on this computer, is refused until `collect
+--release` confirms the child ended and cleans up. Use one pool with one name per
+host or IP. For a refusal, `CLAIM_KEPT` or a stuck claim,
+see [worker claims](references/runners.md#worker-claims).
+
 The runner appears in Herdr.app as a machine, and the child in its own space,
 `orch-<job> @ <runner>`, where the person can watch and step in. The first job on
 a runner adds it to Herdr (`hc machine add`). If that fails because its hc is too
@@ -176,7 +182,7 @@ secrets that aren't ignored travel too, so check `git status` first. Your
 branches, index and stash aren't touched.
 
 `status` copies its report into `<run>/<job>/report.md`, so you wait for it like
-any other job. Then:
+any other job. Before `--apply`, run the readiness check in section 5. Then:
 
 ```bash
 node <skill-dir>/scripts/orch.mjs collect --run <run> --job <id>                     # changes.patch, and whether it applies
@@ -185,9 +191,12 @@ node <skill-dir>/scripts/orch.mjs collect --run <run> --job <id> --apply --relea
 
 Applying a child's patch is the only write you make to product files. Read the
 patch against the job's owned files first, then run the acceptance checks here.
-Exit 5 means the patch no longer applies because this checkout changed under it:
-re-brief the job from the current tree. Release only after the patch is applied
-or the job is rejected, because a released job's sandbox is gone.
+Exit 5 keeps the sandbox. Review `changes.patch`: it may conflict, already be
+applied, or include a last write during shutdown. To keep the patch without
+applying it after review, use `collect --run <run> --job <id> --reject --release`.
+Retry interrupted cleanup with `--release` alone; see
+[worker claims](references/runners.md#worker-claims). Release only after the
+patch is applied or the job is rejected, because a released job's sandbox is gone.
 
 Launch every job whose dependencies are done in one step. A waiting job starts
 only after the jobs it depends on report `done` and pass your checks.
@@ -218,15 +227,26 @@ any time.
 
 Check all reports in one `eval` cell:
 
-1. The first line must be `STATUS: done`, `STATUS: blocked` or `STATUS: failed`.
-   Anything else is malformed, and the job goes back.
+1. Run the readiness check for each reported job, however its session or process
+   exited:
+
+   ```bash
+   node <skill-dir>/scripts/review-ready.mjs --run <run> --job <id>
+   ```
+
+   `NOT_READY` (exit 1, one reason per line): don't accept or apply the job.
+   It needs `STATUS: done`, a `## Changed` section, `## Open` of exactly `none`,
+   and `exit <code>; <literal output>` for every acceptance command in the brief
+   (exit 0 unless the brief's expected result names another).
+   `READY_FOR_REVIEW` (exit 0) only means the job can go on to steps 2 and 3 and
+   then to the person. It reads the child's claims and accepts nothing.
 2. Run every acceptance check from the brief yourself and compare with the
    report's claims.
 3. Compare the changed files (`git status --short`, the diff, or a runner job's
    `changes.patch`) with the job's owned files. Reject out-of-scope changes
    even when the child reported `STATUS: done` and every check passed.
 
-A job that fails, is malformed, or is blocked on something you can settle goes
+A job that fails, is not ready, or is blocked on something you can settle goes
 back as a new job `<id>-r2`: the same brief plus the failing output and what to
 change. Don't type into the old session. After two re-briefs the job is blocked;
 report it to the user with the evidence. When every job passes, run the

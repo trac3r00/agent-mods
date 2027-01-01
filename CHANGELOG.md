@@ -12,9 +12,13 @@ private npm registry; the public npm package stopped at 0.3.0.
 
 ### Added
 
+- **Orchestrations checks a job report before it can be accepted.** `review-ready.mjs` fails a job with a missing report, a
+  missing or failed check, or anything left open. A report check line now reads `` `<command>` -> exit <code>; <output> ``.
 - **Herdr.app: the Claude Code panels do what the OmO ones do.** Change model and effort; spawn, message, stop and watch agents;
   start claude-mods teams, orchestrations and runner jobs; schedule a stop or pause; use skills, manage MCP servers and plugins; open
   Claude on a runner; resume a session that ended. The effort shown is the one in use, also before the first reply.
+- `max-test` has test-first (red, green, refactor) and bounded proof procedures. `prove.mjs` checks a function against a
+  rule declared beforehand on every input of a small finite domain; only that run is reported as proved.
 - **Herdr.app: the OmO tab is now HUD, and the right panel follows Claude Code too.** Focus a pane running `claude` and **HUD**,
   **Agents**, **Runners** and **Plugins** show that session: model, context, tokens, price and tasks; subagents and background
   commands; each runner's Claude version and open sessions; skills, MCP servers, plugins and agent types. OmO panes look and work as
@@ -25,6 +29,8 @@ private npm registry; the public npm package stopped at 0.3.0.
   written over it. `/mods modules off redaction` turns it off.
 - `mac-apps` machine health lists the processes that hold the most memory, compressed and swapped memory included, and the ones
   left behind by a program that is gone.
+- `agent-mods skills usage` reports local recommendations, skill reads, delegations and direct script runs. TX records
+  whether a model, a rule or the user chose a route. Ambiguous and background commands do not count as completed runs.
 - `finish-pr` knows the everyday phrases from [tstack](https://github.com/t3dotgg/tstack): `full send` (to a merged PR),
   `full stop` (to a PR you merge), `babysit`, `modernize` and `take over`. Only your own words in the request count.
   `reorient` answers "catch me up" with whether the old work is still needed. TX routes these phrases without a model too.
@@ -156,6 +162,7 @@ private npm registry; the public npm package stopped at 0.3.0.
 
 ### Fixed
 
+- The dashboard rereads a DAG checkpoint when its file mode changes, so a `chmod` that revokes access is noticed even when the change time stays put.
 - Two quick `/mods` calls open one dashboard instead of starting two servers, and a session that ends while the dashboard is
   still starting no longer leaves its server running.
 - In a project with `.harness.json`, every `git push` and `gh pr create` in a command is checked, not only the first, and `--tags` and
@@ -163,6 +170,7 @@ private npm registry; the public npm package stopped at 0.3.0.
   refused edit names the right line.
 - `omo-mods upgrade` reports why an installation failed even when a paused background service cannot be restored either.
   Before, only the restore problem was shown. Ctrl-C while those services are being restored no longer leaves some of them paused.
+- Orchestrations refuses duplicate worker aliases and lets you retry cleanup without losing a conflicting patch.
 - The repository is public: installing and updating need no GitHub sign-in, and an expired one no longer stops them. The
   licenses of the OmO and Senpi excerpts in the repair recipes are in `THIRD-PARTY-NOTICES.md`.
 - **Windows:** `install.ps1` installs and updates omo-mods from PowerShell without Git or Git Bash, and `omo-mods update` and
@@ -170,10 +178,14 @@ private npm registry; the public npm package stopped at 0.3.0.
   `omo-mods status` checks GitHub for its newest version.
 - `omo-mods repair` leaves an older npm or Bun install alone when `omo` starts a standalone binary, and says that the binary
   takes no repairs. It used to describe the old install, and `apply` acted on it.
+- The compaction hotfix recognizes matching engine code across senpi builds, including 2026.12.22-7 and 2026.12.23-4.
+  Node checks the staged module's syntax without running the engine.
 - `/reload` on OmO 5.1.188 no longer reports that omo-mods left a timer open. That OmO loads the extensions again before it
   closes the previous session, and the dashboard started its timer in between.
 - `omo-mods doctor --fleet` reads the engine of the OmO your own shell starts. With an older Bun install left beside a standalone
   OmO it could report the old one as outdated. For a standalone OmO that is behind it now advises `omo update`.
+- `doctor --fleet` now orders senpi builds by date and numeric serial: `2026.12.23-12` is newer than `2026.12.23-4`,
+  and both are newer than `2026.12.23`. Package prerelease ordering is unchanged.
 - **Windows:** `omo-mods doctor --fleet` reads Windows machines, and a message to a Session Ref reaches a session on one. Both ran
   `sh` there and reported a connected machine as offline.
 - **Windows:** `install.sh` runs in Git Bash and also writes `omo-mods.cmd` for PowerShell and cmd. `omo-mods update` and
@@ -211,6 +223,7 @@ private npm registry; the public npm package stopped at 0.3.0.
 - Spend tracking and caps continue past a session record larger than 8 MB. They used to stop at it for good.
 - A manual quota refresh no longer returns early because a smaller refresh was running.
 - TX keeps the spaces and code indentation of your message. It used to collapse them.
+- Rule-based TX sends app journey checks to `max-qa`, requests to build app screens to `max-build`, and reminders to `mac-apps`.
 - A chat page no longer sends a prompt or Stop to whatever session its terminal has since switched to, and a retry after a
   lost reply no longer sends the prompt twice or to another chat.
 - Send and Insert in Herdr's Bots panel find their session.
@@ -220,6 +233,8 @@ private npm registry; the public npm package stopped at 0.3.0.
   The slop gate checks `apply_patch` edits.
 - `/learning` accepts evidence from before a compaction.
 - The Intelligence benchmarks run on a standalone OmO, which refused two of their options.
+- The upstream review check includes account-management recipes and passing compatibility reports for tested engines.
+  `--newest-reviewed` works offline even when the latest reviewed build has no repair recipe.
 - Aside 2.26 no longer raises a false "no longer has capability-list" warning at start. That version marks tool
   results as untrusted for every model, so it has no list of trusted models.
 - On a standalone OmO, agent tabs, `/activity`, `/timer` and the runner switcher open their view again. They

@@ -47,7 +47,7 @@ STATUS: done | blocked | failed
 - <path>: <what changed>
 
 ## Checks
-- `<command>` -> <the literal result line>
+- `<command>` -> exit <code>; <the literal result line, or "no output">
 
 ## Open
 <blockers, assumptions, anything unverified; "none" if none>
@@ -55,3 +55,6 @@ STATUS: done | blocked | failed
 
 The first line is read by `scripts/orch.mjs status`; anything other than `STATUS: done`, `STATUS: blocked`
 or `STATUS: failed` is treated as malformed and the job is sent back.
+`scripts/review-ready.mjs` reads the rest: exactly one `## Checks` line per acceptance command, no other commands, and
+`## Open` of just `none` when nothing is left. Report skipped, cancelled or TODO tests as incomplete,
+not as a passing command. Replace the entire output placeholder with actual evidence.

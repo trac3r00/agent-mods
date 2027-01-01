@@ -39,6 +39,14 @@
       "test/runner-jobs.test.ts"
     ]
   },
+  "formal/worker-claim.tla.ts": {
+    "property": "WorkerClaim",
+    "sources": [
+      "skills/orchestrations/scripts/worker-claim.mjs",
+      "skills/orchestrations/scripts/orch.mjs",
+      "skills/orchestrations/test/orch.test.mjs"
+    ]
+  },
   "formal/subscription.tla.ts": {
     "property": "SubscriptionFallback",
     "sources": [

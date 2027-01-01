@@ -2,7 +2,7 @@
 name: max-test
 description: "Run, write or harden tests. Use for test suites, reported bugs, regressions, invariants, fuzzing or slow CI. Not for user-journey QA (max-qa)."
 metadata:
-  version: "1.5.0"
+  version: "1.6.0"
   status: "1.0 bugs tied baseline; new selection behavior not yet compared"
 ---
 
@@ -25,6 +25,8 @@ by the result requested. Honor a named mode within the user's limits.
 | Known or new bugs in an npm dependency | [upstream](bugs/references/upstream.md): look the dependencies up in the TLA-ts bug index, then find, audit or prepare a report. |
 | Generated inputs for a parser or state machine | [fdd](fdd/MODE.md): shrink failing inputs into regression cases. |
 | Faster JS/TS tests or CI | [ci-test-rebuild](ci-test-rebuild/MODE.md): compare the same checks before and after and run its failure probes. |
+| Test-first work or TDD | [tdd](references/tdd.md): record the failing test before the change that passes it. |
+| A rule that must hold for every input of a finite domain, or "prove it" | [proof](references/proof.md): declare the rule first, then check every case. |
 
 Finding the cause of one live crash is ordinary debugging
 ([playbook](../max-build/references/embedded-playbooks.md), section 2), product
@@ -71,3 +73,12 @@ test caught the fault. Exit 0 requires all kills and byte restoration.
 Exit 1 means a survivor or failed restore; 2 means setup or input error.
 After interruption, check restoration before continuing. If it failed, stop
 and use the reported backup. Report survivors and unverified cases separately.
+
+## Name the evidence
+
+Say which you have: tests (the cases that ran), fuzzing (generated cases within
+a budget), or a [bounded proof](references/proof.md) (every case of a declared
+finite domain, from a successful check in this session). Only the last may be
+called proved by `prove.mjs`. In `bugs` mode keep the qualified verdicts
+`proven (types)`, `proven (exhaustive)` and `proven (tool)` with their own evidence.
+The checker is `node "${CLAUDE_SKILL_DIR}/scripts/prove.mjs"`.

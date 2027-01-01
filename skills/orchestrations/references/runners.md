@@ -130,3 +130,62 @@ edits, and resolve overlaps before applying reviewed changes one at a time.
 Rerun each verifier and the combined checks on the intended target. Release the
 slot only after accounting for remote work. Report accepted outputs, failed or
 held jobs and remaining verification by ID; never count dispatch as completion.
+
+## Worker claims
+
+`orch.mjs launch --where runner` claims the runner before it sends anything, so a
+runner holds one such job across every project of this user on this computer.
+`place` only advises and does not read claims. `--dry-run` neither reads nor takes
+one. A refused launch names the job folder holding the claim; pick another runner
+with `place --exclude <runner>`. `agent-mods runner run` and `resume` take no claim.
+
+Keep one stable pool across projects. Launch refuses either of two AI entries
+sharing a configured SSH host or IP (ignoring SSH user and case). It cannot
+resolve DNS or SSH aliases, compare separate config files, or detect a rename.
+Do not change mappings while claims exist.
+
+Each `~/.omo/orchestrations/claims/@<digest>.claim/` holds a token file naming
+the runner, job folder and time. The digest is SHA-256 of the exact runner name
+so `Case` and `case` stay distinct even on a case-insensitive disk. Existing
+URL-encoded claims still count for the runner named in the token. Finish old
+launchers before starting new ones: older clients cannot see the new paths.
+Reusing a released job ID archives the previous patch and report under matching
+unique suffixes. A definite
+pre-start failure (including missing or non-executable `herdr-app`) frees the
+claim only after cleanup of any created sandbox. If cleanup fails, follow the
+manual recovery steps below. Nonzero exit after spawn, timeout or interruption can mean a live child:
+keep the claim. Never relaunch just because the launcher failed.
+
+Recover a stuck claim in this order:
+
+If `launch.json` still says `starting: true`, the request might have reached
+Herdr even if no receipt was saved. Do not launch again. Use `collect` without
+`--release` to recover the patch. Match the machine, job folder and space name
+to the live session. Without a verified receipt use steps 3 and 4; do not
+guess a terminal ID.
+
+1. Read the token file. For an unreleased runner `launch.json`, finish reviewing
+   `changes.patch` and run `node <skill-dir>/scripts/orch.mjs collect --run <run> --job <id> --release`.
+   Run one collector at a time. Exit 5 keeps the sandbox: the patch conflicts,
+   was already applied, or changed since collection. A changed result archives
+   the prior bytes as `changes-<uuid>.patch` before replacing `changes.patch`,
+   including during rejection or shutdown. Review both versions and
+   local edits. After accepting the edits separately or rejecting the job, use
+   `node <skill-dir>/scripts/orch.mjs collect --run <run> --job <id> --reject --release`. This saves
+   the patch without checking or applying it. Do not kill the terminal by hand.
+2. `hc kill` must exit zero even for a launch made before claims existed.
+   Don't infer success from a missing terminal. `--apply --release` checks
+   the final patch after shutdown, before writing locally. Use `--apply` alone
+   only for a saved patch from a released job. Once `childEnded`
+   is recorded, retries skip kill. After the final patch matches, `cleanupReady`
+   means retry `--release` alone: it resumes closing the space, deleting the
+   sandbox and unlinking this token, without applying again. `released` comes
+   last. A missing token blocks cleanup unless `sandboxDeleted` was already
+   recorded. Repair the reported error and retry, not a new launch.
+3. If automatic recovery is impossible, prove no launcher is still running, no
+   `orch-<job> @ <runner>` space in `herdr-app ls`, no terminal for it in `hc ls`,
+   and no OmO process for its folder on the runner.
+4. Recover and verify any remaining work, then remove only the confirmed job's
+   remote sandbox. Only after verifying it is gone and the same token still
+   owns the claim, remove that token and its empty directory. If anything is
+   unknown, leave it and use another runner. Age alone proves nothing.
