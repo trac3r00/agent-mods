@@ -100,6 +100,12 @@ test("a tested native OmO counts as reviewed even when it has no repair recipe",
 	expect(reviewedVersions([{ scope: "account-management", omoVersion: "5.1.90" }], ["5.1.164"])).toEqual(["5.1.90", "5.1.164"]);
 	expect(upstreamStatus({ distTags: { latest: "5.1.164" }, versions: ["5.1.90", "5.1.164"] }, reviewedVersions([], ["5.1.164"]))).toMatchObject({ newest: "5.1.164", newestReviewed: "5.1.164", upToDate: true, unreviewed: [] });
 	expect(testedOmoVersions()).toContain("5.1.164");
+	const root = mkdtempSync(join(tmpdir(), "omo-tested-omo-"));
+	roots.push(root);
+	mkdirSync(join(root, "compat", "reports"), { recursive: true });
+	writeFileSync(join(root, "package.json"), JSON.stringify({ agentMods: { testedWith: ["2026.12.19-12"] } }));
+	writeFileSync(join(root, "compat", "reports", "5.1.164.json"), JSON.stringify({ senpi: "2026.12.19-12", omo: "5.1.164", pass: false }));
+	expect(testedOmoVersions(root)).toEqual([]);
 });
 
 test("release notes extraction uses section boundaries and release gates", () => {

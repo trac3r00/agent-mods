@@ -30,7 +30,7 @@ export function testedOmoVersions(dir = root) {
 	return readdirSync(reportsDir)
 		.filter((name) => name.endsWith(".json"))
 		.map((name) => JSON.parse(readFileSync(join(reportsDir, name), "utf8")))
-		.flatMap((report) => (tested.has(report.senpi) && typeof report.omo === "string" ? [report.omo] : []));
+		.flatMap((report) => (report.pass === true && tested.has(report.senpi) && typeof report.omo === "string" ? [report.omo] : []));
 }
 
 /** Upstream releases newer than the newest reviewed one; prereleases only when upstream's newest tag is one. */
