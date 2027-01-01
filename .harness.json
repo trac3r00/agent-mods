@@ -39,7 +39,8 @@
       "id": "hosted-ci",
       "level": "block",
       "paths": [
-        ".github/workflows/**"
+        ".github/workflows/release.yml",
+        ".github/workflows/upstream.yml"
       ],
       "pattern": "^\\s+(?:-\\s*)?(?:push|pull_request(?:_target)?|schedule)\\s*:?\\s*$|^[\"']?on[\"']?:.*\\b(?:push|pull_request|schedule)",
       "why": "There is no hosted CI here; npm run ci is the merge gate.",

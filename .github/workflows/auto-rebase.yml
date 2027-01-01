@@ -1,0 +1,30 @@
+name: Auto-rebase
+
+# When main moves, rebase every open same-repo PR that is behind its base.
+# This force-pushes the PR branch. Forks, drafts, and PRs labeled no-auto-rebase are skipped.
+# A conflict is labeled and commented; the branch is not rewritten.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: auto-rebase
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  rebase:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Rebase open pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node scripts/auto-rebase.mjs

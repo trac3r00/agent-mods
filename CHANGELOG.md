@@ -12,6 +12,9 @@ private npm registry; the public npm package stopped at 0.3.0.
 
 ### Added
 
+- When `main` moves, a workflow rebases open same-repo pull requests that are behind. It skips forks, drafts, and the `no-auto-rebase` label, and it comments instead of rewriting a conflicting branch. The rebase force-pushes the pull request branch.
+
+
 - **Herdr.app: the Claude Code panels do what the OmO ones do.** Change model and effort; spawn, message, stop and watch agents;
   start claude-mods teams, orchestrations and runner jobs; schedule a stop or pause; use skills, manage MCP servers and plugins; open
   Claude on a runner; resume a session that ended. The effort shown is the one in use, also before the first reply.
