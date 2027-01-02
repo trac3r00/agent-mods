@@ -39,14 +39,14 @@ export function startupRepairStatus(engineRoot) {
     return status;
 }
 export async function repairCommand(argv) {
-    const usage = "omo-mods repair status|apply|recover|revert [--engine-root PATH]";
+    const usage = "agent-mods repair status|apply|recover|revert [--engine-root PATH]";
     try {
         const [action, flag, root, ...extra] = argv;
         if (!action || !["status", "apply", "recover", "revert"].includes(action)
             || (flag !== undefined && (flag !== "--engine-root" || !root || root.startsWith("--")))
             || extra.length)
             throw new Error(usage);
-        const standalone = root || process.env.OMO_MODS_ENGINE_ROOT ? undefined : installedStandaloneOmo();
+        const standalone = root || process.env.AGENT_MODS_ENGINE_ROOT ? undefined : installedStandaloneOmo();
         if (standalone) {
             process.stdout.write(`OmO ${standalone.version} is one compiled binary, which runtime repairs cannot change. For an npm or Bun install, pass --engine-root PATH.\n`);
             return action === "status" ? 0 : 1;

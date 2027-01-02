@@ -6,8 +6,26 @@ entire older engine.
 
 This is an **offline maintenance command**, not a live hotpatch. OmO imports
 runtime modules before loading extensions; changing those files during a session
-cannot update the already-imported modules. Startup inspection is read-only.
+cannot update the already-imported modules. Startup inspection of repair recipes is
+read-only (the separate [engine hotfixes](#engine-hotfixes) do write at session start).
 Restarting only an extension is not sufficient.
+
+## Start here
+
+Run `agent-mods repair status` first; it changes nothing.
+
+| State | Next step |
+| --- | --- |
+| `patched`, `fixed` | Nothing to apply. |
+| `pristine`, `outdated` | [Maintenance workflow](#maintenance-workflow): apply with OmO closed. |
+| `recovery-needed` | Keep OmO stopped and run `agent-mods repair recover`. |
+| `mixed` | Do not hand-edit engine files. Find what changed them; reinstall a reviewed version if unsure. |
+| `unsupported` | No recipe for this build or layout. Check [compatibility.md](compatibility.md); do not force an older recipe. |
+
+`status` exits 2 for `unsupported` and `recovery-needed`, and 1 when the command is
+refused. A compiled standalone OmO cannot be repaired. Applying, upgrading and reverting
+change the user's installation and close or stop processes, so get the user's approval
+first.
 
 ## Scope
 
@@ -109,6 +127,12 @@ upstream-fixed. Already repaired files are left alone.
 
 ## Reviewed releases
 
+The authoritative list is the generated [compatibility table](compatibility.md) and the
+loaders in [`repair/index.ts`](../src/modules/repair/index.ts). Recipes exist through
+senpi `2026.12.9` (OmO 5.1.106). From `2026.11.30-3` they cover account management only,
+and the listed 5.1.164 to 5.1.188 builds have no repair recipe. The notes below describe
+the older full-routing recipes.
+
 - `omo-ai@5.1.28` with `@code-yeongyu/senpi@2026.10.10-10`,
   `@code-yeongyu/senpi-ai@2026.10.10-10` and
   `@code-yeongyu/senpi-tui@2026.10.10-10`. The 5.1.24 repairs ported onto the
@@ -126,11 +150,11 @@ upstream-fixed. Already repaired files are left alone.
 [compatibility.md](compatibility.md) lists every reviewed build. An install repaired
 with a recipe that has since been removed is reported as unsupported;
 restore it by reinstalling OmO with a reviewed version, for example
-`omo-mods upgrade 5.1.28`.
+`agent-mods upgrade reviewed` (the newest reviewed build).
 
 ## Maintenance workflow
 
-`omo-mods upgrade [version]` performs the whole workflow below together
+`agent-mods upgrade [version]` performs the whole workflow below together
 with the OmO update itself: it refuses an unreviewed version up front, waits for
 OmO windows to close, stops OmO's background services (`omo host stop`,
 `omo app-server daemon stop`, then SIGTERM for the LSP daemon), installs
@@ -138,25 +162,35 @@ OmO windows to close, stops OmO's background services (`omo host stop`,
 (`bun add -g` for the official bun global layout, npm with the existing prefix
 for an npm global install), then applies the recipe.
 
+```text
+agent-mods upgrade [version|latest|beta|installed|reviewed] [--no-wait | --force | --when-idle] [--allow-unreviewed]
+agent-mods repair status|apply|recover|revert [--engine-root PATH]
+```
+
+With no version, `upgrade` targets `latest`, which is refused when unreviewed.
+`--no-wait` refuses while OmO is open. `--force` closes OmO windows, so use it only when
+the user asked for that. `--allow-unreviewed` installs stock OmO with no repairs and
+cannot be combined with `--when-idle`. The three waiting flags are mutually exclusive.
+
 Automatically: a session that starts on an engine a reviewed recipe covers, with
 the repairs not applied (`pristine` or `outdated`, typically after `omo update`),
-starts one detached `omo-mods upgrade installed --when-idle` job pinned to
-that engine (`OMO_MODS_ENGINE_ROOT`). It never closes a window: it waits
+starts one detached `agent-mods upgrade installed --when-idle` job pinned to
+that engine (`AGENT_MODS_ENGINE_ROOT`). It never closes a window: it waits
 until no OmO window is left (15-second polls, gives up after a day and is armed
 again by the next session), stops OmO's background services with that install's
 own `omo`, applies the recipe, and the next session reports the result once. The
-record and log live in `<agent dir>/omo-mods/repair/auto.{json,log}`; a record
+record and log live in `<agent dir>/agent-mods/repair/auto.{json,log}`; a record
 whose process is alive keeps other windows from starting a second job.
-`OMO_MODS_AUTO_REPAIR=0` turns it off. `unsupported`, `mixed` and
+`AGENT_MODS_AUTO_REPAIR=0` turns it off. `unsupported`, `mixed` and
 `recovery-needed` are never handled automatically.
 
 Manually:
 
-1. Inspect with `omo-mods repair status`.
+1. Inspect with `agent-mods repair status`.
 2. Close OmO processes using that installation, including shared hosts and
    background memory workers. Do not start an update or another OmO process
    during the repair.
-3. Run `omo-mods repair apply`.
+3. Run `agent-mods repair apply`.
 4. Start fresh OmO processes. Re-login to Claude if the account remains
    authentication-blocked.
 
@@ -173,20 +207,52 @@ The repair command validates the complete recipe, stages its output, and records
 backups and a transaction journal. Individual file replacements are atomic;
 the multi-file operation is not globally atomic.
 
-If interrupted, keep OmO stopped and use `omo-mods repair recover` before
-launching it. `omo-mods repair revert` restores transaction-owned changes,
+If interrupted, keep OmO stopped and use `agent-mods repair recover` before
+launching it. `agent-mods repair revert` restores transaction-owned changes,
 not files subsequently changed by an updater or another writer.
 
 The repair lock coordinates repair commands only. Package managers and new OmO
 launches do not honor it. Process detection helps catch mistakes but does not
 replace the maintenance window.
 
+After any of these, confirm with `agent-mods repair status`: expect `patched` or `fixed`
+after apply or upgrade to a reviewed build, and `pristine` or the earlier state after
+revert. The reported `Coverage` line says which repairs are actually in place.
+
+## Engine hotfixes
+
+Hotfixes ([`repair/hotfix.ts`](../src/modules/repair/hotfix.ts)) are separate from
+recipes. The `guard` module applies pending ones shortly after session start, including
+again after an OmO update; `/mods health` reports each one.
+
+```text
+agent-mods hotfix status [--json] [--engine-root PATH]
+agent-mods hotfix apply|revert [--engine-root PATH]
+```
+
+`status` is read-only. Exit 2 means a `conflict`, or `pending` after `apply`. A `revert`
+is not permanent while `guard` keeps running: a later session start can apply the hotfix
+again.
+
+## Changing a recipe
+
+Start with [`PROVENANCE.md`](../src/modules/repair/recipes/PROVENANCE.md). Test only in
+isolated copies, never against the live installation:
+
+```sh
+bun test test/core-repair.test.ts test/core-cli.test.ts
+```
+
+These cover the repair lifecycle and upgrade argument handling with fixtures. Behavioral
+cases for particular recipes are in `test/repair-recipes/`, described in its
+[report](../test/repair-recipes/REPORT.md).
+
 ## Recipe revisions
 
 When a recipe is improved, each changed file keeps its earlier reviewed
 postimages under `superseded`, with the bounded edits that bring each one to the
 current postimage. An installation repaired by an earlier revision (through this
-command or by hand) reports `outdated`; `omo-mods repair apply` upgrades it
+command or by hand) reports `outdated`; `agent-mods repair apply` upgrades it
 in place in the same maintenance window, and `revert` returns exactly the
 previous bytes. Any state other than `patched` or `fixed` - including
 `unsupported` after an OmO update with no reviewed recipe - means OmO's stock

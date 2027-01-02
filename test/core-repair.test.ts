@@ -390,7 +390,7 @@ test("a monitor state dir removed by a racing rm no longer fails kill_bash, whil
 
 test("hotfix CLI validates engine identity and flag positions before inspecting or writing", () => {
 	const f = fixture();
-	const cli = fileURLToPath(new URL("../bin/omo-mods.ts", import.meta.url));
+	const cli = fileURLToPath(new URL("../bin/agent-mods.ts", import.meta.url));
 	const run = (...args: string[]) => Bun.spawnSync([process.execPath, cli, "hotfix", ...args], {
 		env: { ...process.env, HOME: f.root, USERPROFILE: f.root, OMO_CODING_AGENT_DIR: join(f.root, "agent") },
 	});
@@ -512,7 +512,7 @@ test("startup patches the install and its snapshot, and again after an update re
 	expect(readFileSync(join(f.engineRoot, fix.dir, "chunk-new.js"), "utf8")).toContain(fix.edits[0]!.after);
 });
 
-test("host-session-reclaim opens a host-held idle session here, attaches when the host refuses, and honours OMO_MODS_HOST_ATTACH", async () => {
+test("host-session-reclaim opens a host-held idle session here, attaches when the host refuses, and honours AGENT_MODS_HOST_ATTACH", async () => {
 	const hotfix = HOTFIXES.find((entry) => entry.id === "host-session-reclaim");
 	const edit = hotfix?.edits[0];
 	if (!hotfix || !edit) throw new Error("missing hotfix");
@@ -531,15 +531,15 @@ else if (args[2] === "unload") console.log(JSON.stringify({ action: "unload", ou
 	const stock = `async function decide(socket,sessionId,admission){${edit.before}return"unpatched"}`;
 	const patched = stock.replace(edit.before, edit.after);
 	const decide = new Function(`${patched}; return decide;`)() as (socket: string, id: string, admission: { retake(): Promise<boolean>; release(): Promise<void> }) => Promise<unknown>;
-	const saved = { cli: process.env.OMO_MODS_HOST_CLI, attach: process.env.OMO_MODS_HOST_ATTACH, scenario: process.env.RECLAIM_SCENARIO };
+	const saved = { cli: process.env.AGENT_MODS_HOST_CLI, attach: process.env.AGENT_MODS_HOST_ATTACH, scenario: process.env.RECLAIM_SCENARIO };
 	const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
 	let retakes = 0;
 	let releases = 0;
 	const admission = { retake: async () => { retakes++; return true; }, release: async () => { releases++; } };
 	const calls = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]) : []);
 	try {
-		process.env.OMO_MODS_HOST_CLI = cli;
-		delete process.env.OMO_MODS_HOST_ATTACH;
+		process.env.AGENT_MODS_HOST_CLI = cli;
+		delete process.env.AGENT_MODS_HOST_ATTACH;
 		process.env.RECLAIM_SCENARIO = "idle";
 		expect(await decide("/h.sock", "s-1", admission)).toBe("open");
 		expect(calls()).toEqual([
@@ -557,14 +557,14 @@ else if (args[2] === "unload") console.log(JSON.stringify({ action: "unload", ou
 		expect(calls().map((args) => args[2])).toEqual(["wait", "unload", "wait"]);
 		expect(await decide("/h.sock", undefined as unknown as string, admission)).toBe("unpatched");
 		rmSync(log, { force: true });
-		process.env.OMO_MODS_HOST_ATTACH = "1";
+		process.env.AGENT_MODS_HOST_ATTACH = "1";
 		expect(await decide("/h.sock", "s-4", admission)).toEqual({ attach: { socket: "/h.sock", sessionId: "s-4" } });
 		expect(calls()).toEqual([]);
 		expect(retakes).toBe(1);
 		expect(releases).toBe(3);
 	} finally {
 		stderr.mockRestore();
-		for (const [key, value] of [["OMO_MODS_HOST_CLI", saved.cli], ["OMO_MODS_HOST_ATTACH", saved.attach], ["RECLAIM_SCENARIO", saved.scenario]] as const) {
+		for (const [key, value] of [["AGENT_MODS_HOST_CLI", saved.cli], ["AGENT_MODS_HOST_ATTACH", saved.attach], ["RECLAIM_SCENARIO", saved.scenario]] as const) {
 			if (value === undefined) delete process.env[key]; else process.env[key] = value;
 		}
 	}

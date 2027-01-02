@@ -1,40 +1,39 @@
-import { execFile, execFileSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { closeSync, existsSync, fchmodSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { promisify } from "node:util";
+import { errorMessage, isRecord } from "../../shared/data.js";
 import { processTable, windowsArgument } from "../../shared/process-table.js";
 import { commandOnPath } from "../../shared/paths.js";
 import { npmCommand } from "../../shared/shell.js";
-const run = promisify(execFile);
+import { checkRepairSyntax } from "./syntax.js";
 const ENGINE = "@code-yeongyu/senpi";
 const AI = "@earendil-works/pi-ai";
 /** Installed under pi-ai's name through an npm alias, which keeps the fork's own manifest name. */
 const AI_FORK = "@code-yeongyu/senpi-ai";
-const AI_DIR = "node_modules/@earendil-works/pi-ai";
+const AI_DIR = `node_modules/${AI}`;
 const TUI = "@earendil-works/pi-tui";
 const TUI_FORK = "@code-yeongyu/senpi-tui";
-const TUI_DIR = "node_modules/@earendil-works/pi-tui";
+const TUI_DIR = `node_modules/${TUI}`;
 const HASH = /^[a-f0-9]{64}$/;
-/** Repair backups live under ~/.local/state/omo-mods. */
+/** Repair backups live under ~/.local/state/agent-mods. */
 function defaultRepairStateRoot() {
-    return join(homedir(), ".local", "state", "omo-mods", "repair");
+    return join(homedir(), ".local", "state", "agent-mods", "repair");
 }
 export const MAINTENANCE_NOTICE = "Offline maintenance only: stop OmO, shared hosts and background workers; do not launch OmO or run updates until finished. The cooperative lock does not block launches or package managers. Restart all consumers afterward.";
 const digest = (data) => createHash("sha256").update(data).digest("hex");
 const hashOf = (data) => data === null ? null : digest(data);
-const message = (error) => error instanceof Error ? error.message : String(error);
-const missing = (error) => error.code === "ENOENT";
-function manifest(path, ...names) {
+const missing = (error) => isRecord(error) && error.code === "ENOENT";
+function packageVersionAt(path, ...names) {
     const stat = lstatSync(path);
     if (!stat.isFile())
         throw new Error(`Unsupported manifest layout: ${path}`);
     const data = JSON.parse(readFileSync(path, "utf8"));
-    if (!names.includes(data.name) || typeof data.version !== "string")
+    if (!isRecord(data) || typeof data.name !== "string" || !names.includes(data.name) || typeof data.version !== "string")
         throw new Error(`Unexpected package: ${path}`);
-    return data;
+    return data.version;
 }
 function namedRoot(entry, name) {
     let dir;
@@ -77,9 +76,9 @@ function* omoEntries() {
 /** Resolve from the real omo executable and Node's dependency search, never from .host. */
 export function locateRepairEngine(entry) {
     // Set for the automatic repair job: it must repair the engine the arming session runs on, not whichever omo is on PATH.
-    const pinned = entry ? undefined : process.env.OMO_MODS_ENGINE_ROOT;
+    const pinned = entry ? undefined : process.env.AGENT_MODS_ENGINE_ROOT;
     if (pinned) {
-        manifest(join(pinned, "package.json"), ENGINE);
+        packageVersionAt(join(pinned, "package.json"), ENGINE);
         return realpathSync(pinned);
     }
     for (const candidate of entry ? [entry] : omoEntries()) {
@@ -96,7 +95,7 @@ export function locateRepairEngine(entry) {
             const root = join(base, ENGINE);
             if (!existsSync(root))
                 continue;
-            manifest(join(root, "package.json"), ENGINE);
+            packageVersionAt(join(root, "package.json"), ENGINE);
             return realpathSync(root);
         }
         throw new Error("omo-ai engine dependency is not installed");
@@ -112,19 +111,20 @@ export function omoPackageRoot(engineRoot) {
     }
     return undefined;
 }
-/**
- * Where recipe paths under `node_modules/@earendil-works/pi-ai/` start, following Node's lookup from the engine:
- * the engine itself when pi-ai is bundled in it (through 5.1.0), else the directory whose node_modules holds both
- * the engine and a hoisted pi-ai (5.1.4's plain aliased dependency).
- */
-export function aiPathBase(engineRoot) {
-    const hoisted = basename(resolve(engineRoot, "..", "..")) === "node_modules" ? [resolve(engineRoot, "..", "..", "..")] : [];
-    return [engineRoot, ...hoisted].find((base) => existsSync(join(base, AI_DIR, "package.json")));
+function dependencyBase(root, dir) {
+    const parent = resolve(root, "..", "..");
+    const bases = basename(parent) === "node_modules" ? [root, dirname(parent)] : [root];
+    return bases.find(base => existsSync(join(base, dir, "package.json")));
 }
-/** Follow Node lookup from the engine for a nested or hoisted pi-tui package. */
-export function tuiPathBase(engineRoot) {
-    const hoisted = basename(resolve(engineRoot, "..", "..")) === "node_modules" ? [resolve(engineRoot, "..", "..", "..")] : [];
-    return [engineRoot, ...hoisted].find((base) => existsSync(join(base, TUI_DIR, "package.json")));
+export const aiPathBase = (root) => dependencyBase(root, AI_DIR);
+export const tuiPathBase = (root) => dependencyBase(root, TUI_DIR);
+function dependencyVersion(root, dir) {
+    const base = dependencyBase(root, dir);
+    const path = base && join(base, dir);
+    if (!path || realpathSync(path) !== path)
+        throw new Error(`Unsupported dependency layout: ${basename(dir)} must be a real directory nested in the engine or hoisted beside it`);
+    const names = dir === AI_DIR ? [AI, AI_FORK] : [TUI, TUI_FORK];
+    return packageVersionAt(join(path, "package.json"), ...names);
 }
 /** `root` is always the engine root; `plugin/` paths belong to omo-ai, pi-ai and pi-tui paths to their resolved packages. */
 function runtimePath(root, path) {
@@ -170,33 +170,23 @@ function bytes(root, path) {
 }
 function installation(options) {
     const root = realpathSync(options.engineRoot);
-    const engineVersion = manifest(join(root, "package.json"), ENGINE).version;
-    const aiBase = aiPathBase(root);
-    const aiRoot = aiBase === undefined ? undefined : join(aiBase, AI_DIR);
-    if (aiRoot === undefined || realpathSync(aiRoot) !== aiRoot)
-        throw new Error("Unsupported dependency layout: pi-ai must be a real directory nested in the engine or hoisted beside it");
-    const aiVersion = manifest(join(aiRoot, "package.json"), AI, AI_FORK).version;
+    const engineVersion = packageVersionAt(join(root, "package.json"), ENGINE);
+    const aiVersion = dependencyVersion(root, AI_DIR);
     const omoRoot = omoPackageRoot(root);
-    const omoVersion = omoRoot === undefined ? undefined : manifest(join(omoRoot, "package.json"), "omo-ai").version;
+    const omoVersion = omoRoot === undefined ? undefined : packageVersionAt(join(omoRoot, "package.json"), "omo-ai");
     const needsTui = options.recipes.some((recipe) => recipe.engineVersion === engineVersion && recipe.aiVersion === aiVersion
         && recipe.files.some((file) => file.path.startsWith(`${TUI_DIR}/`)));
-    if (!needsTui)
-        return { root, engineVersion, aiVersion, ...(omoVersion === undefined ? {} : { omoVersion }) };
-    const tuiBase = tuiPathBase(root);
-    const tuiRoot = tuiBase === undefined ? undefined : join(tuiBase, TUI_DIR);
-    if (tuiRoot === undefined || realpathSync(tuiRoot) !== tuiRoot)
-        throw new Error("Unsupported dependency layout: pi-tui must be a real directory nested in the engine or hoisted beside it");
-    const tuiVersion = manifest(join(tuiRoot, "package.json"), TUI, TUI_FORK).version;
-    return { root, engineVersion, aiVersion, ...(omoVersion === undefined ? {} : { omoVersion }), tuiVersion };
+    return { root, engineVersion, aiVersion, ...(omoVersion === undefined ? {} : { omoVersion }),
+        ...(needsTui ? { tuiVersion: dependencyVersion(root, TUI_DIR) } : {}) };
 }
 function plan(options) {
     const installed = installation(options);
     const matches = options.recipes.filter((recipe) => recipe.engineVersion === installed.engineVersion && recipe.aiVersion === installed.aiVersion
         && (recipe.omoVersion === undefined || recipe.omoVersion === installed.omoVersion)
         && (recipe.tuiVersion === undefined || recipe.tuiVersion === installed.tuiVersion));
-    if (matches.length !== 1)
+    const [recipe] = matches;
+    if (!recipe || matches.length !== 1)
         throw new Error(`Unsupported engine/dependency version: ${installed.engineVersion} / ${installed.aiVersion} / omo-ai ${installed.omoVersion ?? "not found"}${installed.tuiVersion === undefined ? "" : ` / pi-tui ${installed.tuiVersion}`}`);
-    const recipe = matches[0];
     if (recipe.scope !== "account-routing" && recipe.scope !== "account-management")
         throw new Error("Recipe coverage is not declared");
     if (recipe.omoVersion === undefined && recipe.files.some((file) => file.path.startsWith("plugin/")))
@@ -240,7 +230,8 @@ function plan(options) {
         return { path: file.path, original, output, mode: original === null ? 0o644 : lstatSync(runtimePath(installed.root, file.path)).mode & 0o777 };
     });
     const fixed = recipe.files.every((file) => file.beforeSha256 === file.afterSha256);
-    return { ...installed, scope: recipe.scope, files, state: fixed ? "fixed" : patched === files.length ? "patched" : outdated ? "outdated" : patched === 0 ? "pristine" : "mixed" };
+    const state = fixed ? "fixed" : patched === files.length ? "patched" : outdated ? "outdated" : patched === 0 ? "pristine" : "mixed";
+    return { ...installed, scope: recipe.scope, files, state };
 }
 function stateDirectory(options, root) {
     const base = join(resolve(options.stateRoot ?? defaultRepairStateRoot()), digest(root));
@@ -267,7 +258,7 @@ export function recipeVersions(engineRoot, stateRoot) {
         return versions;
     }
     try {
-        versions.push(manifest(join(root, "package.json"), ENGINE).version);
+        versions.push(packageVersionAt(join(root, "package.json"), ENGINE));
     }
     catch {
         // Reported by installation() or readJournal() with any recipe list.
@@ -294,7 +285,7 @@ function readJournal(state, root, recipes) {
         throw new Error("Invalid repair journal");
     // A finished transaction for another engine build belongs to an installation that an OmO update has since
     // replaced, possibly with a recipe this release no longer carries; it cannot apply to the files on disk.
-    if (["applied", "reverted", "recovered"].includes(journal.phase) && journal.engineVersion !== manifest(join(root, "package.json"), ENGINE).version)
+    if (["applied", "reverted", "recovered"].includes(journal.phase) && journal.engineVersion !== packageVersionAt(join(root, "package.json"), ENGINE))
         return undefined;
     const seen = new Set();
     const recipesForJournal = recipes.filter((recipe) => recipe.engineVersion === journal.engineVersion && recipe.aiVersion === journal.aiVersion);
@@ -329,7 +320,7 @@ export function repairStatus(options) {
         return { engineRoot: root, state: result.state, scope: result.scope, changed: 0, detail: `Exact version, dependency layout and file hashes inspected; coverage: ${result.scope}; no runtime files changed` };
     }
     catch (error) {
-        return { engineRoot: options.engineRoot, state: "unsupported", changed: 0, detail: message(error) };
+        return { engineRoot: options.engineRoot, state: "unsupported", changed: 0, detail: errorMessage(error) };
     }
 }
 /** A patched scoped mod does not establish the legacy routing repairs. */
@@ -461,19 +452,7 @@ export function liveConsumers(root, rows) {
     }
     return found;
 }
-/**
- * Validates staged JS syntax without resolving relative imports. Under Bun, parse in process so a Bun `node`
- * shim on PATH cannot try to execute the staged chunk and fail on unresolved relative imports; under Node,
- * run `process.execPath --check` directly.
- */
-export async function syntaxCheck(path) {
-    const bun = globalThis.Bun;
-    if (bun) {
-        new bun.Transpiler({ loader: "js" }).transformSync(readFileSync(path, "utf8"));
-        return;
-    }
-    await run(process.execPath, ["--check", path]);
-}
+export const syntaxCheck = (path) => checkRepairSyntax(path, "current");
 async function requireOffline(options, root) {
     const consumers = await (options.consumers ?? detectLiveConsumers)(root);
     if (consumers.length)
@@ -608,7 +587,7 @@ export async function repair(action, options) {
                 await syntaxCheck(staged);
             }
             catch (error) {
-                throw new Error(`Staged syntax check failed: ${file.path}: ${message(error)}`);
+                throw new Error(`Staged syntax check failed: ${file.path}: ${errorMessage(error)}`);
             }
         }
         syncDirectory(staging);
@@ -639,7 +618,7 @@ export async function repair(action, options) {
                 saveJournal(state, { ...pending, phase: "recovered" });
             }
             catch (rollbackError) {
-                throw new Error(`${message(error)}; recovery required: ${message(rollbackError)}`);
+                throw new Error(`${errorMessage(error)}; recovery required: ${errorMessage(rollbackError)}`);
             }
             throw error;
         }

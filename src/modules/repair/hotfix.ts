@@ -3,28 +3,10 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameS
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import type { StandaloneOmo } from "../../shared/paths.ts";
+import { checkRepairSyntax } from "./syntax.ts";
 
-const run = promisify(execFile);
-
-type BunParser = { Transpiler: new (options: { loader: "js" }) => { transformSync(code: string): string } };
-
-/**
- * Parses without running. Under Bun the in-process transpiler; elsewhere `node --check`, but never through a
- * `node` that is really Bun (bun's node shim ignores --check and executes the file, engine code included).
- */
-export async function parseCheck(path: string): Promise<void> {
-	const bun = (globalThis as { Bun?: BunParser }).Bun;
-	if (bun) {
-		new bun.Transpiler({ loader: "js" }).transformSync(readFileSync(path, "utf8"));
-		return;
-	}
-	const { stdout } = await run("node", ["-p", "typeof Bun"]);
-	if (stdout.trim() !== "undefined") throw new Error("no parser available: `node` on PATH is Bun");
-	await run("node", ["--check", path]);
-}
+export const parseCheck = (path: string) => checkRepairSyntax(path, "path");
 
 /**
  * Engine hotfixes keyed by content, not by version. A reviewed recipe (recipes/) is exact bytes for one engine
@@ -119,12 +101,12 @@ export const HOTFIXES: readonly Hotfix[] = [
 	},
 	{
 		id: "host-session-reclaim",
-		summary: "omo, omo -r and omo --session open a session the multi-session host holds as a normal OmO in this terminal (extensions, Herdr status and omo-mods panels) instead of a thin attach: once the session is idle the host unloads it and this terminal takes it; if the host refuses (another terminal is attached) it attaches as before. OMO_MODS_HOST_ATTACH=1 keeps the attach",
+		summary: "omo, omo -r and omo --session open a session the multi-session host holds as a normal OmO in this terminal (extensions, Herdr status and agent-mods panels) instead of a thin attach: once the session is idle the host unloads it and this terminal takes it; if the host refuses (another terminal is attached) it attaches as before. AGENT_MODS_HOST_ATTACH=1 keeps the attach",
 		dir: join("dist", "bundle", "chunks"),
 		edits: [
 			{
 				before: "if(socket!==void 0&&sessionId!==void 0)return{attach:{socket,sessionId}};",
-				after: "if(socket!==void 0&&sessionId!==void 0){if(process.env.OMO_MODS_HOST_ATTACH!==\"1\"&&await(async()=>{try{await admission.release();let{execFile}=await import(\"node:child_process\"),host=(args,ms)=>new Promise(done=>execFile(process.execPath,[process.env.OMO_MODS_HOST_CLI||process.argv[1],\"host\",\"session\",...args,\"--socket\",socket],{timeout:ms,maxBuffer:1048576},(_error,stdout)=>{try{done(JSON.parse(String(stdout).trim().split(\"\\n\").pop()))}catch{done(void 0)}}));process.stderr.write(\"omo-mods: this session is running in the multi-session host; opening it in this terminal once its current turn ends (OMO_MODS_HOST_ATTACH=1 attaches instead)\\n\");let waited=await host([\"wait\",sessionId,\"--timeout\",\"600000\"],62e4);if(!waited||![\"idle\",\"already_idle\",\"done\"].includes(waited.outcome))return!1;let unloaded=await host([\"unload\",sessionId],6e4);return unloaded?.outcome===\"unloaded\"}catch{return!1}})())return await admission.retake()?\"open\":(process.stderr.write(\"omo-mods: the host released the session but this terminal could not take it; open it again\\n\"),\"refused\");return{attach:{socket,sessionId}}}",
+				after: "if(socket!==void 0&&sessionId!==void 0){if(process.env.AGENT_MODS_HOST_ATTACH!==\"1\"&&await(async()=>{try{await admission.release();let{execFile}=await import(\"node:child_process\"),host=(args,ms)=>new Promise(done=>execFile(process.execPath,[process.env.AGENT_MODS_HOST_CLI||process.argv[1],\"host\",\"session\",...args,\"--socket\",socket],{timeout:ms,maxBuffer:1048576},(_error,stdout)=>{try{done(JSON.parse(String(stdout).trim().split(\"\\n\").pop()))}catch{done(void 0)}}));process.stderr.write(\"agent-mods: this session is running in the multi-session host; opening it in this terminal once its current turn ends (AGENT_MODS_HOST_ATTACH=1 attaches instead)\\n\");let waited=await host([\"wait\",sessionId,\"--timeout\",\"600000\"],62e4);if(!waited||![\"idle\",\"already_idle\",\"done\"].includes(waited.outcome))return!1;let unloaded=await host([\"unload\",sessionId],6e4);return unloaded?.outcome===\"unloaded\"}catch{return!1}})())return await admission.retake()?\"open\":(process.stderr.write(\"agent-mods: the host released the session but this terminal could not take it; open it again\\n\"),\"refused\");return{attach:{socket,sessionId}}}",
 			},
 		],
 	},
@@ -148,7 +130,7 @@ const count = (text: string, needle: string): number => text.split(needle).lengt
 const digest = (text: string): string => createHash("sha256").update(text).digest("hex");
 
 export function defaultHotfixStateRoot(): string {
-	return join(homedir(), ".local", "state", "omo-mods", "hotfix");
+	return join(homedir(), ".local", "state", "agent-mods", "hotfix");
 }
 
 /**
@@ -347,7 +329,7 @@ export async function forTargets(targets: readonly string[], hotfix: Hotfix, act
 			if (root !== install) entries.push({ root, status: await hotfixStatus(root, hotfix) });
 		}
 	}
-	if (refused && !entries.length) throw new Error(`This user cannot change ${refused}; reinstall OmO without sudo, or run omo-mods hotfix as the user who installed it`);
+	if (refused && !entries.length) throw new Error(`This user cannot change ${refused}; reinstall OmO without sudo, or run agent-mods hotfix as the user who installed it`);
 	return combine(hotfix.id, entries, install);
 }
 
@@ -379,7 +361,7 @@ export async function ensureHotfixes(engineRoot: string, dataDir: string, agentD
 }
 
 export async function hotfixCommand(argv: readonly string[], locate: () => string, agentDir: string | undefined, standalone?: StandaloneOmo): Promise<number> {
-	const usage = "omo-mods hotfix status [--json] [--engine-root PATH] | hotfix apply|revert [--engine-root PATH]";
+	const usage = "agent-mods hotfix status [--json] [--engine-root PATH] | hotfix apply|revert [--engine-root PATH]";
 	const [action, ...args] = argv;
 	const json = action === "status" && (args[0] === "--json" || args.at(-1) === "--json");
 	if (json) args.splice(args[0] === "--json" ? 0 : -1, 1);
