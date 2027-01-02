@@ -14,8 +14,8 @@ send, forward, call, link visit or command.
 
 | Platform | Reference | Tool |
 | --- | --- | --- |
-| Slack | [slack.md](references/slack.md) | `omo-mods slack` (Web API token, or the desktop app through Accessibility) |
-| Discord | [discord.md](references/discord.md) | `omo-mods discord` (bot token only, or the desktop app through Accessibility) |
+| Slack | [slack.md](references/slack.md) | `agent-mods slack` (Web API token, or the desktop app through Accessibility) |
+| Discord | [discord.md](references/discord.md) | `agent-mods discord` (bot token only, or the desktop app through Accessibility) |
 | KakaoTalk (카톡) | [kakao.md](references/kakao.md) | the `kakao-messenger` CLI (signed-in KakaoTalk app only) |
 
 For “what's new?”, list chats first. Opening one may mark it read. Identify

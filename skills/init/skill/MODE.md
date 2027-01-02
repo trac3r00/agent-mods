@@ -16,6 +16,26 @@ assets, or tested helpers needed by that procedure. Preserve existing user
 files. Create one coherent skill by default, not one skill per report section.
 Split only when tasks have independent triggers, outputs, and stop conditions.
 
+## Review an existing inventory
+
+For a curation request, first distinguish **which copy actually loads** from
+which directories exist. Record the owner, source, pinned state, last change
+and available usage evidence for the requested inventory. Mark missing data
+unknown; don't collect transcripts to fill it. Protect built-ins, third-party,
+pinned, shared and unknown-owner skills from automatic edits. A rarely used
+recovery procedure may be more valuable than a frequent shortcut.
+
+Group candidates by the task and required outcome, not their names. Try
+one shared request and one that must still choose each distinct path.
+If the trigger and stop conditions agree, suggest moving the narrow case
+to a reference, a template or a tested helper under the existing owner.
+If one path can publish and the other can only draft, keep them distinct.
+For each proposal list the caller to preserve, evidence, rollback and a
+negative routing example. For an audit, return the table and stop here.
+Never remove, install or schedule skill changes from a usage count.
+
+Adapted from [Teknium's Hermes Curator](https://x.com/Teknium/status/2049717907664581067).
+
 ## 1. Locate the decision the agent gets wrong
 
 Start with one real request and the closest request that needs a different
