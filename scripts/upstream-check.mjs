@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { RECIPES } from "../src/modules/repair/catalog.ts";
+import { testedOmoVersions as testedFromRoot } from "../src/modules/repair/qualified.ts";
 import { compareVersions, newestVersion, omoDistTags } from "./omo-versions.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -14,14 +14,7 @@ export function reviewedVersions(recipes, tested = []) {
 
 /** OmO versions whose engine is in agentMods.testedWith and recorded under compat/reports. */
 export function testedOmoVersions(dir = root) {
-	const manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
-	const tested = new Set(manifest.agentMods?.testedWith ?? []);
-	const reportsDir = join(dir, "compat", "reports");
-	if (!existsSync(reportsDir)) return [];
-	return readdirSync(reportsDir)
-		.filter((name) => name.endsWith(".json"))
-		.map((name) => JSON.parse(readFileSync(join(reportsDir, name), "utf8")))
-		.flatMap((report) => (report.pass === true && tested.has(report.senpi) && typeof report.omo === "string" ? [report.omo] : []));
+	return testedFromRoot(dir);
 }
 
 /** Upstream releases newer than the newest reviewed one; prereleases only when upstream's newest tag is one. */

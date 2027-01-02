@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Produce a runtime tree from one committed source snapshot, not the developer's build directory.
 import { execFileSync } from "node:child_process";
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
-const runtime = ["package.json", "bun.lock", "install.sh", "install.ps1", "LICENSE", "THIRD-PARTY-NOTICES.md", "README.md", "CHANGELOG.md", "bin", "src", "skills", "herdr-app"];
+const runtime = ["package.json", "bun.lock", "install.sh", "install.ps1", "LICENSE", "THIRD-PARTY-NOTICES.md", "README.md", "CHANGELOG.md", "bin", "src", "skills", "herdr-app", "compat"];
 const buildOnly = ["tsconfig.json", "tsconfig.build.json", "scripts"];
 
 function destination(args) {
@@ -43,7 +43,11 @@ function build(output) {
 		const source = join(scratch, "source");
 		const tree = join(scratch, "tree");
 		mkdirSync(source);
-		git("archive", "--format=tar", `--output=${join(scratch, "source.tar")}`, revision, "--", ...runtime, ...buildOnly);
+		const shipped = [...runtime, ...buildOnly].filter((name) => {
+			try { git("cat-file", "-e", `${revision}:${name}`); return true; }
+			catch { return false; }
+		});
+		git("archive", "--format=tar", `--output=${join(scratch, "source.tar")}`, revision, "--", ...shipped);
 		execFileSync("tar", ["-xf", "../source.tar"], { cwd: source });
 
 		// Only the compiler needs these links. They stay outside the deliverable, even on failure.
@@ -52,7 +56,7 @@ function build(output) {
 		execFileSync(npm, [...args, "--offline", "--no-update-notifier", "run", "build"], { cwd: source, stdio: "inherit" });
 
 		mkdirSync(tree);
-		for (const name of [...runtime, "dist"]) renameSync(join(source, name), join(tree, name));
+		for (const name of [...runtime, "dist"]) if (existsSync(join(source, name))) renameSync(join(source, name), join(tree, name));
 		verify(tree);
 		renameSync(tree, output);
 		process.stdout.write(`agent-mods ${revision} -> ${output}\n`);
