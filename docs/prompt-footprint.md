@@ -8,6 +8,14 @@ the complete prompts dropped from 182,780 to 174,888 estimated tokens
 (4.3%, 789 per preview on average). No new model calls, latency, answer
 quality or billing comparisons. Existing v9 live scores cannot be carried over.
 
+**Status, 2026-12-31.** Every figure on this page is a historical measurement of
+the revision and date beside it. None was measured again, and none describes the
+current defaults: TX, Intelligence and the skill set have changed since. For a
+current number, follow [Reproduce offline](#reproduce-offline) on the revision
+you mean. Related: [TX routing replay](tx-dogfood.md),
+[Intelligence](intelligence.md),
+[first-principles bench](../bench/intelligence-principles.md).
+
 ## What the sessions show
 
 Seven days ending 2026-12-19 04:06:40 UTC. Local Senpi SDK discovery and
@@ -134,9 +142,15 @@ Separate fixed strings not in the basket: Aside MCP read-only instructions
 (113 bytes), image generation role (38), default OCR user text (188).
 Kept these small provider contracts intact. Incoming third-party system
 messages, native presets, skill bodies, memory and project rules are not
-omo-mods defaults. The logs do not reliably count each auxiliary invocation.
+agent-mods defaults. The logs do not reliably count each auxiliary invocation.
 
 ## Reproduce offline
+
+[prompt-footprint.ts](../bench/prompt-footprint.ts) prints a JSON object of UTF-8
+byte sizes and a `bytes=<sum>` line; the sum adds alternative profiles and
+examples, so it is not the size of any one request. It reads the current
+`skills/*/SKILL.md` descriptions, so adding or rewording a skill changes the
+router sizes. Neither it nor the commands below were run for the 2026-12-31 note.
 
 Run `bun bench/prompt-footprint.ts` and `bun bench/intelligence.ts` on each
 revision with the same OmO engine and fixture path length. The latter checks

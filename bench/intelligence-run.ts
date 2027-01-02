@@ -13,7 +13,7 @@ export default function qualityProbe(pi: ExtensionAPI): void {
 	if (process.env.INTENT_BENCH_ARM === "intelligence") registerIntelligence(pi, loadProfiles(process.cwd()));
 	pi.on("before_agent_start", (event, ctx) => {
 		if (event.preview) return;
-		const profiles = [...event.systemPrompt.matchAll(/<omo-mods-intelligence version="\d+" model="([^"]+)">/g)].map(m => m[1]);
+		const profiles = [...event.systemPrompt.matchAll(/<agent-mods-intelligence version="\d+" model="([^"]+)">/g)].map(m => m[1]);
 		console.error(receipt + JSON.stringify({ profiles, id: ctx.model?.id, provider: ctx.model?.provider, effort: pi.getThinkingLevel() }));
 	}, { runLast: true, previewSafe: true });
 }
@@ -33,7 +33,7 @@ async function trial(dir: string, model: string, arm: Arm, scenario: Scenario, l
 		env: {
 			PATH: process.env.PATH, HOME: local ? dir : process.env.HOME, TMPDIR: dir, FORCE_COLOR: "0",
 			...(local ? { OMO_CODING_AGENT_DIR: join(dir, "agent"), SENPI_CODING_AGENT_DIR: join(dir, "agent") } : {}),
-			INTENT_BENCH_ARM: arm, OMO_MODS_AUTO_REPAIR: "0",
+			INTENT_BENCH_ARM: arm, AGENT_MODS_AUTO_REPAIR: "0",
 		},
 	});
 	const [code, out, err] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);

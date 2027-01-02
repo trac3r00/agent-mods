@@ -1,9 +1,30 @@
-# omo-mods Intelligence
+# agent-mods Intelligence
 
-Intelligence replaces the native behavioral core with shared omo-mods rules
-on every model. Fourteen profiles add model-specific instructions:
+## Find the decision
+
+| Question | Current owner | First check |
+| --- | --- | --- |
+| Why is there no prompt layer? | `src/modules/registry.ts`, `src/modules/intelligence/index.ts` | `/mods modules list`; distinguish a disabled profile from a pending reload |
+| Which instructions apply to this model? | `src/modules/intelligence/profiles.ts` | Compare the resolved profile, local files and workspace trust before changing routing |
+| Why was an answer returned for another check? | `src/modules/intelligence/open-ends.ts` and `report.ts` | Compare the claim with visible evidence from this request; see `test/turn-proof.test.mjs` |
+| Why did an edit trigger a model check? | `formal/models.json` and `src/modules/intelligence/formal-hook.ts` | Check the mapped source, result and cache label using the [verification guide](unified-tla.md) |
+| Why did a test file run at turn end? | `src/modules/harness/tests.ts` | Separate the harness queue budget from a test timeout; see [contributor checks](../CONTRIBUTING.md#choose-the-narrowest-check-first) |
+
+The numbered sections below record changes to earlier prompts and experiments.
+Use the current source and your selected profile to diagnose a live session;
+do not combine prompts or add up measurements from different versions.
+
+## Default behavior
+
+**Delegating a Category task?** The default task host on OmO 5.1.211 did
+not run the child prompt hook. See the [tested opt-in settings](#category-children-on-omo-51211)
+before relying on child prompts. Direct model selection needs no runner change.
+
+Intelligence replaces the native behavioral core with shared agent-mods rules
+on every model. Eighteen profiles add model-specific instructions:
 Claude Opus and Sonnet 5.5 and 5.6, Fable 5.1 and 5.2 (the latter also used for Mythos 5.2),
-Haiku 5.5, Codex, GPT-6.2 Sol, GPT-6.3 Astra, Gemini 4 Neon,
+Haiku 5.5, Codex, GPT-6 Luna and Luna Fast, GPT-6.2 Sol, GPT-6.3 Astra,
+Grok 4.7 and 4.7 Build Fast, Gemini 4 Neon,
 Muse Ember 1.1 and DeepSeek V4.1 Flash and Flash Fast (1214).
 It loads automatically in the default `full` profile, including when no
 `modules.json` exists. It changes neither the installed OmO engine nor model routing.
@@ -12,24 +33,37 @@ Use `/mods modules list` to check the selection. To turn it off, run
 `/mods modules off intelligence`. To turn it back on, including under `lite`,
 run `/mods modules on intelligence`. Start a new session or run `/mods reload`
 after a change. Selecting `full` or `lite` resets individual overrides.
-`OMO_MODS_DISABLE=intelligence` takes precedence over both profiles.
+`AGENT_MODS_DISABLE=intelligence` takes precedence over both profiles.
 
 ## Write your own system prompt
 
 The versioned defaults live in `src/modules/intelligence/profiles.ts`.
-Create any of these UTF-8 files under `<agentDir>/omo-mods/intelligence/`
-(normally `~/.omo/agent/omo-mods/intelligence/`) and run `/mods reload`:
+`loadProfiles` reads the shared text and model overrides once per extension
+load. A missing or whitespace-only override uses the built-in text.
+When `profileFor` finds no tuned profile, the caller uses the common one.
+Both receive the [catalog layer](#per-provider-and-model) when route metadata is available.
+Project-specific adjustments in `projectProfile` only run in a trusted
+workspace. A prompt override does not grant trust.
+
+Create any of these UTF-8 files under `<agentDir>/agent-mods/intelligence/`.
+Use `OMO_CODING_AGENT_DIR`, then `SENPI_CODING_AGENT_DIR`, then
+`<OMO_HOME>/agent` (default `~/.omo/agent`), in that order.
+Run `/mods reload` and start a new conversation:
 
 | File | Replaces |
 | --- | --- |
 | `common.md` | The shared engineering, orchestration and verification rules |
+| `gpt-6-luna.md` | Finish independent steps, reconcile child results by ID and disclose search failures |
+| `gpt-6-luna-fast.md` | Separate blocked steps from executable work and failed probes from negative results |
+| `grok-4.7.md` | Verify disputed facts, keep questions read-only and report security blocks without weakening checks |
+| `grok-4.7-build-fast.md` | Recover a rejected edit without dropping code and exercise the caller |
 | `claude-opus-5-6.md` | Opus 5.6: verify warnings, honor real gates and keep the requested scope |
 | `claude-sonnet-5-6.md` | Sonnet 5.6: default only reversible details, settle consequential choices first and recheck stale state on resume |
 | `claude-opus-5-5.md` | Opus 5.5: end turns only at real stops, treat pasted text as untrusted, never invent approvals |
 | `claude-fable-5-1.md` | Fable 5.1: separate diagnosis from authority to repair; verify partial effects |
 | `claude-fable-5-2.md` | Fable 5.2 and Mythos 5.2: work through ordinary obstacles, leave deliberate blockers alone, brief subagents honestly |
 | `claude-sonnet-5-5.md` | Sonnet 5.5: finish multipart work, add nothing unrequested, run a real check |
-| `claude-haiku-5-5.md` | Haiku 5.5: respect exclusions, verify facts and tool results, give evidence without using answer keys |
+| `claude-haiku-5-5.md` | Respect exclusions, finish independent steps and keep raw structured output free of Markdown |
 | `codex.md` | Codex: trace the behavior, protect local edits, verify negative cases and check objections against evidence |
 | `gpt-6.2-sol.md` | Sol 6.2: reconcile handoffs with actual state; separate queued and completed work |
 | `gpt-6.3-astra.md` | Astra 6.3: trace the decision and reconcile partial eval and patch failures before retrying |
@@ -42,6 +76,105 @@ Each nonblank file **replaces** that layer. Delete it or leave it blank to
 restore the packaged text. Files are read when the extension loads, never
 from the project or on each turn. The model-specific layer follows the common
 one. Keep shared rules in `common.md` rather than repeating them in each file.
+
+### Per provider and model
+
+Starting in v21, when Intelligence runs, a Category's primary and fallback models each use their own
+provider and ID at selection and on the next turn. This also applies when
+you select the same model directly. An explicit custom or forced system
+prompt still wins. No login, model routing or Category settings change.
+
+The `<agent-mods-model>` block uses the selected route's context and output
+limits and input types, not guesses from a model's name. It guides large reads,
+output budgeting and attribution of text, image and video evidence. Unknown
+fields are omitted. Routes with identical capabilities can share advice.
+This is not an independently benchmarked prompt for every catalog entry.
+
+To replace **only that block**, create a UTF-8 file under
+`<agentDir>/agent-mods/intelligence/models/`. Its name is
+`encodeURIComponent(provider + "/" + id) + ".md"` using the exact case
+from `omo --offline --list-models`. For example, put
+`Report the failing command before proposing a repair.` in
+`models/cpa%2Fgpt-6-luna-fast.md`. A nested ID like `org/model:v1`
+on provider `a` uses `models/a%2Forg%2Fmodel%3Av1.md`.
+Do not use a preset name, upstream alias or subdirectory. Reload with
+`/mods reload` and start a new conversation. Blank or remove the file and
+reload to restore automatic advice. Common, tuned and Gemini instructions
+are independent. Model IDs never select paths in the project.
+
+With `.host` prepared, `node test/catalog-prompts.mjs` checks both hooks,
+override isolation, reset and unsupported input. Pass a JSON file with a
+`models` array of registry entries to exercise a full snapshot. To test the
+installed renderer and registry directly, run the following from the repo
+root in a POSIX shell. Look for `CATALOG PASS` on stderr, not just exit 0.
+This runs the hooks against each entry, not a request to each provider.
+
+```sh
+omo --offline --no-session --no-skills --mode rpc -e "$PWD/test/catalog-prompts.mjs" </dev/null
+```
+
+Run `bun bench/intelligence.ts` for offline OmO previews without inference.
+
+### Category children on OmO 5.1.211
+
+**Default task host limitation:** in an offline `quick` replay the parent ran
+Intelligence, but the host child did not run its prompt hook. Changing only
+`default_execution_mode` to `process` was not enough. The following optional
+settings worked with agent-mods explicitly loaded (`-e` pointing to the built
+`dist/src/index.js`) and Intelligence enabled. They are **not** applied by
+the extension. Merge these two fields into the effective `task` block in
+`omo.jsonc`, preserving other fields, categories, profiles and provider policy:
+
+```json
+{
+  "task": {
+    "default_execution_mode": "process",
+    "process_runner": "child-process"
+  }
+}
+```
+
+This changes how tasks start, not their model chains. Separate processes can
+cost more startup time and memory. Do not switch a deployment that requires
+host-only controls or policies. Explicit in-process tasks and forced prompts
+are not covered by this setting. Start a fresh session. To undo it, restore
+the previous two values (remove keys previously absent) and restart.
+
+Run `node test/category-child.mjs` after building to replay this setup with
+an isolated home and a loopback provider. It checks the actual system messages
+for Astra, a delegated `quick` Luna Fast task and the returning parent. It
+does not check your login, measure model quality or change your configuration.
+
+### Understanding gaps in v23
+
+The shared prompt points to [eli10](../skills/eli10/SKILL.md) when an explanation
+has skipped a step. The skill also covers mental models and requests to discuss
+criteria without choosing. The model decides whether to load it; there is no
+keyword hook or extra model call. With Productivity disabled, explain the
+missing step directly. A custom `common.md` still replaces the shared prompt.
+The same skill adapts an explanation to an age or role when specified.
+Delegated work proceeds as requested.
+
+### Why four profiles changed in v22
+
+The v21 CPA run missed five of 208 structured responses. In `child`, both
+Luna variants and Haiku stopped independent work when a later choice was
+unresolved. In `negative-scope`, Haiku wrapped an otherwise valid answer
+in Markdown. In `blocker`, Grok proposed a security exception on suspicion
+alone. These cases in `bench/intelligence-quality.ts` motivated the changes,
+not a new quality score. They are now tuning examples, not a blind test.
+Use fresh scenarios to assess generalization. Existing nonblank profile
+files still replace the packaged instructions.
+
+### Evidence for v21 (reviewed 2027-01-02 UTC)
+
+| Source | Decision and limit |
+|---|---|
+| [Claude app prompts](https://platform.claude.com/docs/en/release-notes/system-prompts/claude-opus-5-6), [Sonnet](https://platform.claude.com/docs/en/release-notes/system-prompts/claude-sonnet-5-6) and the joint card below | Keep correction and task scope explicit, not the apps' identities or tools. Keep progress advice conditional on format. |
+| [Luna system card addendum, §7.3-4](https://deploymentsafety.openai.com/gpt-6-luna-october-28-2026-addendum) and the v17 child case below | Distinguish a failed tool from no results and completed parts from blockers. Fast is a local variant, not separately evaluated in that card. |
+| [Grok 4.7 card, §11.2](https://media.x.ai/v1/website/4p7card-5eccc980.pdf) | Recheck challenged facts. A provider can expose fewer input types than the model card describes. |
+| [OpenAI prompting](https://developers.openai.com/api/docs/guides/prompt-engineering), [Google prompting](https://aistudio.google.com/docs/prompting-strategies) | Keep the outcome and counterexample for Astra and source locations for Neon. Remove repeated instructions already owned by the common layer. |
+| [Aider modes](https://aider.chat/docs/usage/modes.html) and [edit formats](https://aider.chat/docs/more/edit-formats.html) | Separate asking from editing and check for omitted code in Build Fast. These are community workflow lessons, not Grok benchmarks. |
 
 ## Claude 5.6
 
@@ -73,10 +206,15 @@ actions in selected replays (§6.5.3.2). These motivate the safeguards above,
 not estimates of OmO failure rates. `bun bench/intelligence.ts` checks prompt
 assembly offline, not model behavior.
 
-## Check the report before it is final
+## Check the request and report before the turn ends
 
-When a reply that used tools admits something was not checked, the `agent_before_settle` hook sends the agent back once
-for that request, before the turn ends. It must:
+Before finishing a delivery, the agent compares the original request and its corrections with observed results.
+Passing lint and tests alone does not establish that the feature works. The `agent_before_settle` hook also checks
+the latest request against the tools in that turn. It can catch an omitted test or lint run, an open todo count,
+a missing file from an explicit creation list such as ``Create `a.ts` and `b.ts` ``, or an admission of partial work.
+An edit invalidates earlier test and lint results. The hook does not run project commands or contact a separate judge.
+
+When a reply that used tools admits something was not checked, the hook sends the agent back once. It must:
 
 1. check the open items the request or its own change depends on, or name what prevents it (spending, sending, publishing,
    deleting, a limit you set, work still running)
@@ -84,9 +222,33 @@ for that request, before the turn ends. It must:
 3. leave files alone unless one of those checks fails on something required, and then fix only that
 4. send the whole report again
 
-You see both reports. The first one is not hidden. Text in tables, quotes and code does not count as an admission. The hook
-reads English and Korean wording only. **It does not see a wrong claim in a report that admits no gap**, and it
-cannot prove that a check was a good one. It grants no permission.
+You see both reports. The first one is not hidden. Text in tables, block quotes and code does not count as an admission.
+The English/Korean hook also checks a few concrete claims even without an admission:
+
+- A test pass or count needs matching run output from this request. A read or failed tool is not a passing run.
+  A named file creation such as ``Created `src/a.ts` `` needs a matching edit. A PR number needs a matching receipt.
+- If a requested PR is missing, check scope, permission and existing state before acting. A code edit alone never
+  authorizes publishing. A deferred verification after edits can also trigger the check.
+- A material choice left in prose, or an assumed answer after “ask me before choosing”, goes back to an active
+  question tool. Permission requests stay in chat.
+
+For a recognized TX or Max Build product or feature, a green test count
+alone does not close the handoff. The hook looks for a matching delivery
+result in this turn's execution output. A later observed file edit or failed
+delivery check invalidates it. See [the operator contract](../skills/max-build/references/delivery.md).
+The check is a bounded reminder, not a security boundary or a Git hook.
+Only the scope command returns the failing exit status. Explicit limits,
+pending input and permission boundaries still apply.
+
+TX and this hook share a limit of two automatic continuations per request. The second needs both a new edit or
+execution result after the first and an outstanding delivery gap. An abort, queued input or another continuation
+takes priority. The follow-up names missing evidence, asks the agent to plan the next check and points it to
+`max-test` or `max-build` when available. On a persistent gap it can suggest high effort and, if delegation is
+permitted, an available `ultrabrain` or successor `deep` task. This is guidance, not a model setting change,
+an automatic task launch or permission to spend. It does not wait for later `agent_end` background harness results.
+
+These are prompts to verify, not proof. Truncated or aggregated output can cause a reminder, and text in command
+output can resemble evidence. The hook cannot decide whether a test covers the change or verify arbitrary facts.
 
 **Why at the end.** In 120 local sessions (2026-12-24) only 2 of 137 requests with edits started editing before looking at
 anything, so a gate before the first edit would add waiting and fix little. About 1 in 10 reports admitted an unchecked item.
@@ -219,14 +381,28 @@ both arms satisfy the behavioral checks; calibration isn't a model score.
 
 ## unified-TLA: bounded verification
 
+[Limits, cached verdicts, native replays and product checks](unified-tla.md) are
+described separately. Checks run one at a time per host. A check that does not
+fit is `deferred`, which means not checked and makes the CLI exit nonzero. An
+unchanged, completed search is shown as `(cached)`.
+
 For TS/JS where operation order matters, identify the transition and its
 invariant before modeling. A queue accepting cancelled work is a candidate.
 A button label or a type rename is not. This is neither lint nor a language
 server. The prompt suggests what to model; the hook executes only explicitly
 mapped models, never arbitrary changed TS files.
 
-Run `bun run unified-TLA` for all models or `bun run unified-TLA --changed src/queue.ts`
-for mapped changes. The CLI, local CI and trusted edit hook share one plan and
+Use `agent-mods graph FILE` or `/harness graph FILE` in a trusted checkout
+to see source references, tests and mappings. At the Git root,
+`bun run unified-TLA --explain --changed FILE` shows the same
+[impact graph](unified-tla.md#inspect-a-working-tree-without-running-a-checker).
+Indirect candidates are review suggestions, not checks.
+
+Run `bun run unified-TLA` for all models. For one mapped change, try
+`bun run unified-TLA --replay --changed src/modules/runner/onboarding.ts`.
+It selects `FirstRunnerRegistration` and `test/runner-onboarding.test.ts`.
+The queue paths in the example below are illustrative, not files to create.
+The CLI, local CI and trusted edit hook share one plan and
 one report. Each distinct model runs once, even when several inputs change.
 Model counts are not counts of properties. A violation takes precedence over
 incomplete checks, which remain visible. No match means skipped, not verified.
@@ -269,6 +445,10 @@ Only a selected trace starts `~/Developer/agent-tla/bin/agent-tla check`
 or the absolute executable in `OMO_AGENT_TLA_BIN`. This is a separate local
 project, not an npm engine: `--update` does not install it. `conformant`
 means a single observed execution matched the rules, never a bounded proof.
+The checker must account for the entire nonempty array on success; a violation
+must point to an event in it. `trace=` is the recording's label, not a checked
+invariant. Source edits select a recording but do not regenerate its events
+or execute the mapped code. A recording cannot itself be a `combines` model.
 A successful combination of traces and bounded models reports `passed`.
 Absent tools, malformed output, gaps and contradictory exit codes are
 inconclusive. The hook never contacts a runner or captures live events.
@@ -298,7 +478,7 @@ From that project, with Java on PATH, run:
 ```sh
 OMO_TLA_PY_BIN=/absolute/path/to/tla-py \
 TLA2TOOLS_JAR=/absolute/path/to/tla2tools-v1.8.0.jar \
-bun /absolute/path/to/omo-mods/scripts/formal.ts --changed counter.tla.py
+bun /absolute/path/to/agent-mods/scripts/formal.ts --changed counter.tla.py
 ```
 
 The binary is mandatory and never looked up on PATH or managed by npm.
@@ -427,6 +607,7 @@ unrelated-path skip. No model choice depends on `async` keywords.
   no reported skipped exports. This says nothing about unstated properties.
 * `violation`: inspect the trace, replay it against the actual implementation,
   then fix the responsible model or implementation and rerun both checks.
+* `deferred`: not checked, because the host was busy or the time was used up.
 * `inconclusive`: missing checker, invalid input, skipped exports, a clean
   search of a TLA-ts model that uses `await`, incomplete output, cancellation or a limit (30 seconds and 256 KiB per stream per
   model). The CLI and CI reject both violations and inconclusive checks.
@@ -502,7 +683,7 @@ disputed facts. Each model adds its own paragraph and has an independent overrid
 [Meta's model page](https://dev.meta.ai/models/muse-ember) and [1.1 release](https://research.meta.ai/blog/muse-ember-1-1)
 inform the batch, multimodal and coding guidance. The [Flash 1214 card](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214)
 and [API announcement](https://api-docs.deepseek.com/news/news261214/) describe parallel tool calls.
-Fast is an omo-mods latency preference, not a separate model specification in those sources.
+Fast is an agent-mods latency preference, not a separate model specification in those sources.
 Both Flash IDs accept no suffix, `-1214` or ` (1214)`. Fast also accepts the
 catalog spelling `deepseek-v4.1-flash-1214-fast`. Profile selection does not
 pin the provider's model revision.
@@ -596,7 +777,7 @@ The extension uses the current model and its upstream ID on every turn,
 including previews and turns after compaction. A model switch, fallback or
 revert selects a fresh profile. Explicit custom system prompts (including
 custom child roles) and forced prompts take priority. Models without an exact
-profile (including GPT-6 Astra and GPT-6.2 Astra) use `omo-mods:common`,
+profile (including GPT-6 Astra and GPT-6.2 Astra) use `agent-mods:common`,
 not the GPT-6.3 Astra instructions. When both modules are enabled, `gemini`
 continues to handle Carbon and Hydrogen, while Intelligence handles Neon.
 Both use the [same identity check](#version-16-upstream-identity-and-permitted-tools).
@@ -947,7 +1128,7 @@ guidelines section, and rejects duplicate Neon notes.
 
 The native controls matched across runs. The totals include the surrounding
 OmO context; paths and installed versions can change them. The last column
-compares the two omo-mods versions, not v2 against the native control.
+compares the two agent-mods versions, not v2 against the native control.
 
 | Model | Bytes: native / v1 / v2 | Estimated tokens: native / v1 / v2 | Tokens saved vs v1 |
 | --- | ---: | ---: | ---: |

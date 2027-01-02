@@ -1,4 +1,7 @@
-import { visibleText } from "../tx/context.js";
+import { requestBody, visibleText } from "../tx/context.js";
+import { auditRequest, isReview, restrictedVerification, stopRequested, waiting } from "../tx/flow.js";
+import { deliveryPrompt } from "../tx/follow-up.js";
+import { reviewReport } from "./report.js";
 const UNCHECKED = /\bnot (?:been )?(?:fully |yet |directly |actually )?(?:checked|tested|verified|run|tried)\b|\b(?:haven['’]t|have not|hasn['’]t|has not|didn['’]t|did not) (?:been )?(?:\w+ )?(?:run|test(?:ed)?|check(?:ed)?|verif(?:y|ied)|tried|try|confirm(?:ed)?)\b|\b(?:could(?:n['’]t| not)|(?:was|were) (?:unable|not able) to|wasn['’]t able to|I (?:can['’]t|cannot)) (?:be )?(?:\w+ )?(?:run|test(?:ed)?|check(?:ed)?|verif(?:y|ied)|try|tried|confirm(?:ed)?)\b|(?:확인|테스트|검증|시험|실행)(?:은|는|을|를)?\s*(?:아직\s*)?(?:하지\s*(?:못했|않았)|못\s*했|안\s*했)/i;
 const NOT_PROSE = /(```|~~~)[\s\S]*?\1|`[^`\n]*`|^\s*[|>].*$/gm;
 const CLOSE_THEM = `Your report leaves something unchecked. Before the user reads it as final:
@@ -20,11 +23,30 @@ export function registerOpenEnds(pi) {
         const from = messages.findLastIndex((message) => message.role === "user");
         const request = messages[from];
         const session = ctx.sessionManager.getSessionId();
-        if (request?.role !== "user" || asked.get(session) === request.timestamp)
+        if (request?.role !== "user")
             return;
-        if (!messages.slice(from).some((message) => message.role === "toolResult") || !leavesUnchecked(visibleText(report.content)))
+        const turn = messages.slice(from);
+        const previous = asked.get(session);
+        const attempts = turn.filter(isReview).length;
+        if (attempts >= 2 || (previous?.timestamp === request.timestamp && previous.attempts > attempts))
             return;
-        asked.set(session, request.timestamp);
-        return { continue: true, entries: [{ type: "custom_message", customType: "omo-mods.open-ends", display: false, content: CLOSE_THEM }] };
+        if (attempts && !turn.slice(turn.findLastIndex(isReview) + 1).some(m => m.role === "toolResult" && /^(edit|write|apply_patch|bash|powershell|eval|run_tests|test|bash_output)$/.test(m.toolName)))
+            return;
+        const text = visibleText(report.content);
+        const raw = auditRequest(messages, from, visibleText(request.content));
+        if (stopRequested(raw))
+            return;
+        const review = reviewReport(turn, raw, text, new Set(pi.getActiveTools?.() ?? []));
+        if (attempts && !review?.gaps.length)
+            return;
+        if (!review && (!turn.some(m => m.role === "toolResult") || !leavesUnchecked(text) || waiting(text) || restrictedVerification(requestBody(raw))))
+            return;
+        const content = review?.gaps.length ? deliveryPrompt(pi, raw, {
+            reason: [`Missing evidence: ${review.gaps.join(", ")}.`, review.advice].filter(Boolean).join("\n"),
+            checking: review.gaps.includes("tests") || review.gaps.includes("lint"),
+            repeated: attempts > 0,
+        }) : review ? `${review.advice}\nRespect all limits. No new permission. Never replay uncertain actions.` : CLOSE_THEM;
+        asked.set(session, { timestamp: request.timestamp, attempts: attempts + 1 });
+        return { continue: true, entries: [{ type: "custom_message", customType: "agent-mods.open-ends", display: false, content }] };
     });
 }
