@@ -12,6 +12,7 @@ import { transfer } from "../src/transfer.ts";
 import { call, OmoLog, PNG, type Sandbox, sandbox, say, SESSION_ID } from "./fixture.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
+const skillFolders = () => readdirSync(join(ROOT, "skills"), { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name);
 
 interface Run {
 	code: number;
@@ -94,20 +95,20 @@ void test("install, continue an OMO session, keep talking, uninstall", async (t)
 
 	const installed = await run("./install.sh", [], box.env);
 	assert.equal(installed.code, 0, installed.output);
-	const command = join(box.root, "bin", "claude-mods");
-	assert.equal(readlinkSync(command), join(ROOT, "bin", "claude-mods"));
+	const command = join(box.root, "bin", "agent-mods");
+	assert.equal(readlinkSync(command), resolve(ROOT, "../agent-mods"));
 	const link = join(box.root, "claude", "skills", "mods");
 	assert.ok(lstatSync(link).isSymbolicLink());
 	assert.equal(existsSync(join(box.root, "claude", "plugins", "cache")), false);
 	const again = await run("./install.sh", [], box.env);
 	assert.equal(again.code, 0, again.output);
-	const healthy = await run(command, ["status"], { ...box.env, PATH: `${join(box.root, "bin")}:${box.env.PATH}` });
+	const healthy = await run(command, ["claude", "status"], { ...box.env, PATH: `${join(box.root, "bin")}:${box.env.PATH}` });
 	assert.equal(healthy.code, 0, healthy.output);
 
 	const fresh = await run("claude", ["-p", "hello"], box.env, box.project);
 	assert.equal(fresh.code, 0, fresh.output);
 	const listing = JSON.stringify(requests.at(-1));
-	for (const name of readdirSync(join(ROOT, "skills"))) {
+	for (const name of skillFolders()) {
 		const source = readFileSync(join(ROOT, "skills", name, "SKILL.md"), "utf8");
 		if (!/^disable-model-invocation: true$/m.test(source)) assert.ok(listing.includes(`mods:${name}`), `${name} is not offered to Claude`);
 	}
@@ -140,7 +141,7 @@ void test("install, continue an OMO session, keep talking, uninstall", async (t)
 	const removed = await run("./uninstall.sh", ["--purge"], box.env);
 	assert.equal(removed.code, 0, removed.output);
 	assert.match(removed.output, /Kept 1 sessions you continued/);
-	assert.equal(existsSync(command), false);
+	assert.equal((await run(command, ["status"], box.env)).output.trim(), "none");
 	assert.deepEqual(await ourPlugins(box), []);
 	assert.equal(readFileSync(settings, "utf8"), before);
 	assert.deepEqual(readdirSync(join(box.root, "claude", "skills")), []);
@@ -156,14 +157,14 @@ void test("after Claude edits a file it is told about leftovers it just added", 
 	const edited = await run("claude", ["-p", "write it", "--permission-mode", "acceptEdits"], box.env, box.project);
 	assert.equal(edited.code, 0, edited.output);
 	assert.equal(readFileSync(file, "utf8"), content);
-	assert.match(JSON.stringify(requests.at(-1)?.messages), /claude-mods: 1 line this edit added to a\.ts/);
+	assert.match(JSON.stringify(requests.at(-1)?.messages), /agent-mods: 1 line this edit added to a\.ts/);
 });
 
 void test("Claude expands each installed skill into the request, including explicit-only commands", async (t) => {
 	const box = sandbox(t);
 	const requests = await fakeApi(t, box);
 	assert.equal((await run("./install.sh", [], box.env)).code, 0);
-	const names = readdirSync(join(ROOT, "skills"));
+	const names = skillFolders();
 	assert.ok(names.length);
 	for (let i = 0; i < names.length; i += 2) {
 		const start = requests.length;
@@ -180,10 +181,10 @@ void test("Claude expands each installed skill into the request, including expli
 
 void test("a taken command name stops the install before anything is registered", async (t) => {
 	const box = sandbox(t);
-	const mine = box.write("bin/claude-mods", "#!/bin/sh\necho mine\n");
+	const mine = box.write("bin/agent-mods", "#!/bin/sh\necho mine\n");
 	const refused = await run("./install.sh", [], box.env);
 	assert.equal(refused.code, 1);
-	assert.match(refused.output, /already exists and is not claude-mods/);
+	assert.match(refused.output, /already exists and is not agent-mods/);
 	assert.equal(readFileSync(mine, "utf8"), "#!/bin/sh\necho mine\n");
 	assert.deepEqual(await ourPlugins(box), []);
 	assert.equal((await run("./uninstall.sh", [], box.env)).code, 0);
@@ -194,7 +195,7 @@ void test("a plugin the user turned off, or a link to a deleted copy, is repaire
 	const box = sandbox(t);
 	assert.equal((await run("./install.sh", [], box.env)).code, 0);
 	assert.equal((await run("claude", ["plugin", "disable", "mods@skills-dir"], box.env)).code, 0);
-	const status = await run(join(ROOT, "bin", "claude-mods"), ["status"], box.env);
+	const status = await run(join(ROOT, "bin", "adapter"), ["status"], box.env);
 	assert.match(status.output, /FAIL {2}Plugin: disabled; run .*install\.sh/);
 	const link = join(box.root, "claude", "skills", "mods");
 	rmSync(link);
@@ -210,7 +211,7 @@ const textOf = (request: Json | undefined): string => JSON.stringify(messagesOf(
 void test("Claude Code continues from what was added last: new OMO turns, a new compaction, or its own turn", async (t) => {
 	const box = sandbox(t);
 	const requests = await fakeApi(t, box);
-	const sync = (): Promise<Run> => run(join(ROOT, "bin", "claude-mods"), ["sync"], box.env, box.project);
+	const sync = (): Promise<Run> => run(join(ROOT, "bin", "adapter"), ["sync"], box.env, box.project);
 	const resume = async (prompt: string): Promise<string> => {
 		const result = await run("claude", ["-p", prompt, "--resume", SESSION_ID, "--no-session-persistence"], box.env, box.project);
 		assert.equal(result.code, 0, result.output);

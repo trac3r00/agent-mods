@@ -1,6 +1,6 @@
 {
   "name": "mods",
-  "displayName": "claude-mods",
+  "displayName": "agent-mods",
   "version": "0.1.0",
   "description": "Work skills for Claude Code, and OMO sessions, memory and settings that continue in it.",
   "author": {

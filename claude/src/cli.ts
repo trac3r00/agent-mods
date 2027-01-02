@@ -1,6 +1,8 @@
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { claudeDir } from "./claude.ts";
 import { ago, syncProject, titleOf } from "./handoff.ts";
 import { runHook } from "./hook.ts";
 import { errorText } from "./json.ts";
@@ -11,15 +13,17 @@ import { applySettings, planSettings } from "./settings.ts";
 import { install, registration, ROOT, status, uninstall } from "./setup.ts";
 import { transfer, type TransferResult } from "./transfer.ts";
 
-const HELP = `claude-mods: skills for Claude Code, and your OMO sessions in it.
+const HELP = `agent-mods: skills for Claude Code, and your OMO sessions in it.
 
-  claude-mods continue [id or words]   Open an OMO session in Claude Code. Without words: the newest one in this folder.
-  claude-mods list [words] [--all]     OMO sessions of this folder, or of every folder.
-  claude-mods sync [--all]             Bring this folder's OMO sessions and memory over, ready for /resume.
-  claude-mods settings [--apply]       Show, then copy, OMO's MCP servers and global instructions.
-  claude-mods status                   Check the installation.
-  claude-mods install
-  claude-mods uninstall [--purge]      --purge also removes transferred sessions you never continued, copied memory and settings.
+  agent-mods claude continue [id or words]   Open an OMO session in Claude Code. Without words: the newest one in this folder.
+  agent-mods claude list [words] [--all]     OMO sessions of this folder, or of every folder.
+  agent-mods claude sync [--all]             Bring this folder's OMO sessions and memory over, ready for /resume.
+  agent-mods claude settings [--apply]       Show, then copy, OMO's MCP servers and global instructions.
+  agent-mods claude status                   Check the installation.
+  agent-mods claude install
+  agent-mods claude runner setup wizard             Choose local work or your first SSH runner.
+  agent-mods claude runner setup connect ssh ALIAS  Register a trusted SSH alias offline.
+  agent-mods claude uninstall [--purge]      --purge also removes transferred sessions you never continued, copied memory and settings.
 
 Options for continue:
   --into <folder>        Continue in this folder, for a project that moved.
@@ -46,12 +50,12 @@ function choose(words: string): SessionInfo {
 	if (!words) {
 		const [latest] = here;
 		if (latest) return latest;
-		throw new UsageError(`No OMO session was started in ${process.cwd()}. See every folder with: claude-mods list --all`);
+		throw new UsageError(`No OMO session was started in ${process.cwd()}. See every folder with: agent-mods claude list --all`);
 	}
 	const local = search(here, words);
 	const matches = local.length ? local : search(listSessions(), words);
 	const [first, ...others] = matches;
-	if (!first) throw new UsageError(`No OMO session matches "${words}". See every folder with: claude-mods list --all`);
+	if (!first) throw new UsageError(`No OMO session matches "${words}". See every folder with: agent-mods claude list --all`);
 	if (others.length === 0) return first;
 	throw new UsageError(`${matches.length} OMO sessions match "${words}". Pick one by id:\n${matches.slice(0, 20).map((info) => `  ${row(info, true)}`).join("\n")}`);
 }
@@ -109,7 +113,7 @@ function list(args: string[]): number {
 	const words = positionals.join(" ");
 	const shown = words ? search(sessions, words) : sessions;
 	if (values.json) console.log(JSON.stringify(shown, null, "\t"));
-	else if (shown.length === 0) console.log(values.all ? "No OMO sessions found." : `No OMO sessions in ${process.cwd()}. Every folder: claude-mods list --all`);
+	else if (shown.length === 0) console.log(values.all ? "No OMO sessions found." : `No OMO sessions in ${process.cwd()}. Every folder: agent-mods claude list --all`);
 	else console.log(shown.map((info) => row(info, values.all === true)).join("\n"));
 	return 0;
 }
@@ -133,7 +137,7 @@ function settings(args: string[]): number {
 	for (const { name, reason } of plan.unsupported) console.log(`Not copied: ${name}, ${reason}`);
 	console.log(plan.instructions ? `Global instructions to add (${plan.skippedSections} sections are already in CLAUDE.md):\n${plan.instructions.split("\n").filter((line) => line.startsWith("## ")).map((line) => `  ${line}`).join("\n")}` : "Global instructions: nothing to add.");
 	if (!values.apply) {
-		if (plan.servers.length || plan.instructions) console.log("Nothing was changed. Copy them with: claude-mods settings --apply");
+		if (plan.servers.length || plan.instructions) console.log("Nothing was changed. Copy them with: agent-mods claude settings --apply");
 		return 0;
 	}
 	const { added, failed, ruleFile } = applySettings(plan);
@@ -149,10 +153,20 @@ function showStatus(): number {
 	return checks.every((check) => check.ok) ? 0 : 1;
 }
 
-function runInstall(): number {
-	const { launcher, onPath } = install();
-	console.log(`Installed. Claude Code now loads ${ROOT} directly.\nCommand: ${launcher}${onPath ? "" : " (its folder is not on your PATH yet)"}`);
-	console.log("Open claude in a project you used with OMO, or run: claude-mods continue");
+async function runInstall(): Promise<number> {
+	const first = !lstatSync(join(claudeDir(), "skills", "mods"), { throwIfNoEntry: false });
+	install();
+	console.log(`Installed. Claude Code now loads ${ROOT} directly.\nCommand: agent-mods claude`);
+	console.log("Open claude in a project you used with OMO, or run: agent-mods claude continue");
+	if (first) {
+		try {
+			const { runnerWizard } = await import("./runner.ts");
+			if (await runnerWizard(true)) console.error("Retry with: agent-mods claude runner setup wizard");
+		} catch (error) {
+			if (!(error instanceof Error)) throw error;
+			console.error(`Optional runner setup failed: ${errorText(error)}. Retry with: agent-mods claude runner setup wizard`);
+		}
+	}
 	return 0;
 }
 
@@ -160,7 +174,6 @@ function runUninstall(args: string[]): number {
 	const { values } = parseArgs({ args, options: { purge: { type: "boolean" } } });
 	const removed = uninstall({ purge: values.purge === true });
 	console.log(removed.plugin ? "Removed the plugin from Claude Code." : "The plugin was not installed.");
-	if (removed.launcher) console.log("Removed the claude-mods command.");
 	const { purged } = removed;
 	if (!purged) console.log("Transferred sessions, copied memory and settings were kept. To remove them too, use --purge.");
 	else {
@@ -189,6 +202,8 @@ async function main(argv: string[]): Promise<number> {
 			return showStatus();
 		case "install":
 			return runInstall();
+		case "runner":
+			return (await import("./runner.ts")).runnerSetup(argv.slice(1));
 		case "uninstall":
 			return runUninstall(args);
 		case "mcp-headers":
@@ -209,6 +224,6 @@ async function main(argv: string[]): Promise<number> {
 try {
 	process.exitCode = await main(process.argv.slice(2));
 } catch (error) {
-	console.error(`claude-mods: ${errorText(error)}`);
+	console.error(`agent-mods: ${errorText(error)}`);
 	process.exitCode = error instanceof UsageError ? 2 : 1;
 }

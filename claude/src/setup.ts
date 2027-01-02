@@ -1,8 +1,6 @@
-/** Installing is one link from Claude Code's skills folder to this one, plus the command. Nothing is copied. */
 import { spawnSync } from "node:child_process";
-import { accessSync, constants, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { accessSync, constants, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { claudeDir } from "./claude.ts";
 import { errorText, isRecord, parseJson } from "./json.ts";
@@ -13,8 +11,6 @@ import { removeTransferred } from "./transfer.ts";
 
 export const ROOT = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), ".."));
 export const PLUGIN = "mods@skills-dir";
-const COMMAND = "claude-mods";
-const WINDOWS_MARK = "rem claude-mods launcher";
 
 interface Run {
 	ok: boolean;
@@ -58,44 +54,15 @@ function isOurLink(path: string): boolean {
 
 function isThisProject(folder: string): boolean {
 	const manifest = join(folder, "package.json");
-	return existsSync(manifest) && parseJson(readFileSync(manifest, "utf8"))?.name === COMMAND;
-}
-
-function binDir(env: NodeJS.ProcessEnv): string {
-	return env.CLAUDE_MODS_BIN_DIR || join(homedir(), ".local", "bin");
-}
-
-function launcher(env: NodeJS.ProcessEnv): string {
-	return join(binDir(env), process.platform === "win32" ? `${COMMAND}.cmd` : COMMAND);
-}
-
-function isOurLauncher(path: string): boolean {
-	const stat = lstatSync(path, { throwIfNoEntry: false });
-	if (!stat) return false;
-	if (stat.isSymbolicLink()) return !existsSync(path) || isThisProject(resolve(dirname(realpathSync(path)), ".."));
-	return stat.isFile() && readFileSync(path, "utf8").includes(WINDOWS_MARK);
+	return existsSync(manifest) && parseJson(readFileSync(manifest, "utf8"))?.name === "@agent-mods/claude";
 }
 
 function assertFree(path: string, ours: (path: string) => boolean, advice: string): void {
-	if (lstatSync(path, { throwIfNoEntry: false }) && !ours(path)) throw new Error(`${path} already exists and is not claude-mods; ${advice}`);
+	if (lstatSync(path, { throwIfNoEntry: false }) && !ours(path)) throw new Error(`${path} already exists and is not agent-mods; ${advice}`);
 }
 
-function writeLauncher(env: NodeJS.ProcessEnv): string {
-	const path = launcher(env);
-	mkdirSync(dirname(path), { recursive: true });
-	rmSync(path, { force: true });
-	if (process.platform === "win32") writeFileSync(path, `@${WINDOWS_MARK}\r\n@"${process.execPath}" "${join(ROOT, "src", "cli.ts")}" %*\r\n`);
-	else symlinkSync(join(ROOT, "bin", COMMAND), path);
-	return path;
-}
-
-export function onPath(env = process.env): boolean {
-	return (env.PATH ?? "").split(delimiter).some((dir) => dir && resolve(dir) === resolve(binDir(env)));
-}
-
-export function install(env = process.env): { launcher: string; onPath: boolean } {
+export function install(env = process.env): void {
 	const link = pluginLink(env);
-	assertFree(launcher(env), isOurLauncher, "move it or set CLAUDE_MODS_BIN_DIR");
 	assertFree(link, isOurLink, "move it and run this again");
 	registration(env);
 	mkdirSync(dirname(link), { recursive: true });
@@ -107,12 +74,10 @@ export function install(env = process.env): { launcher: string; onPath: boolean 
 		rmSync(link, { force: true });
 		throw new Error(`Claude Code did not load the plugin: ${found.errors.join("; ") || (found.loaded ? "it is disabled" : "it was not found; your organization may block plugins from ~/.claude/skills")}`);
 	}
-	return { launcher: writeLauncher(env), onPath: onPath(env) };
 }
 
 export interface Removed {
 	plugin: boolean;
-	launcher: boolean;
 	purged: { sessions: number; keptSessions: number; memories: number; servers: string[]; ruleFile: boolean } | undefined;
 }
 
@@ -145,10 +110,7 @@ export function uninstall(options: { purge: boolean }, env = process.env): Remov
 	const link = pluginLink(env);
 	const plugin = isOurLink(link);
 	if (plugin) rmSync(link);
-	const path = launcher(env);
-	const linked = isOurLauncher(path);
-	if (linked) rmSync(path);
-	return { plugin, launcher: linked, purged };
+	return { plugin, purged };
 }
 
 export interface Check {
@@ -167,9 +129,6 @@ export function status(env = process.env): Check[] {
 		const problem = !found.loaded ? "not installed from this folder" : !found.enabled ? "disabled" : found.errors.join("; ");
 		checks.push({ name: "Plugin", ok, detail: ok ? `${PLUGIN}, running from ${ROOT}` : `${problem}; run ${join(ROOT, "install.sh")}` });
 	}
-	const path = launcher(env);
-	const linked = isOurLauncher(path) && existsSync(path);
-	checks.push({ name: "Command", ok: linked && onPath(env), detail: !linked ? "not linked" : onPath(env) ? path : `${path}, but ${binDir(env)} is not on PATH` });
 	const sessions = sessionsRoot(env);
 	checks.push({ name: "OMO sessions", ok: readable(sessions), detail: readable(sessions) ? sessions : `${sessions} not found; nothing to transfer on this machine` });
 	return checks;

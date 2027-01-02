@@ -17,7 +17,7 @@ export class Http {
 		try {
 			response = await this.fetcher(url.href, {
 				method: request.body ? "POST" : "GET",
-				headers: { Authorization: this.authorization, "Content-Type": "application/json", "User-Agent": "claude-mods messaging" },
+				headers: { Authorization: this.authorization, "Content-Type": "application/json", "User-Agent": "agent-mods messaging" },
 				...(request.body ? { body: JSON.stringify(request.body) } : {}),
 				signal: AbortSignal.timeout(15_000),
 				redirect: "error",

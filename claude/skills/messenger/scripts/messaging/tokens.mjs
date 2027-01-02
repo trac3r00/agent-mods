@@ -16,8 +16,8 @@ export function parseToken(service, input) {
 		default: return unreachable(service);
 	}
 }
-const SERVICE = "claude-mods.messaging";
-const OMO_SERVICE = "omo-mods.messaging";
+const SERVICE = "agent-mods.claude.messaging";
+const OMO_SERVICE = "agent-mods.messaging";
 const copyCommand = (read, service) => `${read} | ${CLI} ${service} login`;
 
 /** Windows and Linux: the vaultwarden skill's secret store. */
@@ -45,7 +45,7 @@ export class FileTokens {
 	async remove(service) {
 		await this.store((store) => store.remove(service));
 	}
-	/** The user's command to copy a token omo-mods left in the desktop keyring; its files under ~/.omo are never opened. */
+	/** The user's command to copy a token agent-mods left in the desktop keyring; its files under ~/.omo are never opened. */
 	async omoCopyCommand(service) {
 		if (this.platform !== "linux") return undefined;
 		const args = ["lookup", "service", OMO_SERVICE, "account", service];
@@ -66,7 +66,7 @@ export class Keychain {
 		this.run = run;
 	}
 	async get(service) {
-		const result = await this.run({ command: "/usr/bin/security", args: ["find-generic-password", "-s", `${SERVICE}.${service}`, "-a", "claude-mods", "-w"] });
+		const result = await this.run({ command: "/usr/bin/security", args: ["find-generic-password", "-s", `${SERVICE}.${service}`, "-a", "agent-mods", "-w"] });
 		if (result.code === 44) return undefined;
 		if (result.code !== 0) throw new MessagingError("keychain", "Cannot read Keychain. Unlock it and allow security access; this is not a missing token.");
 		return parseToken(service, result.stdout);
@@ -75,7 +75,7 @@ export class Keychain {
 		const token = parseToken(service, input);
 		const result = await this.run({
 			command: "/usr/bin/security", args: ["-i"],
-			input: `add-generic-password -U -s ${SERVICE}.${service} -a claude-mods -w "${token}"\n`,
+			input: `add-generic-password -U -s ${SERVICE}.${service} -a agent-mods -w "${token}"\n`,
 		});
 		if (result.code !== 0) {
 			throw new MessagingError("keychain", "Keychain login failed. Unlock your login keychain and try again.");
@@ -83,12 +83,12 @@ export class Keychain {
 		return "macOS Keychain";
 	}
 	async remove(service) {
-		const result = await this.run({ command: "/usr/bin/security", args: ["delete-generic-password", "-s", `${SERVICE}.${service}`, "-a", "claude-mods"] });
+		const result = await this.run({ command: "/usr/bin/security", args: ["delete-generic-password", "-s", `${SERVICE}.${service}`, "-a", "agent-mods"] });
 		if (result.code !== 0 && result.code !== 44) throw new MessagingError("keychain", "Cannot remove the token from Keychain. Unlock it and try again.");
 	}
-	/** The user's command to copy a token omo-mods stored; this only checks that the item exists (no -w). */
+	/** The user's command to copy a token agent-mods stored; this only checks that the item exists (no -w). */
 	async omoCopyCommand(service) {
-		const args = ["find-generic-password", "-s", `${OMO_SERVICE}.${service}`, "-a", "omo-mods"];
+		const args = ["find-generic-password", "-s", `${OMO_SERVICE}.${service}`, "-a", "agent-mods"];
 		const found = await this.run({ command: "/usr/bin/security", args });
 		return found.code === 0 ? copyCommand(`security ${args.join(" ")} -w`, service) : undefined;
 	}

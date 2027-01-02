@@ -16,11 +16,11 @@ export interface Sandbox {
 
 /** A home with nothing of the real user's in it. */
 export function sandbox(t: TestContext): Sandbox {
-	const root = realpathSync(mkdtempSync(join(tmpdir(), "claude-mods-test-")));
+	const root = realpathSync(mkdtempSync(join(tmpdir(), "agent-mods-test-")));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
 	const project = join(root, "work", "교회 app.v2");
 	mkdirSync(project, { recursive: true });
-	const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: join(root, "home"), OMO_HOME: join(root, "omo"), CLAUDE_CONFIG_DIR: join(root, "claude"), CLAUDE_MODS_BIN_DIR: join(root, "bin") };
+	const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: join(root, "home"), OMO_HOME: join(root, "omo"), CLAUDE_CONFIG_DIR: join(root, "claude"), AGENT_MODS_BIN_DIR: join(root, "bin") };
 	mkdirSync(join(root, "home"));
 	mkdirSync(join(root, "claude"));
 	return {

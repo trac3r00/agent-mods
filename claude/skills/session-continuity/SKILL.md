@@ -1,7 +1,7 @@
 ---
 name: session-continuity
 description: Continue, find or search OMO sessions in Claude Code, and bring over OMO memory, MCP servers and instructions. Use when the user mentions earlier OMO work. Not for Claude's own sessions (/resume).
-allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/claude-mods" list *) Bash("${CLAUDE_PLUGIN_ROOT}/bin/claude-mods" sync) Bash("${CLAUDE_PLUGIN_ROOT}/bin/claude-mods" status)
+allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/adapter" list *) Bash("${CLAUDE_PLUGIN_ROOT}/bin/adapter" sync) Bash("${CLAUDE_PLUGIN_ROOT}/bin/adapter" status)
 ---
 
 # Session continuity
@@ -9,7 +9,7 @@ allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/claude-mods" list *) Bash("${CLAU
 OMO sessions open here under the same session id, with the same messages, tool calls, images and compaction state.
 OMO's files are only read.
 
-The command is `"${CLAUDE_PLUGIN_ROOT}/bin/claude-mods"`.
+The command is `"${CLAUDE_PLUGIN_ROOT}/bin/adapter"`.
 
 | The user wants | Do this |
 | --- | --- |

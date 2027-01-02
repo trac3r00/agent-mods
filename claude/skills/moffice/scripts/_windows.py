@@ -16,7 +16,7 @@ from pathlib import Path
 
 from ._office import AppInfo, OfficeError, decode
 
-STAGE_ROOT = Path(tempfile.gettempdir()).resolve() / "claude-mods-moffice"
+STAGE_ROOT = Path(tempfile.gettempdir()).resolve() / "agent-mods-claude-moffice"
 FILE_ERRORS = (OSError,)
 POWERSHELL = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
 SCRIPT = Path(__file__).with_name("office.ps1")
