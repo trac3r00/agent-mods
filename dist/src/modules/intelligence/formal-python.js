@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
+import { traceSteps } from "./formal-trace.js";
 function identifier(value) {
     return typeof value === "string" && /^[A-Za-z_]\w*$/.test(value);
 }
@@ -114,7 +115,7 @@ function evidence(run, file, expected) {
     if (!distinct || generated < distinct || queued > distinct)
         return;
     if (run.code === 12 && counterexample(report, names, expected, parsed.asyncActions)) {
-        return { status: "violation", detail: report.join("\n").slice(0, 4000) };
+        return { status: "violation", detail: report.join("\n").slice(0, 4000), steps: traceSteps(report.join("\n")) };
     }
     if (run.code === 0 && report.length === 1 && report[0] === "Model checking completed. No error has been found."
         && !queued && distinct > 1 && Number(depth) > 0 && Number(depth) <= distinct) {
