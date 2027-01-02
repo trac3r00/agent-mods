@@ -10,6 +10,10 @@ private npm registry; the public npm package stopped at 0.3.0.
 
 ## [Unreleased]
 
+### Fixed
+
+- The convention test rejects the old `omo-mods` name and `OMO_MODS_` tokens in scanned TypeScript, JavaScript, HTML, scripts, and installer files outside the rename migration list.
+
 ### Added
 
 - **Orchestrations checks a job report before it can be accepted.** `review-ready.mjs` fails a job with a missing report, a
