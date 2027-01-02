@@ -45,10 +45,15 @@ has ten repository audits. [Nine more prompts](../skills/max-build/references/fi
 pair Korean requests with their sources, including context recovery, a
 single progress report for related work and QA scenarios. Use
 `$max-build prompt ask <idea>` to write one without running it. The
-[27 Korean prompt cards](../skills/max-build/references/prompt-cards.md)
-also support requests by tip number, e.g. `$max-build prompt ask 9번 방식으로 주문 문자 지연을 조사할 요청을 써 줘`.
-To perform
-one audit, ask the owning skill directly:
+27 prompt cards have matching numbers in [Korean](../skills/max-build/references/prompt-cards.md)
+and [English](../skills/max-build/references/prompt-cards-en.md). For example:
+
+- `$max-build prompt ask 9번 방식으로 주문 문자 지연을 조사할 요청을 써 줘`
+- `$max-build prompt ask Use tip 9 to investigate late order confirmations.`
+- `$max-build prompt ask 9번으로 주문 문자 지연 조사 요청을 한국어와 영어로 써 줘`
+
+The requested output language takes precedence over the example's language.
+To perform one audit, ask the owning skill directly:
 
 | Question | Start here |
 | --- | --- |

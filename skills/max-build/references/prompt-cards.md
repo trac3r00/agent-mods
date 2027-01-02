@@ -1,5 +1,7 @@
 # 고쳐 쓰는 요청 27가지
 
+[English edition](prompt-cards-en.md)도 같은 번호를 쓴다.
+
 [CHOI의 Threads 모음](https://www.threads.com/@choi.openai/post/DhriN1Hj-of)을
 바탕으로 새로 쓴 예시다. 번호는 글 순서가 아니라 본문의 팁 번호다.
 `$max-build prompt ask 9번 방식으로 ‘주문 문자가 늦어’를 다듬어 줘`처럼
