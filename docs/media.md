@@ -6,6 +6,13 @@ search-exposed tools in the `media` group:
 - `media_ocr`: transcribe a local image with a native host vision completion.
 - `media_generate_image`: generate images and return persistent project paths.
 
+Jump to: [routing](#authentication-and-explicit-routing), [OCR](#ocr-inputs-and-output),
+[output and limits](#generated-files-and-bounds), [errors](#errors-and-recovery),
+[verification](#verification-and-sources). Source:
+[`index.ts`](../src/modules/media/index.ts) (tools, auth, OCR),
+[`providers.ts`](../src/modules/media/providers.ts) (request and response contracts),
+[`core.ts`](../src/modules/media/core.ts) (input, output and cancellation bounds).
+
 For lite installations, run `/mods modules on media` then `/mods reload`.
 Disable it with `/mods modules off media` and `/mods reload`.
 Find the tools with `tool_search` using `OCR`, `Codex image generation`, or `Grok
@@ -121,13 +128,34 @@ Only canonical base64 PNG/JPEG/WebP payloads are saved, using the detected
 format rather than assuming a file extension. Magic-byte checks identify the
 format; they are not a full image decoder.
 
+## Errors and recovery
+
+A failed call is not retried and no other provider is tried. Before calling again,
+remember that a generation the provider accepted may already have been billed.
+
+| Message says | Action |
+| --- | --- |
+| `provider must be codex, grok, or openai` | Pass `provider` explicitly. |
+| Codex requires subscription OAuth, or missing credentials | `/login` for that provider. Do not substitute a paid key without the user's choice. |
+| HTTP 401/403, or Codex completed without an image | Check entitlement and quota; for Codex, `responses_model` can name an entitled hosting model. |
+| No available vision model | Pass `model` with a vision model ID from the same provider. |
+| Over 20 MiB, over 48 MiB response, or output limit reached | Crop or shrink the input; for OCR split it into several images. |
+| Grok rejects WebP | Convert to PNG or JPEG first. |
+
+Generation requests ask for one 1024x1024 image (PNG for Codex and OpenAI) and refuse
+HTTP redirects. There are no size or format parameters.
+
 ## Verification and sources
 
-Run `bun test test/media.test.ts`. Fixtures cover tool registration, real
-in-memory host OAuth/API-key resolution, Codex/Grok/OpenAI request contracts,
-Codex terminal/done ordering, refusal/truncation/errors, bounded response reads,
-event-driven cancellation, safe persistent output, and native Codex OCR wire
-serialization (including the installed host's zstd request compression).
+```sh
+bun test test/ui-boundaries.test.ts
+```
+
+The image cases there use fixtures for generation requests (including one attempt on
+HTTP 403), stream handling, cancellation and saving under `.omo/media`. The file also
+tests other UI areas. The former `test/media.test.ts` was removed in commit `72f0ee5`;
+OCR, including its wire serialization, has no dedicated test now, so exercise it with a
+focused check when you change it.
 
 No live paid generation or live subscription generation was performed.
 Synthetic wire fixtures prove serialization/parsing and filesystem behavior,

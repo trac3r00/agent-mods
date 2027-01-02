@@ -23,6 +23,34 @@ On older hosts, subscription aliases use a conservative 272,000-token input
 budget and 128,000-token output limit rather than assuming API context limits.
 Shipped or user-configured metadata takes precedence.
 
+Added API entries use a 922,000-token context window for Blue and 272,000 for Red;
+both lanes use 128,000 maximum output tokens. The module's listed prices are a snapshot
+dated 2026-10-19 in [`runtime.ts`](../src/modules/daybreak/runtime.ts); check the model
+cards before budgeting.
+
+## Check and troubleshoot
+
+| Symptom | What it means and what to do |
+| --- | --- |
+| Alias missing | Check `/mods health` and that `daybreak` is on (`/mods modules list`), then `/mods reload` or start a fresh process. An active [model blacklist](model-blacklist.md) rule also hides it. |
+| Load error `could not find the OmO engine` or `native OpenAI providers` | The host layout has no native providers the module can find. Fix the OmO installation; do not copy credentials or add a proxy provider. |
+| Standalone OmO reports no native provider | That binary does not serve `openai` or `chatgpt-subscription`; use a build that does. |
+| Alias listed, request rejected | Entitlement is missing for that organization, project or workspace. Ask its administrator. Switching to an ordinary model is your decision, not an automatic retry. |
+
+Do not send a live request just to test access unless the user asked for it.
+
+Source: [`index.ts`](../src/modules/daybreak/index.ts) registers the providers and
+[`runtime.ts`](../src/modules/daybreak/runtime.ts) adds entries and the access program.
+After changing them, run the standalone registration and module toggle checks:
+
+```sh
+bun test test/standalone.test.ts test/core-shared.test.ts
+```
+
+These do not assert the `access_programs.cyber` payload or the added model metadata
+(the dedicated `test/daybreak.test.ts` was removed in commit `72f0ee5`), and no offline
+test can prove approval. A change to the payload needs its own focused check.
+
 ## Missing entries on another machine
 
 The upstream subscription catalog can omit Daybreak even when the OpenAI API

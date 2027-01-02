@@ -1,5 +1,25 @@
 # OmO private project sync
 
+Sync shares **context**. A [runner](runners.md) executes work. Neither
+enables the other, and a computer with no server needs neither feature.
+`agent-mods sync` reads the active OmO agent directory, not Claude Code's
+transfer settings. `agent-mods claude sync` is a [different operation](../claude/README.md).
+
+| Command | Reads | Writes or effects |
+| --- | --- | --- |
+| `agent-mods sync preview` | Local sources | Prints the proposed snapshot, potentially private |
+| `agent-mods sync status` | Local configuration and matching cache | No hub contact; exit 1 for no current cache |
+| `agent-mods sync fetch` | Hub and configuration | Replaces local peer cache without publishing |
+| `agent-mods sync once` | Local sources and hub | Publishes and updates cache |
+| `agent-mods sync watch` | Re-reads configuration each cycle | Repeats exchange; stop before switching device identities |
+| `agent-mods sync apply-settings laptop` | Cached settings for `laptop` | Backs up and updates local preferences, not the peer |
+
+Invalid arguments or missing/invalid configuration return 2. Check
+`src/modules/sync/context.ts` for accepted fields and `src/modules/sync/cli.ts`
+for command effects. A valid config with no cache is a different condition:
+review the destination before fetching. Local checks live in `test/sync.test.ts`
+and `test/sync-hub.test.ts`.
+
 Choose one backend on all your trusted devices. Do not put this on a runner.
 Project names separate data, **not users**: anyone with access to the server
 can read or change snapshots. The data is plain JSON at rest. Protect the disk
@@ -7,8 +27,9 @@ and backups. Never put SSH credentials in `sync.json`.
 
 ## PVE (no share or public listener)
 
-The deployed `omo-sync` container is `105`, reached through the existing `pve`
-SSH alias. Use `"hub": "pve://pve/105"`. No mounting or marker file is needed.
+For example, an `omo-sync` container with ID `105` reached through an existing
+`pve` SSH alias uses `"hub": "pve://pve/105"`. Substitute your own verified
+alias and container ID. Neither is a discovery default. No mount or marker is needed.
 The client requires an existing verified SSH host key and noninteractive
 permission to run `pct exec` on that node. **Do not give a client PVE admin
 access just for sync.** Use the share option below if that access does not
@@ -42,11 +63,15 @@ device, with no server revision check or history.
 
 ## Clients
 
-1. On each client create `$OMO_CODING_AGENT_DIR/omo-mods/sync.json`
-   (normally `~/.omo/agent/omo-mods/sync.json`, mode 0600). Use the same
+1. On each client create `$OMO_CODING_AGENT_DIR/agent-mods/sync.json`
+   (normally `~/.omo/agent/agent-mods/sync.json`, mode 0600). Use the same
    project name, a **unique** device name, and this computer's absolute paths.
    Project and device names use lowercase letters, numbers, `_` and `-`,
-   beginning with a letter or number, up to 64 characters.
+   beginning with a letter or number, up to 64 characters. `cwd` must be
+   absolute. Use an absolute share path or `pve://ALIAS/CTID` for `hub`;
+   `intervalSeconds` must be an integer from 30 to 86400. Start with no
+   notes or session sharing. The example below **opts in** to receiving
+   notes, sharing session excerpts and settings, and recalling context.
 
 ```json
 {
@@ -63,7 +88,7 @@ device, with no server revision check or history.
 }
 ```
 
-2. Review `omo-mods sync preview` privately. It reads local data only and
+2. Review `agent-mods sync preview` privately. It reads local data only and
    prints the proposed payload. Redaction is best effort: prose or code may
    contain private information. Set `sessions` or `settings` to false, or
    `memory` to `[]` and `receiveMemory` to false, to exclude that category in
@@ -72,10 +97,10 @@ device, with no server revision check or history.
    Markdown notes safe to share. No auth files, raw debug logs, tool results,
    reasoning blocks, plugins, executable settings or full home directories
    are included.
-3. Run `omo-mods sync once` on A, then `omo-mods sync fetch` on B. Fetch
+3. Run `agent-mods sync once` on A, then `agent-mods sync fetch` on B. Fetch
    only reads the hub, even on a new device with no sessions or notes yet.
-   Inspect `omo-mods sync status` on B and run `once` there to publish B.
-   Run again on A to see B. For ongoing exchange, run one `omo-mods sync watch`
+   Inspect `agent-mods sync status` on B and run `once` there to publish B.
+   Run again on A to see B. For ongoing exchange, run one `agent-mods sync watch`
    per device in a foreground process supervised by your OS (Ctrl-C to stop).
    Each cycle pulls peers and publishes the local snapshot, then waits
    `intervalSeconds` (30–86400). Alternatively schedule `once` with a timer.
@@ -92,7 +117,7 @@ device, with no server revision check or history.
 
 - One project per config. On a mounted share, each device owns
   `<hub>/<project>/<device>.json` (1 MiB limit). Each successful cycle replaces the local peer cache under
-  `omo-mods/sync/<project>/<device>/cache.json`. A missing mount or malformed
+  `agent-mods/sync/<project>/<device>/cache.json`. A missing mount or malformed
   peer leaves the last successful cache usable. `status` shows its timestamp,
   not current reachability. Removing the local config does not erase snapshots.
 - This is context continuity, **not** native session migration or a backup.
@@ -104,7 +129,7 @@ device, with no server revision check or history.
   Recall ranks by prompt words, then recency, within 3,500 note and 4,400
   conversation characters. Native memory files are never overwritten.
 - `status` lets you compare peer settings. Only after review, with other
-  settings writers closed, use `omo-mods sync apply-settings laptop` to
+  settings writers closed, use `agent-mods sync apply-settings laptop` to
   merge that peer's provider, model, thinking level and theme into local
   `settings.json`. Other keys are retained. Restore the timestamped
   `settings.json.before-sync-*` backup if necessary. Provider credentials,

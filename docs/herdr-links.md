@@ -16,7 +16,7 @@ belongs to the computer displaying the Herdr window.
 Older Herdr versions without the switch behave as Files on. No embedded browser
 or persistent forwarding service is installed. This handler runs on the viewing
 computer. It needs Bun and `hc`; the mod installer supplies the helper files.
-File names in OmO's output become `omo-open:` links once `omo-mods herdr link-handler install`
+File names in OmO's output become `omo-open:` links once `agent-mods herdr link-handler install`
 has registered the handler for your user (macOS, Windows, and Linux with `xdg-utils`).
 
 **Remote files.** Only recognized source files such as `.ts`, `.py` and `.go`
@@ -28,7 +28,10 @@ and Remote SSH are present and the configured SSH target is supported. Otherwise
 the handler opens a private read-only snapshot, not a synchronized editor.
 Copy out any changes before the file expires in ten minutes. Position hints
 are passed to VS Code, not to the OS viewer. Text copies are limited to 1 MiB;
-PNG, JPEG, GIF, BMP, WebP and PDF copies to 5 MiB. Other binary files, UNC
+PNG, JPEG, GIF, BMP, WebP and PDF copies to 5 MiB. On POSIX, MP4 snapshots
+allow up to 32 MiB, fetched in chunks of at most 5 MiB. A changed version or
+size during the transfer aborts the copy. This video path does not apply to
+Windows drive paths. Other binary files, UNC
 shares and final symlinks aren't copied. Reading uses Python 3 on POSIX or
 PowerShell for Windows drive paths. A terminal on a custom non-SSH Herdr
 transport can use a copy but cannot automatically forward a port.
@@ -49,7 +52,21 @@ without a matching record is refused. Herdr cannot identify an arbitrary
 nested shell that still reports itself as a local shell; use a registered
 Herdr machine or OmO runner for those links.
 
-For a transport check, `bun scripts/herdr-link-qa.mjs bob-mini omo-runner-01`
-uses two existing trusted SSH destinations. It creates short-lived loopback
+## Trace a failure
+
+| Symptom | Inspect | Local regression |
+| --- | --- | --- |
+| Right file on the wrong machine | `herdr-app/mods/omo-files/open-link.mjs` and the clicked pane identity | `test/herdr-link-routing.test.ts` |
+| Wrong extension, truncated video or no editor | `herdr-app/mods/omo-files/snapshot.mjs`, especially `prepareFile` and `readVideo` | `test/herdr-link-snapshot.test.mjs` |
+| Localhost changes origin or stops responding | `herdr-app/mods/omo-files/tunnel.mjs` | `test/herdr-link-tunnel.test.mjs` |
+
+Run the local test with `bun test ./test/herdr-link-snapshot.test.mjs` for
+example. The fixture launches Python with a temporary home; it does not
+contact a runner. A slow `python3` shim can consume the per-test budget when
+the case reads several files. Confirm the interpreter before blaming SSH.
+
+For an authorized transport check, `bun scripts/herdr-link-qa.mjs MACHINE RUNNER`
+needs a connected Herdr machine and an SSH alias reachable **from that machine**.
+Replace both arguments. It creates short-lived loopback
 servers and files, checks the editor arguments or actual copied bytes and the
 forwarded HTTP response, and verifies expiry. It doesn't launch a GUI.
