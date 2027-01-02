@@ -22,9 +22,21 @@ export const FIX = {
   placeholder: "finish it or take the stub out, and report the gap as UNKNOWN",
 };
 
+function focusedSpec(path, text, match) {
+  const prefix = text.slice(0, match.index).trimEnd();
+  if (/\bfunction\s*\*?$/.test(prefix)) return false;
+  if (prefix.endsWith(".")) return /\b(?:globalThis|window|global)\.$/.test(prefix);
+  const args = text.slice(match.index + match[0].length);
+  if (REGEX_LITERALS.has(extname(path).toLowerCase()) && /^[^()]*\)\s*(?::[^;={}]+)?\{/.test(args)) return false;
+  if (/(?:^|[\\/._-])(?:__tests__|specs?|tests?)(?:[\\/._-]|$)/i.test(path)) return true;
+  if (!prefix || /(?:[;{})]|=>|\belse)$/.test(prefix)) return true;
+  return /^(?:[^();]|\([^()]*\))*,\s*(?:async\s*)?(?:function\b|(?:\([^)]*\)|[\w$]+)\s*=>)/.test(args);
+}
+
 const RULES = [
   ["suppression", new RegExp("eslint-disable|@ts-(ignore|expect-error|nocheck)|biome-ignore|oxlint-disable|#\\s*noqa\\b|#\\s*type:\\s*ignore|#\\s*pyright:\\s*ignore|pylint:\\s*disable|#\\[allow\\(|//\\s*nolint|@SuppressWarnings|rubocop:disable|(istanbul|c8|v8) ignore")],
-  ["test-skip", new RegExp("\\b(it|test|describe|suite|context)\\.(only|skip|todo)\\s*\\(|\\b(xit|xdescribe|xtest|fit|fdescribe)\\s*\\(|@pytest\\.mark\\.(skip|skipif|xfail)\\b|\\bpytest\\.skip\\(|\\bt\\.Skip(Now|f)?\\(|#\\[ignore\\]|@(Disabled|Ignore)\\b")],
+  ["test-skip", new RegExp("\\b(it|test|describe|suite|context)\\.(only|skip|todo)\\s*\\(|\\b(xit|xdescribe|xtest|fdescribe)\\s*\\(|@pytest\\.mark\\.(skip|skipif|xfail)\\b|\\bpytest\\.skip\\(|\\bt\\.Skip(Now|f)?\\(|#\\[ignore\\]|@(Disabled|Ignore)\\b")],
+  ["test-skip", /(?<![\w$])fit\s*\(/, focusedSpec],
   ["swallowed-error", new RegExp("\\bcatch\\s*(\\([^)]*\\))?\\s*\\{\\s*(/\\*.*?\\*/\\s*)?\\}|\\.catch\\(\\s*(\\(\\s*\\w*\\s*\\)|\\w+)\\s*=>\\s*(\\{\\s*\\}|undefined|null|void 0)\\s*\\)|\\bexcept\\b[^:]*:\\s*pass\\b")],
   ["placeholder", new RegExp("\\b(TODO|FIXME|XXX|HACK)\\b|throw new Error\\(\\s*[\"'`]([Nn]ot implemented|TODO|[Uu]nimplemented)|raise NotImplementedError|\\b(unimplemented|todo)!\\(|[Ll]orem ipsum")],
 ];
@@ -120,9 +132,9 @@ function goDocLines(lines) {
   return doc;
 }
 
-const codeMatch = (pattern, text, scanned) => {
+const codeMatch = (pattern, text, scanned, path, accept) => {
   const re = new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`);
-  for (const m of text.matchAll(re)) if (!scanned.literal[m.index]) return true;
+  for (const m of text.matchAll(re)) if (!scanned.literal[m.index] && (!accept || accept(path, text, m))) return true;
   return false;
 };
 
@@ -207,7 +219,7 @@ export function findings(path, lines, project = EMPTY_PROJECT) {
     let kind = custom ? custom.id : null;
     let fix = custom?.fix;
     if (!kind && marker) {
-      const ruled = RULES.find(([name, pattern]) => !project.off.has(name) && codeMatch(pattern, text, scanned));
+      const ruled = RULES.find(([name, pattern, accept]) => !project.off.has(name) && codeMatch(pattern, text, scanned, path, accept));
       const next = lines[i + 1];
       const emptyHandler = !project.off.has("swallowed-error") && OPEN_CATCH.test(text) && next?.number === number + 1 && EMPTY_BODY.test(next.text);
       const comment = commentText(text, marker, state, scanned);
@@ -249,8 +261,8 @@ export const PROSE = [
   ["unslop#7 ai-vocabulary", new RegExp("\\b(additionally|crucial|delve|delves|delving|enhance|enhances|foster|fosters|landscape|pivotal|showcase|showcases|testament|underscore|underscores|vibrant)\\b", "i"), "use the plain word or cut it"],
   ["unslop#8 copula", new RegExp("\\b(serves as|stands as|boasts)\\b", "i"), "say is or has"],
   ["unslop#9 not-just", new RegExp("\\bnot (just|only)\\b[^.]*\\bbut\\b", "i"), "state the point"],
-  ["unslop#20 chatbot", new RegExp("i hope this helps|let me know if|feel free to|great question|happy to help", "i"), "delete it"],
-  ["unslop#23 filler", new RegExp("\\bin order to\\b|it is important to note|it's worth noting", "i"), "cut the filler"],
+  ["unslop#20 chatbot", /i hope this helps|let me know if|feel free to|great question|happy to help|^\s*좋은 질문입니다(?=[.!?\s]|$)/i, "delete it"],
+  ["unslop#23 filler", /\b(?:in order to|it(?: is|['’]s) (?:important to note|worth noting)|at the end of the day|needless to say|it goes without saying|due to the fact that)\b|결론부터 말씀드리자면/i, "cut the filler"],
   ["unslop#31 plain-word", new RegExp("\\b(utilize|utilizes|utilizing|leverage|leverages|leveraging)\\b", "i"), "say use"],
 ];
 
