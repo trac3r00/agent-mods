@@ -1,8 +1,8 @@
 ---
 name: max-build
-description: "Build and verify a finished deliverable end to end; modes prompt and master. Use for feature or product work. Not for QA alone (max-qa)."
+description: "Build and verify products from kickoff through deployment. Use for project setup, features or service rollout. Not for QA alone (max-qa)."
 metadata:
-  version: "2.13.0"
+  version: "2.18.0"
   status: "unbenchmarked"
 ---
 
@@ -54,11 +54,8 @@ command help, route, visible label or failing example. Separate what happened
 from the user's proposed cause. Which observation would distinguish two
 plausible causes? Get that observation before choosing a fix.
 
-> “The sidebar forgets my selection after reload.” Select an item and inspect
-> the saved ID. Missing ID: trace the selection handler to the writer. Correct ID:
-> trace restoration and any later default assignment. Verify the same item after
-> reopening and the original default on a fresh profile. A highlighted row
-> before reload proves neither.
+> Selection lost on reload? Check the saved ID to distinguish a failed
+> write from a later reset. Verify both reopen and a fresh profile.
 
 Check prior decisions, reverts and failures on the target paths. Use memory
 and `coding-agent-sessions` for missing context, not authorization. If the
@@ -76,19 +73,21 @@ schema, auth and migration changes as decisions, not incidental cleanup.
 
 ### Choose the work and references
 
-Read [native.md](references/native.md) for the owner, size and available tools.
-State size, turn budget and triggered references in one line. Resolve names
-below under `references/`. Read only the matching sections with the project
-files. Revisit the choice when evidence changes it.
+Read [native.md](references/native.md). State size, budget and references
+in one line. Read matching sections under `references/` with project files.
+Revisit as evidence changes.
 
 | Decision | Read |
 | --- | --- |
 | Terse or doubtful intent, before asking; past failures or reverts | intent.md; history-memory.md |
-| Complex work where an unproven premise or competing approaches could change the solution | intent.md §2 (First principles) |
-| Design trade-off or irreversible choice; product spanning screens | judgment.md; finished-product.md |
+| Maintenance prompts, retention, slop or comments | [maintenance.md](references/maintenance.md) |
+| Prompt examples, context reset, feature trace or coordination brief | field-notes.md |
+| Competing designs or a doubtful premise | intent.md §2 (First principles) |
+| Design trade-off, learning prototype, irreversible choice or multi-screen product | judgment.md; finished-product.md |
 | UI layout and interaction; TUI, debugging, refactoring, data, Git or loops | ui-probe.md; embedded-playbooks.md |
 | Parser, codec, validator, protocol or state machine | oracles.md |
 | CLI, API, release, config, docs or asynchronous result | qa-gates.md |
+| New products and features, readiness, rollout or recovery | [delivery.md](references/delivery.md) before scoping |
 | Accounts, others' data, money or a public service | production.md |
 | `.harness.json`, commit or PR timing, symbol search, an answer any AI would give | harness.md |
 | Tests, CI or agent evaluation; measured optimization | qa-testing-ci.md; karpathy.md |
@@ -126,9 +125,9 @@ workflows, including mass ulw, ulw loop and ulw-plan (`.omo/plans/<slug>.md`).
 For report-only work, keep the plan and draft outside the project in session
 scratch. If writes are forbidden, answer in chat without creating files.
 
-Before the first project edit, run this from the **project root**. Set
-`<skill-dir>` to this skill's directory. Repeat `--order` and `--path` as
-needed. Include affected tests and documentation.
+Before editing, run at the project root. Repeat orders and paths, including
+tests and docs. For products and features add `--delivery product` or
+`--delivery feature` and a `--journey` per outcome as in delivery.md.
 
 ```sh
 node <skill-dir>/scripts/scope.mjs init --slug <slug> --order "<verbatim order>" --path "<glob>"
@@ -141,8 +140,9 @@ Preserve others' edits and identify concurrent changes under Open.
 
 ## Phase 2: Trace the operation
 
-Before the first edit run `harness.mjs existing "<request in English>"` and
-`harness.mjs map <files>`: extend, replace or delete what already does the job.
+Before editing run `harness.mjs start "REQUEST"` and `harness.mjs map <files>`.
+Verify leads. Show existing behavior (`--observed`); ask only for an unclear
+delta (`--gap`). Extend the owner, not a second control.
 Follow one real input through the entry point, caller, state owner and
 consumer. Find where it first differs from the contract. Check the tests,
 history and a working sibling before copying a local pattern. A workaround
@@ -166,7 +166,7 @@ meet the requirement. Before optimizing, measure the suspected bottleneck.
 | Every caller must remember the same check | Enforce it where data enters or state changes. Keep the failure visible to callers. |
 | A dependency crosses an existing boundary | Fix the import direction. Use the project's dependency or lint check to reject the bad edge. |
 | A valid choice depends on context | Keep the choice local. Let a name, type or test state it. Comment only a constraint we cannot change: license, public API doc, issue or RFC link, vendor or platform behavior. |
-| A mistake the user or a review corrected twice | Encode it highest first: architecture, type, a lint whose message names the fix, test. Without a linter for it, add a rule (`id`, `pattern`, `paths`, `fix`) to `.slop.json` at the project root; `slop.mjs` and the omo-mods slop gate enforce it. Rules or skill text come last, for judgment only. Block new cases before cleaning old ones. |
+| A mistake the user or a review corrected twice | Encode it highest first: architecture, type, a lint whose message names the fix, test. Without a linter for it, add a rule (`id`, `pattern`, `paths`, `fix`) to `.slop.json` at the project root; `slop.mjs` and the agent-mods slop gate enforce it. Rules or skill text come last, for judgment only. Block new cases before cleaning old ones. |
 
 Name the usual AI answer and the project fact that beats it, or why it fits.
 Name the main bottleneck, likeliest failure and simpler alternative. Keep
@@ -195,7 +195,7 @@ work to the cheapest capable category; escalate one tier on evidence.
    suppressions, skipped or focused tests, empty catch handlers and TODO
    stubs, and each error names the fix. Fix the cause, not the wording.
    Keep-list lines take `slop-ok: <reason>` on the line (or
-   `--accept "path:line reason"`); list each in the report. With omo-mods,
+   `--accept "path:line reason"`); list each in the report. With agent-mods,
    the slop gate shows the same findings after every edit. Structural warnings
    are questions, not blockers. Verify the behavior before removing a layer
    or merging similar code. No guard, retry, fallback or clamp for a state that
@@ -206,6 +206,13 @@ wording. For a typo only, check the old spelling is gone and the new text
 still means what was intended.
 
 ## Phase 5: Observe the result
+
+Trusted Git feature builds: `harness.mjs finish --observed "route: result"`.
+`--suggest` is a proposal only.
+
+For Xcode test schemes or requested Safari device coverage, run the
+`$max-test` Apple matrix on a Mac. Use the project's supported
+destinations unless the user named them. Report unsupported ones separately.
 
 If changing the order of retries, cancellation, routing or concurrent writes
 could change the outcome, follow [bounded verification](references/qa-testing-ci.md#bounded-verification)
@@ -302,6 +309,6 @@ rule ids) outside code; fix each. Save commit and PR bodies to scratch
 files and check them the same way.
 
 If scope was frozen, run `node <skill-dir>/scripts/scope.mjs check --slug <slug> --report <draft>`
-before replying. Exit 1 identifies a scope or report mismatch; fix only your
-own changes. Exit 2 means setup failed. A pass checks paths and order coverage,
-not whether a claim is true.
+before replying. Delivery profiles require `--runner <absolute-path>`.
+Exit 1: finish missing work or report blocked. Exit 2: setup error.
+Check the evidence yourself. A pass alone does not prove the claims.

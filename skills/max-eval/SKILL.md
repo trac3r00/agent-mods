@@ -3,7 +3,7 @@ name: max-eval
 description: "Build an evaluation or improve a measured outcome. Use only as $max-eval [build|tune] <goal>. Not for auditing results (eval-integrity)."
 disable-model-invocation: true
 metadata:
-  version: "1.3.0"
+  version: "1.7.0"
   status: "Offline replay and lock tested; agent performance unbenchmarked"
   source: "https://claude.dev/blog/automating-eval-design-and-hillclimbing/"
 ---
@@ -24,6 +24,11 @@ Use `$max-eval` or `/skill:max-eval` with the same arguments.
 | `build <task>` or measurement only | Follow [build](references/build.md) through the measured baseline. Leave the product unchanged. |
 | `tune <goal>` | Use [tune](references/tune.md) only with a calibrated evaluation. If a prerequisite is missing, name it and stop. |
 | `<improvement goal>` | Reuse a suitable evaluation or build one first. Then tune within the agreed limits. |
+
+For repeated agent mistakes, start with [session replay](references/build.md#session-replay)
+inside the build procedure. A historical complaint is not a reproduced failure.
+For a code reviewer, measure [review outcomes](references/build.md#review-outcomes)
+instead of agreement with previous reviewers.
 
 An evaluation is reusable when its runner command, versioned cases, calibrated
 grader, configuration, baseline and trial records still measure this goal.
@@ -98,6 +103,19 @@ confirmation, not another optimization round. Use the runner's own limits
 to enforce the quoted maximum cost and time. Stop if it cannot bound them.
 
 ## Decide and report
+
+For an explicitly requested release comparison, freeze the last good version,
+candidate ID, critical cohorts and their tolerances before the run. Report
+`evaluation` with the lock, paired results, cohort regressions and evidence
+location. Do not promote a mean gain over a failed critical cohort. Missing
+confirmation or a changed grader leaves the comparison inconclusive. A
+baseline alone is not evidence that a replacement is safe.
+
+For recurring handoff gaps, track first-attempt completion, manual fixes,
+time and cost per accepted outcome. Compare equivalent tasks and count
+retries and follow-up work. Missing cost is unknown, not zero. Keep newly
+observed failures as development cases without leaking sealed test cases
+or changing a locked evaluation mid-comparison.
 
 For each [hypothesis](references/tune.md#one-round-one-hypothesis), use the
 reported `decision` and `selected` version, not the process exit code or a

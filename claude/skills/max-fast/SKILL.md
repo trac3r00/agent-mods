@@ -2,7 +2,7 @@
 name: max-fast
 description: "Speed up code or shrink it without breaking behavior. Use for latency, throughput or deleting half the code. Not for slow tests or CI (max-test)."
 metadata:
-  version: "1.3.0"
+  version: "1.5.0"
   status: "1.0 speed benchmark only; new selection behavior not yet compared"
 ---
 
@@ -13,6 +13,21 @@ usable result. For “search is slow”, trace the query through retrieval,
 ranking and rendering. Time to first response can improve while time to
 the correct results gets worse. Use the profiler to locate the cost, then
 check the same query, result IDs and ordering at the original endpoint.
+
+For a release budget, agree on workload, percentile, error ceiling and
+minimum sample before measuring. Compare the last good and candidate builds
+on the same inputs, concurrency, hardware and cache state. Check output
+equivalence first. Report `performance` with both IDs, measurements, noise,
+budget verdict and raw evidence location. A faster median cannot excuse a
+missed tail budget. Compare authorized rollout telemetry by matching cohort
+and window; sparse or mixed traffic is inconclusive. Never load-test a live
+service on a release-check request.
+
+On a first release without a prior build, record a reproducible baseline,
+not a speedup. Preserve the workload, correctness oracle and measurement
+command with the project when authorized. On later changes compare to the
+last accepted baseline, not a slower intermediate build. Include setup or
+recovery time if that is the operation the administrator waits for.
 
 - **Diagnosis only:** report the workload, baseline and measured bottleneck.
   Stop before editing. If attribution is uncertain, say what remains unknown.

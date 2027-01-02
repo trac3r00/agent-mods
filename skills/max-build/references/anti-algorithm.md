@@ -5,6 +5,11 @@ times. This mode turns a rough idea into a request that steers away from that an
 where it is wrong, because it carries what only this person and project know. It writes the request.
 It does not start the work.
 
+For a repository audit, use [maintenance.md](maintenance.md). For a review
+experiment, skill inventory, context reset, feature trace or QA plan, use
+[field-notes.md](field-notes.md). Adapt just the relevant example, in the
+user's language. Do not run it, inspect private history or invoke another skill.
+
 ## Collect before asking
 
 1. `node <skill-dir>/scripts/harness.mjs existing "<idea in English words>"` lists

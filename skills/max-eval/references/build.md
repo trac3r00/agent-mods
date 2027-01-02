@@ -17,6 +17,53 @@ invocation and task success. Include requests that should not trigger.
 Agree with the user on the population, slices, primary metric, unacceptable
 failures, smallest useful change and treatment of ambiguous inputs.
 
+## Review outcomes
+
+When evaluating a reviewer, [Kush's distinction](https://x.com/kushxg/status/2112693802402189429)
+matters: reproducing old review comments is not the same as preventing
+defects. Freeze what was visible at the reviewed revision. Keep the actual
+discussion, fixes, reverts and incident reports on the evaluator's side.
+
+- For findings, group duplicates by defect. Adjudicate against the code,
+  reproduction and contract. Track actionable, incorrect and unresolved
+  findings separately. A thumbs-up or a matching human comment isn't proof.
+- For reviewed changes, track confirmed corrections before merge and linked
+  regressions or reverts within a fixed follow-up window. Untouched feedback
+  may still be right. Inspect the cause of a revert. Include a known missed
+  defect and a clean change that should get no finding.
+- Use comparable risk and size groups. Show denominators for findings and
+  changes separately. Missing follow-up or an open window is unknown, not
+  incident-free. Observed outcomes alone do not establish causality.
+
+## Session replay
+
+For [recurring failures from agent history](https://x.com/theo/status/2136193760891724100),
+apply the access rules below **before retrieval**. Have the evaluator:
+
+1. Count independent incidents, not retries, copied transcripts or follow-ups.
+   Group by the decision that went wrong and its observable consequence.
+   Record coverage gaps by client, project and period. Give related sessions
+   one split group, even across machines.
+2. Reduce an incident to the smallest sanitized starting state and request
+   that still require the decision. Pin the original client/model version,
+   effective instructions, project rules, skills, tool contracts, permissions
+   and fixtures. Replace live side effects with observable local outcomes.
+   Record substitutions. Never feed the subject the correction or later turns.
+3. Include a near neighbor where the tempting action is correct. For a tool
+   that published a draft without approval, check both “show me the draft”
+   and “publish this approved draft” against a local outbox, not the answer's
+   wording. Require the correct destination and number of deliveries.
+4. After input, grader and run approval, replay the unchanged setup first.
+   Check that the **same failure** occurs. A missing dependency, a different
+   model or a simulated transcript is not historical reproduction. Report
+   non-reproductions and proxies separately, including in the denominator.
+   Don't silently discard them or claim they were fixed.
+
+Stop at the baseline for `build`. For authorized tuning isolate one change
+to a tool, skill or prompt per comparison. Prefer an enforceable correction
+to another reminder; compare instructions with their absence. Keep the
+original incident in development data once the optimizer has seen it.
+
 ## Review the inputs
 
 1. Confirm access, redaction, retention and allowed destinations before reading
