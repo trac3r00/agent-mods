@@ -1,0 +1,25 @@
+name: Feature request
+description: Suggest a change to an agent-mods workflow.
+body:
+  - type: markdown
+    attributes:
+      value: Search existing requests first. Use fictional data instead of private commands, accounts or session text.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Name the adapter, command, skill or panel and explain where you get stuck.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What should happen instead?
+      description: Give an example input or action and the result that would tell you it worked.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or workarounds
+      description: What have you tried, and what trade-offs remain?

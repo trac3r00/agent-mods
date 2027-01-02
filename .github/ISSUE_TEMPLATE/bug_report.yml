@@ -1,0 +1,50 @@
+name: Bug report
+description: Report unexpected behavior in agent-mods.
+body:
+  - type: markdown
+    attributes:
+      value: Search existing issues first. Remove tokens, account details, private paths and session content from examples and logs.
+  - type: dropdown
+    id: adapter
+    attributes:
+      label: Affected adapter
+      options:
+        - OmO
+        - Claude Code
+        - Both
+        - Other or unsure
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Include OS, agent-mods version or commit, host version and install method. Include Node or Bun versions if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Start with the smallest setup. List the command, skill invocation or panel actions in order.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened instead? Include the last working version if known.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Redacted output
+      description: Paste only the relevant lines, not a full configuration or transcript.
+      render: text
