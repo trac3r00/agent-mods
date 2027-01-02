@@ -17,16 +17,17 @@ const { runToolCall } = await import(Bun.resolveSync("@earendil-works/pi-agent-c
 const go = "opencode-go/kimi";
 const api = "openai/gpt-6";
 const alternate = "cursor/agent";
+const small = "cpa/gpt-6-luna-fast";
 const dirs: string[] = [];
 afterEach(() => {
 	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-async function fixture(available = [go, api, alternate]) {
+async function fixture(available = [go, api, alternate], capped = true, quick = [small]) {
 	const cwd = mkdtempSync(join(tmpdir(), "usage-execute-"));
 	dirs.push(cwd);
 	const store = new UsageStore(cwd);
-	const models = [go, api, alternate].map((key) => {
+	const models = [...new Set([go, api, alternate, ...available])].map((key) => {
 		const [provider, id] = key.split("/");
 		return { provider, id, name: key };
 	});
@@ -73,10 +74,12 @@ async function fixture(available = [go, api, alternate]) {
 			team: { max_members: 8, max_parallel_members: 4, max_wall_clock_minutes: 120 }, wait: { min_ms: 5000, default_ms: 60000, max_ms: 600000 },
 			ttl_ms: 86400000, resident_idle_timeout_ms: 900000, residency_max_children: 8, isolation: { enabled: false },
 		},
-		categories: { demo: { models: [go, api, alternate] } },
+		categories: { demo: { models: [go, api, alternate] }, quick: { models: quick } },
 		agents: { custom: { model: go, prompt: "Offline routing test" } },
 	};
 	const events = new Map<string, (event: object, ctx: object) => unknown>();
+	mkdirSync(join(cwd, ".omo"));
+	writeFileSync(join(cwd, ".omo/omo.json"), JSON.stringify({ categories: { quick: config.categories.quick } }));
 	const tools = new Map<string, object>();
 	await createTaskComponent({
 		loadConfig: () => ({ config, diagnostics: [], layers: [] }), loadSkills: () => ({ prepend: "", resolved: [], missing: [] }),
@@ -105,10 +108,49 @@ async function fixture(available = [go, api, alternate]) {
 	writeFileSync(join(cwd, "sessions", "usage.jsonl"), JSON.stringify({
 		type: "message", message: { role: "assistant", provider: "openai", model: "gpt-6", timestamp: now, usage: { cost: { total: 1 } } },
 	}) + "\n");
-	store.saveConfig({ spendCap: { dailyUsd: 1 } });
+	store.saveConfig({ spendCap: { dailyUsd: capped ? 1 : 2 } });
 	return { execute, launches, runner, registry, session };
 }
 
+async function expandedSwarm() {
+	const loader = host.loadSkillsFromDir({ dir: join(import.meta.dir, "../skills/swarm"), source: "user" });
+	const session = Object.create(host.AgentSession.prototype);
+	Object.defineProperty(session, "resourceLoader", { value: { getSkills: () => loader } });
+	session._emit = () => undefined;
+	const prompt = await session._expandSkillCommand("$swarm Port independent parsers");
+	expect(host.parseSkillBlock(prompt)?.name).toBe("swarm");
+	return prompt;
+}
+
+test.each([true, false])("a real expanded swarm filters workers at launch without bypassing a spend cap (capped=%s)", async capped => {
+	const f = await fixture([alternate, small], capped);
+	await f.runner.emitBeforeAgentStart(await expandedSwarm(), undefined, "", {});
+	const outcome = await f.execute({ category: "quick", run_in_background: true, task_summary: "Port a parser" });
+	expect(f.launches.map(s => s.model), JSON.stringify(outcome.result.content)).toEqual(capped ? [] : [small]);
+	if (capped) expect(outcome.isError).toBe(true);
+	expect(f.registry.getAvailable().map((m: { name: string }) => m.name)).toEqual([alternate, small]);
+});
+
+test("a ready swarm does not hide the unrelated session's model before its tool result", async () => {
+	const f = await fixture([alternate, small], false);
+	const other = f.session("other").createContext();
+	await f.runner.emitBeforeAgentStart(await expandedSwarm(), undefined, "", {});
+	await f.runner.emitToolCall({ type: "tool_call", toolName: "task", toolCallId: "in-flight", input: { category: "quick" } });
+	try {
+		expect(other.model?.name).toBe(alternate);
+		expect(other.modelRegistry.getAvailable().map((m: { name: string }) => m.name)).toEqual([alternate, small]);
+	} finally {
+		await f.runner.emit({ type: "session_abort" });
+	}
+});
+
+test("a mixed quick chain is rejected before a swarm worker can start on a large model", async () => {
+	const f = await fixture([alternate, small], false, [alternate, small]);
+	await f.runner.emitBeforeAgentStart(await expandedSwarm(), undefined, "", {});
+	const outcome = await f.execute({ category: "quick", run_in_background: true, task_summary: "Check the parser" });
+	expect(outcome.isError).toBe(true);
+	expect(f.launches).toEqual([]);
+});
 test.each([
 	{ input: { category: "demo", model: " " }, expected: { model: alternate } },
 	{ input: { subagent_type: "custom", model: "KIMI" }, expected: { model: alternate, variant: "medium" } },

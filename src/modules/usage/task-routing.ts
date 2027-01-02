@@ -5,6 +5,7 @@ import { isApiProvider } from "./insights.ts";
 import { currentCapBreach, type UsageRuntime } from "./runtime.ts";
 import { selector, subscriptionLane } from "./subscription-fallback.ts";
 import { taskQuota } from "./task-quota.ts";
+import { loadSwarmCheck, type SwarmCheck } from "./swarm.ts";
 
 type Quota = ReturnType<typeof taskQuota>;
 type Retry = ReturnType<ExtensionContext["sessionSettings"]["getRetryFallbackSettings"]>;
@@ -88,9 +89,31 @@ const views = new WeakMap<ModelRegistry, ReturnType<typeof openView>>();
 export function registerTaskRouting(pi: Pick<ExtensionAPI, "on">, rt: UsageRuntime): void {
 	type Dispatch = { start(): void; close(): void };
 	const sessions = new Map<string, Map<string, Dispatch>>();
+	const swarms = new Map<string, { check?: SwarmCheck }>();
+	pi.on("before_agent_start", async (event, ctx) => {
+		if (event.preview) return;
+		const id = ctx.sessionManager.getSessionId();
+		swarms.delete(id);
+		if (!event.prompt.includes('<skill-instruction name="swarm"')) return;
+		const turn: { check?: SwarmCheck } = {};
+		swarms.set(id, turn);
+		const invocation = (await loadEngine()).parseSkillBlock(event.prompt);
+		if (!invocation?.skills.some(skill => skill.name === "swarm")) {
+			if (swarms.get(id) === turn) swarms.delete(id);
+			return;
+		}
+		turn.check = await loadSwarmCheck();
+	}, { previewSafe: true });
 	const dispatch = (ctx: ExtensionContext, id: string) => sessions.get(ctx.sessionManager.getSessionId())?.get(id);
 	pi.on("tool_call", async (event, ctx) => {
 		if (event.toolName !== "task" || !isRecord(event.input)) return;
+		const input = event.input;
+		const items = Array.isArray(input.tasks) ? input.tasks.filter(isRecord) : [input];
+		const sessionId = ctx.sessionManager.getSessionId();
+		const swarm = swarms.get(sessionId);
+		if (swarm && items.some(item => (item.category ?? input.category) !== "quick"
+			|| (item.model ?? input.model) !== undefined || (item.subagent_type ?? input.subagent_type) !== undefined))
+			return { block: true, reason: "Swarm workers require category quick, including retries. Use the checked swarm batch without a model or agent override, or keep the decision with the lead." };
 		const { store, analytics } = rt.init(ctx).parts;
 		const config = store.config();
 		const now = Date.now();
@@ -100,12 +123,14 @@ export function registerTaskRouting(pi: Pick<ExtensionAPI, "on">, rt: UsageRunti
 			accounts: store.snapshot().accounts, config, now,
 			capped: currentCapBreach(analytics, config.spendCap, now) !== undefined,
 		}, registry.getAll());
+		if (swarm) {
+			if (swarm.check?.(ctx.cwd, models, quota.blocked)) return;
+			return { block: true, reason: "Swarm: the resolved quick chain is missing, mixed, or quota-blocked. No worker started; do not escalate." };
+		}
 		if (quota.blocked.size === 0) return;
 		if (quota.available.size > 0 && models.every((model) => quota.blocked.has(selector(model)))) {
 			return { block: true, reason: "Task quota: all available models are blocked. No child started." };
 		}
-		const input = event.input;
-		const items = Array.isArray(input.tasks) ? input.tasks.filter(isRecord) : [input];
 		const edits = new Map<Record<string, unknown>, string>();
 		let automatic = false;
 		for (const item of items) {
@@ -126,7 +151,6 @@ export function registerTaskRouting(pi: Pick<ExtensionAPI, "on">, rt: UsageRunti
 		if (!automatic) return;
 		const id = event.toolCallId;
 		const token = Symbol(id);
-		const sessionId = ctx.sessionManager.getSessionId();
 		dispatch(ctx, id)?.close();
 		const calls = sessions.get(sessionId) ?? new Map<string, Dispatch>();
 		sessions.set(sessionId, calls);
@@ -164,6 +188,11 @@ export function registerTaskRouting(pi: Pick<ExtensionAPI, "on">, rt: UsageRunti
 		if (calls) for (const call of calls.values()) call.close();
 	};
 	pi.on("agent_end", closeSession);
-	pi.on("session_abort", closeSession);
-	pi.on("session_shutdown", closeSession);
+	const endSwarm = (_event: unknown, ctx: ExtensionContext) => {
+		swarms.delete(ctx.sessionManager.getSessionId());
+		closeSession(_event, ctx);
+	};
+	pi.on("agent_settled", endSwarm);
+	pi.on("session_abort", endSwarm);
+	pi.on("session_shutdown", endSwarm);
 }
