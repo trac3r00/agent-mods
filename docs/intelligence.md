@@ -16,6 +16,16 @@ do not combine prompts or add up measurements from different versions.
 
 ## Default behavior
 
+For an open design, compare a different approach with the simplest one
+and try the difference that matters to the user. For example, compare
+copying a terminal address from a combined status line with copying the
+address alone. Check the actual clipboard value. Don't turn an explicit
+choice into a design exercise.
+
+Use the next read or experiment to resolve a specific uncertainty. Reuse
+an observation only while its inputs still hold. This guidance doesn't
+score a session's value from its token count or skip required checks.
+
 **Delegating a Category task?** The default task host on OmO 5.1.211 did
 not run the child prompt hook. See the [tested opt-in settings](#category-children-on-omo-51211)
 before relying on child prompts. Direct model selection needs no runner change.

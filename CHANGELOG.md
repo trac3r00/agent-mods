@@ -12,6 +12,11 @@ private npm registry; the public npm package stopped at 0.3.0.
 
 ### Added
 
+- Herdr HUD: copy the focused **Terminal ID** separately from the session ID and machine. Remote addresses retain their host.
+- TX: track listed outcomes separately from delegation. Lists longer than the four-wish rewrite limit keep local terms without an extra rewrite call.
+- Intelligence: compare alternatives for open designs and reuse evidence while inputs remain unchanged.
+- Human Slop: `harness.mjs start` and `finish` accept repeated `--variation` cases for different user actions and responses.
+- Contributing: PR and issue templates for agent-mods. `finish-pr` no longer asks for a model signature and can clean one from a draft.
 - **Orchestrations checks a job report before it can be accepted.** `review-ready.mjs` fails a job with a missing report, a
   missing or failed check, or anything left open. A report check line now reads `` `<command>` -> exit <code>; <output> ``.
 - **Optional remote workers.** First interactive installs can stay local

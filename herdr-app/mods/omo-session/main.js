@@ -796,10 +796,11 @@ export default class OmoSession extends View {
 
     const where = v_flex().pt(14)
       .child(field("Directory", cwd ? cwd.replace(home(), "~") : "?", { mono: true }))
+      .when(Boolean(address), el => el.child(field("Terminal ID", address, { mono: true })))
       .child(field(receipt ? "Job ID" : "Session ID", receipt ? receipt.jobId : sessionId ?? "?", { mono: true, color: t.muted }))
       .when(Boolean(ref), el => el.child(field(receipt ? "Job Ref" : "Session Ref", ref, { mono: true, color: t.muted })))
       .child(field("Last run", typeof lastRunAt === "number" ? `${ago(now - lastRunAt)} · ${clockText(new Date(lastRunAt))}` : state === "working" ? "running now" : "?"))
-      .child(field("Machine", `${host ?? "?"} · ${address}${zone() ? ` · ${zone()}` : ""}`, { color: t.muted }))
+      .child(field("Machine", `${host ?? "?"}${zone() ? ` · ${zone()}` : ""}`, { color: t.muted }))
       .when(Boolean(found.claude), el => el.child(field("Resume", `claude --resume ${sessionId}`, { mono: true, color: t.muted })).child(field("Claude Code", hud.version ?? "?", { color: t.muted })))
       .when(!receipt && !found.claude, el => el.child(field("OmO", `${hud.omoVersion ?? "?"}${hud.omoUpdateVersion ? `  →  ${hud.omoUpdateVersion} available` : ""}`, { color: hud.omoUpdateVersion ? t.ansi3 : t.muted })));
 

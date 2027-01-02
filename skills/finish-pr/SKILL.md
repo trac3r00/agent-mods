@@ -1,7 +1,7 @@
 ---
 name: finish-pr
 description: "Open, babysit, modernize or take over a PR; clean approved worktrees. Use for finishing PRs, 'full send' or 'full stop'. Not for history search (git)."
-compatibility: "Instruction-only. Use the host GitHub SDK for publication and check monitoring."
+compatibility: "Node.js for legacy PR body cleanup. Use the host GitHub SDK for publication and check monitoring."
 metadata:
   version: "0.7.0"
   status: "unbenchmarked"
@@ -95,6 +95,15 @@ never claim a run that didn't happen. Tests assert machine behavior, not prose.
 Fix in-scope failures without skipping, weakening, or deleting tests. Leave
 unrelated findings out.
 
+For PR previews, creates and edits, follow the repository template without
+adding tool credit. When reusing a draft or `pr.view` body with a **known
+generated** signature, first run
+`node <skill-dir>/scripts/prepare-pr.mjs < old.md > prepared.md`
+on a scratch copy. Review the diff before editing further. Never filter
+verbatim user text, uncertain attribution, comments or commit messages.
+Use the reviewed body for approval and as `body` in `pr.create` or `pr.edit`;
+compare the published body with it and report unexpected changes.
+
 Commit messages follow repository convention. Use Conventional Commits (`feat`,
 `fix`, `docs`, `refactor`, `test`, `build`, `ci`, `chore`) only when project
 history or guidance uses them, or nothing else exists. Explain a breaking change
@@ -181,7 +190,7 @@ Missing, skipped, cancelled, or stale checks are never called green.
 
 ## Maintenance
 
-Instruction-only: live PR and CI behavior stays unbenchmarked until exercised
+Live PR and CI behavior stays unbenchmarked until exercised
 with authorization. After installing or updating, reload the host's skills;
 invoke with `/skill:finish-pr` or `$finish-pr`.
 

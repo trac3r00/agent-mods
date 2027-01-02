@@ -82,12 +82,31 @@ To try your checkout inside OmO: `omo install ./` from the repository (and `npm 
 `agent-mods` command). Do not also keep a global install registered; `agent-mods status`
 reports a second registered copy.
 
+## Reporting an issue
+
+Search for duplicates first. For a [bug](.github/ISSUE_TEMPLATE/bug_report.yml),
+give the smallest reproduction and distinguish expected from actual behavior.
+For a [feature](.github/ISSUE_TEMPLATE/feature_request.yml), describe the blocked
+task and an observable result. Redact secrets, account details, private paths
+and session content from all examples, logs and screenshots.
+
 ## Making a change
 
 - Keep changes focused; one behaviour per commit.
 - Commit subjects read `type(scope): summary`; `npm run ci` checks them.
 - Add or update tests with behaviour changes.
 - Add a line to the `Unreleased` section of `CHANGELOG.md` for anything a user would notice.
+
+Use one draft PR per goal and update it as you work. Fill in the
+[PR template](.github/PULL_REQUEST_TEMPLATE.md) even when using a CLI.
+Report local results and gaps rather than inferring success from an empty
+checks tab. Mark ready after local checks pass. Omit automatic model or tool
+signatures; keep contributor credit and relevant disclosures.
+
+The templates adapt [GitHub Docs’ rationale and change prompts](https://github.com/github/docs/blob/main/.github/PULL_REQUEST_TEMPLATE.md),
+[Vite’s review guidance](https://github.com/vitejs/vite/blob/main/.github/PULL_REQUEST_TEMPLATE.md)
+and its [bug](https://github.com/vitejs/vite/blob/main/.github/ISSUE_TEMPLATE/bug_report.yml)
+and [feature](https://github.com/vitejs/vite/blob/main/.github/ISSUE_TEMPLATE/feature_request.yml) forms.
 
 ## Conventions
 

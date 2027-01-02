@@ -33,7 +33,7 @@ the diff grow well beyond the request, stop and ask.
    realistic regression that no existing check catches. Say `Tests kept: none`
    when that is the case.
 3. **File.** Rebase on the fetched base, then follow section 3 of SKILL.md.
-   Open a real PR, not a draft. For `full stop`, first make sure auto-merge is
+   Follow repository draft policy. Mark ready only after local checks pass. For `full stop`, first make sure auto-merge is
    off and the PR is in no merge queue, and check again before every push.
 4. **Babysit** until the gate below is met.
 5. **Full send only:** merge with the repository's usual method through
@@ -68,9 +68,10 @@ change matters.
 | `perf(server): negotiate permessage-deflate on the websocket` | `perf(server): cut websocket frame size by 70% with compression` |
 | "Removed implicit carry-over from every entry point; deleted three helpers" | "My default was ignored when I opened a thread from an existing one. It now always applies." |
 
-Add a short Verification section with what you ran and saw. End with
-`Created with <model> in <harness>.` Take the model name from the host; if the
-host shows none, name the harness only. Never guess a name.
+Add a short Verification section with what you ran and saw. Do not append a
+model or harness signature. On updates, remove a previous automatic footer
+before adding new material, using section 2 of SKILL.md. Keep human credit,
+required disclosures and examples, even when they quote a former signature.
 
 ## Babysit
 

@@ -68,9 +68,10 @@ change matters.
 | `perf(server): negotiate permessage-deflate on the websocket` | `perf(server): cut websocket frame size by 70% with compression` |
 | "Removed implicit carry-over from every entry point; deleted three helpers" | "My default was ignored when I opened a thread from an existing one. It now always applies." |
 
-Add a short Verification section with what you ran and saw. End with
-`Created with <model> in <harness>.` Take the model name from the host; if the
-host shows none, name the harness only. Never guess a name.
+Add a short Verification section with what you ran and saw. Do not append a
+model or harness signature. On updates, remove a previous automatic footer
+before adding new material, using section 2 of SKILL.md. Keep human credit,
+required disclosures and examples, even when they quote a former signature.
 
 ## Babysit
 
