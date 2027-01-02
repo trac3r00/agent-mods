@@ -1,5 +1,6 @@
 import { commandOnPath } from "../../shared/paths.ts";
 import { asideBin } from "../aside/aside-app.ts";
+import { withoutLinks } from "./detect.ts";
 
 /** The browsers an OmO host can drive. Each installed browser skill ships its own "prefer me" default; this is the one policy. */
 export type BrowserId = "aside" | "ego" | "omowright" | "webview";
@@ -53,7 +54,8 @@ const refused = (any: string): RegExp => new RegExp(`(?:don'?t use|do not use|ne
 const INTENT = /\b(?:browser|browse|website|web ?site|web ?page|url|navigate|screenshots?|scrape|crawl|dogfood)\b|https?:\/\/|\b[a-z0-9-]+\.(?:com|org|io|net|dev|app|ai|co|kr)\b|브라우저|웹\s*사이트|웹\s*페이지|사이트|스크린샷|크롤|스크랩/i;
 const SIGNIN = /sign(?:ed)?[- ]?in|log(?:ged)?[- ]?in|my account|내 계정|로그인/i;
 const ISOLATED = /isolated|throwaway|(?:fresh|clean|separate|new) profile|incognito|private window|headless|stealth|bot[- ]?(?:scored|protected)|scrape|crawl|격리|새 프로필|시크릿|스크랩|크롤/i;
-const LOCAL = /localhost|127\.0\.0\.1|file:\/\/|dev server|local (?:app|build|page|site|preview)|storybook|로컬/i;
+const LOCAL = /localhost|127\.0\.0\.1|dev server|local (?:app|build|page|site|preview)|storybook|로컬/i;
+const LOCAL_URL = /\b(?:file:\/\/|https?:\/\/(?:localhost|127\.0\.0\.1)(?=[:/?#\s]|$))/i;
 
 /** Browser skills named by `$skill` / `/skill:` tokens count as an explicit choice. */
 export function explicitBrowserSkills(skills: readonly string[]): BrowserId[] {
@@ -75,10 +77,11 @@ export function isBrowserWork(request: string, explicitSkills: readonly string[]
  * entry that is not installed, unavailable or refused by the user is skipped, never replaced by a forbidden kind.
  */
 export function routeBrowser(request: string, inventory: BrowserInventory, explicitSkills: readonly string[] = []): BrowserDecision | undefined {
-	const explicit = namedBrowsers(request, explicitSkills);
 	if (!isBrowserWork(request, explicitSkills)) return undefined;
-	const kind: BrowserKind = ISOLATED.test(request) ? "isolated" : SIGNIN.test(request) ? "signin" : LOCAL.test(request) ? "qa" : "browse";
-	const ready = (id: BrowserId) => inventory[id] === "ready" && !refused(MENTION[id].any).test(request);
+	const intent = withoutLinks(request);
+	const explicit = namedBrowsers(intent, explicitSkills);
+	const kind: BrowserKind = ISOLATED.test(intent) ? "isolated" : SIGNIN.test(intent) ? "signin" : LOCAL.test(intent) || LOCAL_URL.test(request) ? "qa" : "browse";
+	const ready = (id: BrowserId) => inventory[id] === "ready" && !refused(MENTION[id].any).test(intent);
 	const choice = explicit.find(ready);
 	if (choice) return { kind, choice, via: "explicit", reason: `you asked for ${NAME[choice]}` };
 	const skipped = explicit.map((id) => `${NAME[id]} is ${inventory[id] ? "unavailable" : "not installed"}`);

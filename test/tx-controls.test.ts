@@ -51,7 +51,7 @@ function fixture(reply: Reply | string, categories: readonly string[] = CATEGORI
 	}
 	return {
 		thinking, notices, calls: () => calls,
-		last: () => JSON.parse(readFileSync(join(agentDir, "omo-mods/tx/last.json"), "utf8")),
+		last: () => JSON.parse(readFileSync(join(agentDir, "agent-mods/tx/last.json"), "utf8")),
 		async input(text: string) {
 			const result = await emit("input", { source: "interactive", attribution: "user", text });
 			if (!result || typeof result !== "object" || !("action" in result)) throw new Error("Missing input result");

@@ -22,6 +22,12 @@ test("with every browser installed, Aside leads and the model's other browser pi
 	expect(names(route.skills)).toEqual(["aside-browser", "max-build"]);
 });
 
+test("a reference path cannot choose the browser, request isolation or inflate the effort", async () => {
+	const route = await routeRequest("https://example.org/ego-browser/headless/auth - 파일 변환기를 만들어", catalog(), silent, ALL);
+	expect(route.browser).toMatchObject({ kind: "browse", choice: "aside", via: "policy" });
+	expect(route.tier).toBe("standard");
+});
+
 test("an unavailable Aside falls to ego-browser, then the omowright skill, then Bun.WebView", async () => {
 	const ask = "browse the docs site and take a screenshot";
 	expect((await routeRequest(ask, catalog(), greedy, NO_ASIDE)).browser?.choice).toBe("ego");

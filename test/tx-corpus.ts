@@ -95,7 +95,7 @@ export const CONTROL_ROWS: readonly ControlRow[] = [
 		id: "7", q: "테스트 추가해", reply: "undefined",
 		flow: "deliver", settle: "1/0", go: "resume",
 		tier: { R: "standard", Q: "standard", T: "standard", M: "standard", H: "standard" },
-		head: { R: "$max-test", Q: "", T: "$max-test", M: "$max-test", H: "$max-test" },
+		head: { R: "$max-test", Q: "$max-test", T: "$max-test", M: "$max-test", H: "$max-test" },
 	},
 ];
 

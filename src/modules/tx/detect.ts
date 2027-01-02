@@ -4,7 +4,9 @@
  */
 
 /** Code fences, inline code, and links: TX inside them is data, not the keyword. */
-const MASKS = [/```[\s\S]*?(?:```|$)/g, /~~~[\s\S]*?(?:~~~|$)/g, /`[^`\n]*`/g, /\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, /\S+\/\S*TX\S*/g];
+const CODE = [/```[\s\S]*?(?:```|$)/g, /~~~[\s\S]*?(?:~~~|$)/g, /`[^`\n]*`/g];
+const LINKS = /\b[a-z][a-z0-9+.-]*:\/\/\S+/gi;
+const blank = (match: string) => " ".repeat(match.length);
 
 const KEYWORD = /(?<![\p{L}\p{N}_$@./\\-])TX(?![\p{L}\p{N}_/\\-])/gu;
 
@@ -13,10 +15,22 @@ export const BEFORE = /\b(?:do\s+not|don['’]t|dont|never|without|no|not|skip|a
 /** Korean negations right after TX ("TX 쓰지 마", "TX 없이", "TX 말고", "TX 빼고"). */
 export const AFTER = /^\s*(?:는|은|를|을)?\s*(?:쓰지|사용하지|적용하지|켜지)\s*(?:마|말|않)|^\s*(?:없이|말고|빼고|제외)/u;
 
-export function mask(text: string): string {
+function outsideCode(text: string): string {
 	let out = text;
-	for (const pattern of MASKS) out = out.replace(pattern, (m) => " ".repeat(m.length));
+	for (const pattern of CODE) out = out.replace(pattern, blank);
 	return out;
+}
+
+export function withoutLinks(text: string): string {
+	return text.replace(LINKS, blank);
+}
+
+export function mask(text: string): string {
+	return withoutLinks(outsideCode(text)).replace(/\S+\/\S*TX\S*/g, blank);
+}
+
+export function referenceCount(text: string): number {
+	return outsideCode(text).match(/\bhttps?:\/\/\S+/gi)?.length ?? 0;
 }
 
 export interface TxMatch {
@@ -51,14 +65,19 @@ export function detectTx(text: string): TxMatch | undefined {
 	return { request, count: live.length };
 }
 
-/** Leading `$skill` / `/skill:name` tokens the user already typed; TX keeps them instead of choosing. */
-export function explicitSkills(request: string): string[] {
+/** Leading invocations and installed inline skill chips; ordinary dollar text is not a skill. */
+export function explicitSkills(request: string, installed?: readonly { readonly name: string }[]): string[] {
 	const names: string[] = [];
 	const pattern = /^\s*(?:\/skill:|\$(?:skill:)?)([A-Za-z][\w:-]*)/;
 	let rest = request;
 	for (let match = pattern.exec(rest); match; match = pattern.exec(rest)) {
 		names.push(match[1]!);
 		rest = rest.slice(match[0].length);
+	}
+	if (installed && rest.includes("$")) {
+		for (const [, name] of mask(rest).matchAll(/(?:^|\s)\$(?:skill:)?([a-z][\w:-]*)(?=$|[\s.,!?;])/gi)) {
+			if (name && !names.includes(name) && installed.some(s => s.name === name)) names.push(name);
+		}
 	}
 	return names;
 }

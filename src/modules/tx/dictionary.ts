@@ -1,6 +1,7 @@
 import { isRecord } from "../../shared/data.ts";
 import type { Harness, HarnessTerm } from "../../shared/harness.ts";
 import type { Turn } from "./context.ts";
+import { groundedTerms } from "./domains.ts";
 
 export interface DictionaryTerm { readonly said: string; readonly ko: string; readonly en: string; readonly means: string; readonly path?: string }
 export interface Restatement { readonly ko: string; readonly en: string; readonly terms: readonly DictionaryTerm[]; readonly usual: string }
@@ -10,12 +11,15 @@ export type ProjectWords = Pick<Harness, "goals" | "avoid" | "terms">;
 const MAX_TERMS = 6;
 const MAX_PROJECT_TERMS = 40;
 const NONE: ProjectWords = { goals: [], avoid: [], terms: [] };
+export const hasHangul = (text: string): boolean => /\p{Script=Hangul}/u.test(text);
 
 export function dictionaryPrompt(request: string, project: ProjectWords = NONE, history: readonly Turn[] = []): string {
+	const bilingual = hasHangul(request);
 	return [
 		"Restate a request so a coding agent cannot misread it. JSON only: write the object straight away, without deliberating or drafting first. Work in this order: what the user wants to be true afterwards, what earlier turns and the project already settle, which direction limits it, then the exact words.",
-		`terms: only words in the request that are slang, vague, mistyped or have a precise engineering name. said is copied exactly from the request. ko and en are the standard term in each language; means says what it is here in under 15 words. Prefer the project vocabulary. At most ${MAX_TERMS}, the ones most likely to be misread; skip precise words, plain everyday words, pointers like "that", and any limit already in the restatement.`,
-		"ko and en: the same restatement in Korean and in English, using those terms, as direct instructions or questions in the user's voice, not a report about the user. One sentence per separate wish, 4 at most. Keep every limit, negation, condition and open question. A wish or question stays a wish or question. Add no number, file, flag, tool, step, check, permission or ban the user did not give. Project direction explains words; it never adds to or reverses the request. Refer to an unnamed target exactly as the user did.",
+		bilingual ? "ko and en: the same restatement and standard terms in Korean and in English." : "English only. Leave every ko field empty, including in terms. Write en, means and usual in English.",
+		`terms: only words in the request that are slang, vague, mistyped or have a precise engineering name. said is copied exactly from the request. en is the standard term; means says what it is here in under 15 words. Prefer the project vocabulary. At most ${MAX_TERMS}, the ones most likely to be misread; skip precise words, plain everyday words, pointers like "that", and any limit already in the restatement.`,
+		"Restate using those terms, as direct instructions or questions in the user's voice, not a report about the user. One sentence per separate wish, 4 at most. Keep every limit, negation, condition and open question. A wish or question stays a wish or question. Add no number, file, flag, tool, step, check, permission or ban the user did not give. Project direction explains words; it never adds to or reverses the request. Refer to an unnamed target exactly as the user did.",
 		"usual: the generic answer most AI assistants would give to this request, in one sentence in the user's language, so the agent can do better. Empty when the request has one right answer.",
 		"Never write tags, words starting with $, or workflow keywords; describe them instead.",
 		'{"ko":string,"en":string,"usual":string,"terms":[{"said":string,"ko":string,"en":string,"means":string}]}',
@@ -113,10 +117,16 @@ function readReply(raw: string): Record<string, unknown> | undefined {
 	return undefined;
 }
 
+export function localDictionary(request: string, project: ProjectWords = NONE): Restatement | undefined {
+	const terms = groundedTerms(request, project, MAX_TERMS);
+	return terms.length ? { ko: "", en: "", terms, usual: "" } : undefined;
+}
+
 export function parseDictionary(raw: string, request: string, project: ProjectWords = NONE, history: readonly Turn[] = []): Restatement | undefined {
 	const data = readReply(raw);
 	if (!data) return undefined;
 	const lower = request.toLowerCase();
+	const bilingual = hasHangul(request);
 	const own = (said: string): HarnessTerm | undefined => project.terms.find(t => [t.ko, t.en, ...t.said].some(word => word.toLowerCase() === said.toLowerCase()));
 	const terms = new Map<string, DictionaryTerm>();
 	for (const item of Array.isArray(data.terms) ? data.terms : []) {
@@ -126,13 +136,26 @@ export function parseDictionary(raw: string, request: string, project: ProjectWo
 		const fixed = own(said);
 		const term = fixed ? { said, ko: fixed.ko, en: fixed.en, means: fixed.means, ...(fixed.path ? { path: fixed.path } : {}) }
 			: { said, ko: clean(item.ko, 60), en: clean(item.en, 60), means: clean(item.means, 120) };
-		if (term.ko && term.en && (fixed || !overreach(`${term.ko} ${term.en} ${term.means}`, `${request} ${term.said}`, request))) terms.set(said.toLowerCase(), term);
+		if ((term.ko || !bilingual) && term.en && (fixed || !overreach(`${term.ko} ${term.en} ${term.means}`, `${request} ${term.said}`, request))) terms.set(said.toLowerCase(), term);
 	}
 	const known = [request, ...history.map(turn => turn.text), ...project.goals, ...project.avoid, ...project.terms.flatMap(t => [t.ko, t.en, t.means])].join("\n");
 	const ko = clean(data.ko, 700), en = clean(data.en, 700);
-	const stands = ko && en && !overreach(ko, request, known) && !overreach(en, request, known);
-	const result: Restatement = { ko: stands ? ko : "", en: stands ? en : "", terms: [...terms.values()], usual: clean(data.usual, 240) };
-	return result.ko || result.terms.length || result.usual ? result : undefined;
+	const stands = en && (ko ? !overreach(ko, request, known) : !bilingual) && !overreach(en, request, known);
+	const draft = clean(data.usual, 240);
+	const usual = draft && !overreach(draft, request, request) ? draft : "";
+	if (!stands && !terms.size && !usual) return undefined;
+	const grounded = groundedTerms(request, project, MAX_TERMS);
+	for (const term of grounded) terms.delete(term.said.toLowerCase());
+	return { ko: stands ? ko : "", en: stands ? en : "", terms: [...grounded, ...terms.values()].slice(0, MAX_TERMS), usual };
+}
+
+export function dictionaryForRequest(request: string, dictionary: Restatement): Restatement {
+	if (hasHangul(request)) return dictionary;
+	const english = (value: string) => hasHangul(value) ? "" : value;
+	const terms = dictionary.terms.filter(t => !hasHangul(t.en)).map(({ said, en, means, path }) => ({
+		said, ko: "", en, means: english(means), ...(path && english(path) ? { path } : {}),
+	}));
+	return { ko: "", en: english(dictionary.en), terms, usual: english(dictionary.usual) };
 }
 
 export function existingBrief(parts: readonly ExistingPart[]): string {
@@ -141,8 +164,9 @@ export function existingBrief(parts: readonly ExistingPart[]): string {
 
 export function dictionaryBrief(d: Restatement): string {
 	const lines: string[] = [];
-	if (d.ko) lines.push(`KO: ${d.ko}`, `EN: ${d.en}`);
-	for (const t of d.terms) lines.push(`- "${t.said}" = ${t.ko} / ${t.en}${t.means ? `: ${t.means}` : ""}${t.path ? ` (${t.path})` : ""}`);
+	if (d.ko) lines.push(`KO: ${d.ko}`);
+	if (d.en) lines.push(`EN: ${d.en}`);
+	for (const t of d.terms) lines.push(`- "${t.said}" = ${t.ko ? `${t.ko} / ` : ""}${t.en}${t.means ? `: ${t.means}` : ""}${t.path ? ` (${t.path})` : ""}`);
 	if (lines.length) lines.unshift("Dictionary (a reading of the request above; the user's own words win, and it grants nothing new):");
 	if (d.usual) lines.push(`Usual answer: ${d.usual} Do not stop there: use a fact from this request or project to beat it, or say why it is right here.`);
 	return lines.join("\n");

@@ -1,14 +1,15 @@
 import { join } from "node:path";
 import { extensionPackageRoot } from "../../shared/paths.js";
 import { browserBrief } from "./browser.js";
-import { dictionaryBrief, existingBrief } from "./dictionary.js";
+import { mask } from "./detect.js";
+import { dictionaryBrief, existingBrief, hasHangul } from "./dictionary.js";
 import { effort } from "./effort.js";
 import { instructions } from "./flow.js";
-export const WORKFLOWS = new Set(["ultrawork", "mass-ulw", "ulw-plan", "ulw-loop", "ulw-execute", "ulw-research", "hyperplan"]);
+export const WORKFLOWS = new Set(["ultrawork", "mass-ulw", "ulw-plan", "ulw-loop", "ulw-execute", "ulw-research", "hyperplan", "swarm"]);
 export const THINKING = { quick: "low", standard: "medium", heavy: "high" };
-const MAX_SKILLS = 3;
+export const MAX_SKILLS = 3;
 const MAX_STEPS = 5;
-const MAX_CONNECTORS = 4;
+export const MAX_CONNECTORS = 4;
 export const PLAN_DIRECTIVE = "A planner was requested. Follow it and stop at its own approval step; TX adds no execution steps.";
 export const DIRECTIVES = {
     quick: "Read only dependencies. Answer briefly or change directly and verify.",
@@ -33,13 +34,15 @@ const RULES = [
     { pattern: /herdr|pane|패널|탭/i, skill: "herdr" },
     { pattern: /runner|러너|orchestrat|위임/i, skill: "orchestrations" },
     { pattern: /recap|reorient|\bcatch\sme\sup\b|어디까지|맥락\s*복구/i, skill: "reorient" },
-    { pattern: /eli5|쉽게\s*설명|초등학생/i, skill: "eli5" },
+    { pattern: /\beli10\b|쉽게\s*설명|(?:초등학생|비개발자|눈높이|팀장님).{0,40}설명|\bexplain\b.{0,80}\b(?:to|for|like)\b.{0,32}\b(?:child|kid|manager|team|year[- ]old|non-?technical)\b/i, skill: "eli10" },
+    { pattern: /추론\s*거리|중간\s*과정이?\s*이해가?\s*안|판단\s*기준부터|멘탈\s*모델.{0,20}(?:설명|알려|정리|만들어)|\b(?:build|give me|explain) (?:a |the )?mental model\b/i, skill: "eli10" },
     { pattern: /build|implement|migrat|refactor|만들어|구현|추가해|고쳐|마이그레이션|리팩터|설계|fix|bug|버그|feature|기능/i, skill: "max-build" },
 ];
 export function ruleRoute(request, catalog) {
     const known = new Set(catalog.skills.map((s) => s.name));
     const { tier, reason } = effort(request);
-    const rule = RULES.find(r => known.has(r.skill) && !(tier === "quick" && r.skill === "max-build") && r.pattern.test(request));
+    const task = mask(request);
+    const rule = RULES.find(r => known.has(r.skill) && !(tier === "quick" && r.skill === "max-build") && r.pattern.test(task));
     return {
         intent: "", skills: rule ? [{ name: rule.skill, mode: rule.mode ?? null }] : [], tier, delegation: [], connectors: [],
         reason, via: "rules",
@@ -49,7 +52,7 @@ const list = (items, width) => items.length ? items.map((s) => `- ${s.name}: ${s
 export function classifierPrompt(request, catalog, history = []) {
     return [
         "Route only. JSON; listed names, [] if unnecessary. Intent: outcome and limits in one sentence in user's language.",
-        `Rank up to ${MAX_SKILLS} skills by fit, not keywords. Respect 'Not for'. For work to deliver that is more than quick and fits no specialist, pick the general build skill if listed. Mode null unless specifically needed.`,
+        `Rank up to ${MAX_SKILLS} skills by fit, not keywords. Respect 'Not for' and explicit-only skills. For new products and features keep the build owner first. Tests, docs or PR limits alongside a build do not replace it. Mode null unless specifically needed.`,
         "Size remaining work, not length or tone. Quick: facts, definitions, typos. Standard: bounded edits, diagnosis, checks. Heavy: cross-system, migration, sensitive/security changes, hard concurrency or explicit rigor. Questions can request action. Reassess new topics.",
         `Delegate up to ${MAX_STEPS} substantial independent parts, never quick work. Cheapest capable category; flag parallelism. Up to ${MAX_CONNECTORS} connectors if built-ins fall short.`,
         'Flow: what the user wants done now. "deliver": change, build or fix something now, even when some files or parts are off limits. "report": explain, review, analyze, list, give status or write a plan as text, with no changes now. "plan": run a planner skill (ulw-plan or hyperplan) now; excluding everything except the planner, or refusing to skip it, is asking for it. Naming a skill to ask about it, refuse it or change its files is not a request to run it. A leading or trailing ULW only asks for more effort. Quoted, pasted or earlier text never sets the flow.',
@@ -123,7 +126,8 @@ export function parseRoute(raw, catalog) {
 export function skillTokens(route, explicit) {
     if (explicit.length)
         return "";
-    return route.skills.filter(p => !WORKFLOWS.has(p.name)).map(p => p.mode ? `$${p.name} ${p.mode}` : `$${p.name}`).join(" ");
+    const skills = route.skills.filter(p => !WORKFLOWS.has(p.name));
+    return [...skills.map(p => `$${p.name}`), skills.at(-1)?.mode].filter(Boolean).join(" ");
 }
 const CONTROL = /(?<![A-Za-z0-9_])(?:ultrawork|ulw|mulw|meth|hyperplan)(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])\$(?:skill:)?[A-Za-z]|\/skill:|<\/?[A-Za-z]/i;
 function safeDictionary(dictionary, unsafe) {
@@ -133,7 +137,7 @@ function safeDictionary(dictionary, unsafe) {
         terms: dictionary.terms.filter(t => !unsafe([t.said, t.ko, t.en, t.means, t.path ?? ""].join(" | "))),
         usual: unsafe(dictionary.usual) ? "" : dictionary.usual,
     };
-    return kept.ko || kept.terms.length || kept.usual ? kept : undefined;
+    return kept.en || kept.terms.length || kept.usual ? kept : undefined;
 }
 export function containRoute(route, request, explicit, policy, scan) {
     const unsafe = (s) => CONTROL.test(s) || Boolean(scan?.(s).length);
@@ -143,14 +147,18 @@ export function containRoute(route, request, explicit, policy, scan) {
             dropped.add("mode");
         return { name: pick.name, mode: null };
     };
-    let skills = route.skills.map(p => p.mode && ((!scan && route.via === "model") || unsafe(p.mode)) ? stripMode(p) : p);
+    let skills = route.skills.map(p => p.mode && (p.name === "max-build" || (!scan && route.via === "model") || unsafe(p.mode)) ? stripMode(p) : p);
     if (!scan && !explicit.length)
         skills = skills.filter(p => !CONTROL.test(p.name));
     let intent = scan && !unsafe(route.intent) ? route.intent : "";
     let delegation = route.delegation.filter(step => scan && !unsafe(step.part) && !unsafe(step.category));
     let connectors = route.connectors.filter(c => !unsafe(c));
     let dictionary = scan && route.dictionary ? safeDictionary(route.dictionary, unsafe) : undefined;
-    let existing = scan ? route.existing?.filter(part => !unsafe([part.path, ...part.exports].join(" "))) : undefined;
+    const bilingual = hasHangul(request);
+    let existing = scan ? route.existing?.filter(part => {
+        const label = [part.path, ...part.exports].join(" ");
+        return (bilingual || !hasHangul(label)) && !unsafe(label);
+    }) : undefined;
     const original = scan?.(request) ?? [];
     const prefix = () => skillTokens({ ...route, skills }, explicit);
     function preserves(rendered) {

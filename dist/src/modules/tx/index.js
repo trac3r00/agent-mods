@@ -5,20 +5,21 @@ import { loadEngine } from "../../shared/engine.js";
 import { harnessCommand, loadHarnessCore, runCheck } from "../../shared/harness.js";
 import { health } from "../../shared/health.js";
 import { extensionDataDir, extensionPackageRoot } from "../../shared/paths.js";
-import { BROWSER_SKILLS, browserInventory, isBrowserWork, probeBrowsers, routeBrowser } from "./browser.js";
-import { continuation, goAhead, priorTx, routingSubject, sessionHistory } from "./context.js";
-import { correction, namedReview, reportsProblem, resolveFlow, typedPlanner } from "./flow.js";
+import { browserInventory, isBrowserWork, probeBrowsers } from "./browser.js";
+import { continuation, goAhead, priorTx, sessionHistory } from "./context.js";
+import { deliveryRoute } from "./delivery.js";
+import { registerFollowThrough } from "./follow-up.js";
+import { namedReview, questionTool, reportsProblem, resolveFlow, restrictedVerification, typedPlanner } from "./flow.js";
 import { detectTx, explicitSkills } from "./detect.js";
-import { dictionaryPrompt, parseDictionary } from "./dictionary.js";
-import { effort } from "./effort.js";
+import { dictionaryForRequest, dictionaryPrompt, localDictionary, parseDictionary } from "./dictionary.js";
 import { withTxHighlight } from "./highlight.js";
 import { compactTxSkills } from "./skills.js";
-import { classifierPrompt, composeMessage, containRoute, parseRoute, ruleRoute, THINKING } from "./route.js";
+import { composeMessage, containRoute, ruleRoute, THINKING } from "./route.js";
+import { categoriesFrom, connectorsFrom, routeRequest } from "./routing.js";
+export { categoriesFrom, connectorsFrom, routeRequest };
 const CLASSIFY_TIMEOUT_MS = 10_000;
 /** Small-model names as whole id parts, so "gemini" never reads as "mini". */
-const FAST = /(?:^|[-_/.])(?:haiku|flash|mini|nano|lite|small|spark)(?=$|[-_/.\d])/i;
-const GENERIC_MCP = new Set(["mcp_list_resources", "mcp_read_resource"]);
-const MAX_GROUP_TOOLS = 6;
+const FAST = /(?:^|[-_/.])(?:luna-fast|haiku|flash|mini|nano|lite|small|spark)(?=$|[-_/.\d])/i;
 /** Marks the editor factory TX installed, so a second session_start wraps the original editor, not TX's own. */
 const OURS = Symbol("tx.editor"), WRAPS = Symbol("tx.wraps");
 function readConfig(agentDir) {
@@ -89,78 +90,6 @@ const modelClassify = (configured, { timeoutMs, maxTokens, reasoning, keepPartia
     }
     throw new Error(`no router model answered: ${refusals.join("; ") || "timed out"}`);
 };
-/** Categories as the `task` tool lists them ("- name: description" lines after "Available categories"). */
-export function categoriesFrom(tools) {
-    const description = tools.find((t) => t.name === "task")?.description ?? "";
-    const start = description.indexOf("Available categories");
-    if (start < 0)
-        return [];
-    const out = [];
-    for (const match of description.slice(start).matchAll(/^\s*- ([a-z][\w-]*): (.+)$/gm))
-        out.push({ name: match[1], description: match[2] });
-    return out;
-}
-/**
- * MCP servers (`mcp_<server>_<tool>`, or a namespace) and deferred extension tools by search group; core tools are
- * always there and not listed.
- */
-export function connectorsFrom(tools) {
-    const groups = new Map();
-    for (const tool of tools) {
-        if (GENERIC_MCP.has(tool.name))
-            continue;
-        const mcp = /^mcp_{1,2}([^_]+)_/.exec(tool.name)?.[1];
-        const key = tool.namespace?.name ?? (mcp ? `mcp_${mcp}` : tool.exposure === "search" ? tool.searchGroup : undefined);
-        if (!key)
-            continue;
-        const group = groups.get(key) ?? { description: tool.namespace?.description ?? "", tools: [] };
-        group.tools.push(tool.name);
-        groups.set(key, group);
-    }
-    return [...groups].map(([name, g]) => ({
-        name,
-        description: `${g.description ? `${g.description} ` : ""}tools: ${g.tools.slice(0, MAX_GROUP_TOOLS).join(", ")}${g.tools.length > MAX_GROUP_TOOLS ? ", ..." : ""}`,
-    }));
-}
-/**
- * The model and the rules may pick any browser skill, and each ships its own "prefer me" default. The browser policy
- * overrides them: other browser skills are dropped and the policy's skill, when it has one, leads.
- */
-function withBrowser(route, request, catalog, explicit, browsers) {
-    const browser = routeBrowser(request, browsers ?? browserInventory(catalog.skills.map((s) => s.name)), explicit);
-    if (!browser)
-        return route;
-    const browserSkills = new Set(Object.values(BROWSER_SKILLS));
-    const chosen = browser.choice && browser.choice !== "webview" ? BROWSER_SKILLS[browser.choice] : undefined;
-    const others = route.skills.filter((pick) => !browserSkills.has(pick.name));
-    const skills = explicit.length > 0 ? route.skills : [...(chosen ? [{ name: chosen, mode: null }] : []), ...others].slice(0, 3);
-    return { ...route, skills, browser };
-}
-export async function routeRequest(input, catalog, classify, browsers) {
-    const { request, history } = typeof input === "string" ? { request: input, history: [] } : input;
-    const subject = routingSubject(request, history);
-    const explicit = explicitSkills(request);
-    let route;
-    try {
-        const choices = explicit.length ? { ...catalog, skills: catalog.skills.filter(s => explicit.includes(s.name)) } : catalog;
-        const raw = await classify(classifierPrompt(request, choices, history));
-        const parsed = raw ? parseRoute(raw, catalog) : undefined;
-        if (parsed) {
-            const { tier, reason } = effort(subject, parsed.tier);
-            route = {
-                ...parsed, tier, reason: history.length || tier !== parsed.tier ? reason : parsed.reason,
-                delegation: tier === "quick" ? [] : parsed.delegation,
-            };
-        }
-        else
-            route = { ...ruleRoute(subject, catalog), fallback: raw ? "unreadable router reply" : "empty router reply" };
-    }
-    catch (error) {
-        route = { ...ruleRoute(subject, catalog), fallback: history.length ? "router unavailable" : redactSecrets(error instanceof Error ? error.message : String(error)) };
-    }
-    const routed = explicit.length > 0 ? { ...route, skills: explicit.map((name) => ({ name, mode: null })), via: "explicit" } : route;
-    return withBrowser(routed, subject, catalog, explicit, browsers);
-}
 function gitRoot(cwd) {
     for (let dir = cwd; dir; dir = dirname(dir)) {
         if (existsSync(join(dir, ".git")))
@@ -181,10 +110,8 @@ async function projectWords(root) {
         return undefined;
     }
 }
-/** A failed or slow restatement costs only itself: the request is routed and sent without it. */
-async function restate(request, history, root, ask) {
+async function restate(request, history, words, ask) {
     try {
-        const words = await projectWords(root);
         const raw = await ask(dictionaryPrompt(request, words, history));
         return raw ? parseDictionary(raw, request, words, history) : undefined;
     }
@@ -236,24 +163,14 @@ async function loadScan() {
 }
 export default function txModule(pi, _hub, classify, scanner = loadScan, rewriter, probe = probeBrowsers, existing = findExisting) {
     let restore;
-    let pending;
     pi.on("before_provider_request", event => compactTxSkills(event.payload));
-    pi.on("agent_before_settle", (event, ctx) => {
-        if (!pending || pending.session !== ctx.sessionManager.getSessionId() || ctx.signal?.aborted)
-            return;
-        const result = correction(event, pending.policy);
-        if (result)
-            pending = undefined;
-        return result;
-    });
-    pi.on("agent_settled", () => { pending = undefined; });
-    pi.on("session_abort", () => { pending = undefined; });
+    const followThrough = registerFollowThrough(pi);
     pi.on("input", async (event, ctx) => {
         if (event.source !== "interactive" && event.source !== "rpc")
             return { action: "continue" };
         if (event.attribution === "agent")
             return { action: "continue" };
-        pending = undefined;
+        followThrough.clear();
         if (event.text.startsWith("/"))
             return { action: "continue" };
         const match = detectTx(event.text);
@@ -280,31 +197,41 @@ export default function txModule(pi, _hub, classify, scanner = loadScan, rewrite
         const external = config.model && config.model.split("/")[0] !== ctx.model?.provider;
         const history = external || resume ? [] : await sessionHistory(ctx.sessionManager, config.context, request);
         const root = gitRoot(ctx.cwd);
+        const explicit = explicitSkills(request, catalog.skills);
         const rewrite = rewriter ?? (classify ? undefined : modelClassify(config.model, RESTATE));
-        const wanted = config.dictionary && rewrite && !resume && !continuation(request) && !typedPlanner(request) && ruleRoute(request, catalog).tier !== "quick";
-        const restated = wanted ? restate(request, history, root, prompt => rewrite(prompt, ctx, AbortSignal.timeout(RESTATE.timeoutMs + 1_000))) : undefined;
+        const wanted = config.dictionary && !resume && !continuation(request) && !typedPlanner(request);
+        const vocabulary = wanted ? projectWords(root) : undefined;
+        const restated = vocabulary && rewrite && ruleRoute(request, catalog).tier !== "quick"
+            ? vocabulary.then(words => restate(request, history, words, prompt => rewrite(prompt, ctx, AbortSignal.timeout(RESTATE.timeoutMs + 1_000))))
+            : undefined;
         const routed = resume
             ? { ...ruleRoute(request, catalog), tier: resume, reason: "active TX follow-through" }
-            : await routeRequest({ request, history }, catalog, prompt => router(prompt, ctx, signal), browserInventory(catalog.skills.map(s => s.name), isBrowserWork(request, explicitSkills(request)) ? probe() : {}));
+            : await routeRequest({ request, history }, catalog, prompt => router(prompt, ctx, signal), browserInventory(catalog.skills.map(s => s.name), isBrowserWork(request, explicit) ? probe() : {}));
         if (routed.fallback)
             health.recordError("tx router", new Error(routed.fallback));
         const policy = {
             flow: resume ? "resume" : resolveFlow(request, routed.flow, scan), view: config.view, tools: config.tools,
-            question: ["request_user_input", "ask_user_question", "AskUserQuestion"].find(name => active.has(name)),
+            question: questionTool(active),
         };
         if (policy.flow === "deliver")
             policy.review = namedReview(request, catalog.categories);
-        if (root)
+        if (restrictedVerification(request))
+            policy.verification = "restricted";
+        if (root && !policy.verification) {
             policy.harness = harnessCommand("check");
-        if (root && routed.tier !== "quick" && reportsProblem(request))
-            policy.dogfood = join(extensionPackageRoot(), "skills/max-test/dogfood/MODE.md");
-        const dictionary = routed.tier === "quick" || policy.flow === "plan" ? undefined : await restated;
-        const explicit = explicitSkills(request);
+            if (routed.tier !== "quick" && reportsProblem(request))
+                policy.dogfood = join(extensionPackageRoot(), "skills/max-test/dogfood/MODE.md");
+        }
+        const reading = !vocabulary || policy.flow === "plan" ? undefined
+            : (routed.tier === "quick" ? undefined : await restated) ?? localDictionary(request, await vocabulary);
+        const dictionary = reading && dictionaryForRequest(request, reading);
         const { excluded, ...selected } = routed;
         const already = root && routed.tier !== "quick" && policy.flow === "deliver" ? await existing(request, dictionary, root) : [];
         let choice = { ...(explicit.length ? selected : routed), ...(dictionary ? { dictionary } : {}), ...(already.length ? { existing: already } : {}) };
-        if (policy.flow === "plan" && !explicit.length)
-            choice = { ...choice, skills: [] };
+        const prepared = deliveryRoute(choice, { request, catalog, policy });
+        choice = prepared.route;
+        if (prepared.delivery)
+            policy.delivery = prepared.delivery;
         if (policy.review)
             choice = { ...choice, delegation: choice.delegation.map(step => ({ ...step, parallel: false })) };
         const route = containRoute(choice, request, explicit, policy, scan);
@@ -319,8 +246,7 @@ export default function txModule(pi, _hub, classify, scanner = loadScan, rewrite
                 pi.setThinkingLevel(level);
             }
         }
-        if (policy.flow !== "answer" && policy.flow !== "plan" && !policy.review && ctx.sessionManager?.getSessionId)
-            pending = { session: ctx.sessionManager.getSessionId(), policy };
+        followThrough.arm(ctx, policy);
         ctx.ui.notify(resume ? "TX → resume" : `TX → ${label(route)}`, "info");
         return { action: "transform", text: composeMessage(request, route, explicit, policy), images: event.images };
     });
