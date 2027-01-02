@@ -195,7 +195,7 @@ test.each([
 ] as const)("automatic repair state %s/%s/%s/%s", (state, recorded, alive, enabled, kind) => {
 	const record: AutoRepairRecord = { pid: 4242, armedAt: "2026-09-30T00:00:00Z", engineRoot: "/fixture", log: "/fixture/log" };
 	expect(autoRepairAction(status(state), recorded ? record : undefined, () => alive, enabled).kind).toBe(kind);
-	expect(autoRepairEnabled({ OMO_MODS_AUTO_REPAIR: "0" })).toBe(false);
+	expect(autoRepairEnabled({ AGENT_MODS_AUTO_REPAIR: "0" })).toBe(false);
 	expect(autoRepairEnabled({})).toBe(true);
 });
 

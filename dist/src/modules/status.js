@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { errorMessage } from "../shared/data.js";
 import { releasedFile } from "../shared/github.js";
 import { extensionPackageRoot, installedStandaloneOmo, resolveAgentDir } from "../shared/paths.js";
 import { STANDALONE_REPAIR, standaloneEngineVersion } from "./guard/standalone.js";
@@ -30,7 +31,7 @@ export function compareVersions(a, b) {
     return x.pre === y.pre ? 0 : x.pre ? -1 : 1;
 }
 function errorText(error) {
-    return (error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "";
+    return errorMessage(error).split("\n")[0] ?? "";
 }
 export async function collectStatus(deps) {
     const pkg = manifest(deps.root);
@@ -60,12 +61,12 @@ export async function collectStatus(deps) {
     try {
         if (standalone) {
             const engine = await standaloneEngineVersion(standalone) ?? "unknown";
-            omo = { version: standalone.version, engine, tested: (pkg.omoMods?.testedWith ?? []).includes(engine), reviewed: false, repair: "unsupported", accountRouting: "unsupported", repairDetail: STANDALONE_REPAIR, nativeRouting: true, standalone: true };
+            omo = { version: standalone.version, engine, tested: (pkg.agentMods?.testedWith ?? []).includes(engine), reviewed: false, repair: "unsupported", accountRouting: "unsupported", repairDetail: STANDALONE_REPAIR, nativeRouting: true, standalone: true };
         }
         else {
             const engineRoot = deps.engineRoot();
             const versions = engineVersions(engineRoot);
-            const tested = (pkg.omoMods?.testedWith ?? []).includes(versions.senpi);
+            const tested = (pkg.agentMods?.testedWith ?? []).includes(versions.senpi);
             const recipes = await loadRecipes(engineRoot);
             const reviewed = recipes.some((recipe) => recipe.scope === "account-routing" && recipe.engineVersion === versions.senpi && (recipe.omoVersion === undefined || recipe.omoVersion === versions.omo));
             const repair = deps.repair?.(engineRoot) ?? repairStatus({ engineRoot, recipes });
@@ -84,16 +85,16 @@ export function renderStatus(report) {
     const ok = (text) => `  ✓ ${text}`;
     const warn = (text) => `  ! ${text}`;
     const { extension, latest, omo } = report;
-    const lines = [`omo-mods ${extension.version}  (${extension.root})`];
+    const lines = [`agent-mods ${extension.version}  (${extension.root})`];
     lines.push(extension.registrationError
         ? warn(`could not inspect registration: ${extension.registrationError}; fix settings.json before running setup`)
-        : extension.registered ? ok("registered with OmO") : warn("not registered with OmO; run: omo-mods setup"));
+        : extension.registered ? ok("registered with OmO") : warn("not registered with OmO; run: agent-mods setup"));
     for (const other of extension.otherCopies)
         lines.push(warn(`another copy is registered and would load twice: ${other} (omo remove ${other})`));
     if (latest && "error" in latest)
         lines.push(warn(`could not check for updates: ${latest.error}`));
     else if (latest?.newer)
-        lines.push(warn(`update available: ${extension.version} -> ${latest.version} on ${latest.registry}; run: /mods update in OmO, or omo-mods update`));
+        lines.push(warn(`update available: ${extension.version} -> ${latest.version} on ${latest.registry}; run: /mods update in OmO, or agent-mods update`));
     else if (latest)
         lines.push(ok(`up to date (latest on ${latest.registry} is ${latest.version})`));
     if (!omo || "error" in omo) {
@@ -113,7 +114,7 @@ export function renderStatus(report) {
         lines.push(warn(`no reviewed runtime repairs for this OmO (unsupported); ${omo.nativeRouting ? "OmO handles account routing" : "using stock OmO"}`));
     }
     else if (omo.repair === "pristine" || omo.repair === "outdated")
-        lines.push(warn(`runtime repairs ${omo.repair}; re-applied automatically once every OmO window is closed, or close OmO and run: omo-mods repair apply`));
+        lines.push(warn(`runtime repairs ${omo.repair}; re-applied automatically once every OmO window is closed, or close OmO and run: agent-mods repair apply`));
     else
         lines.push(warn(`runtime repairs ${omo.repair}: ${omo.repairDetail}`));
     if (omo.repairScope === "account-management") {
@@ -140,7 +141,7 @@ async function gitLatest(root) {
         throw new Error(`${upstream.trim()} has no package version`);
     return { version, registry: upstream.trim() };
 }
-const USAGE = "omo-mods status [--json] [--offline]";
+const USAGE = "agent-mods status [--json] [--offline]";
 /** Exit 0 when everything is in order (an available update included), 1 when something needs attention, 2 on bad arguments. */
 export async function statusCommand(argv, overrides = {}) {
     const unknown = argv.filter((arg) => arg !== "--json" && arg !== "--offline");

@@ -204,7 +204,7 @@ export class Hub {
 	private dataDir: string | undefined;
 	private readonly port: number;
 
-	constructor(port = Number(process.env.OMO_MODS_PORT ?? 47823)) {
+	constructor(port = Number(process.env.AGENT_MODS_PORT ?? 47823)) {
 		this.port = port;
 	}
 

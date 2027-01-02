@@ -186,7 +186,7 @@ export class Hub {
     running;
     dataDir;
     port;
-    constructor(port = Number(process.env.OMO_MODS_PORT ?? 47823)) {
+    constructor(port = Number(process.env.AGENT_MODS_PORT ?? 47823)) {
         this.port = port;
     }
     configure(dataDir) {

@@ -3,10 +3,10 @@ set -eu
 self=$0
 if [ -L "$self" ]; then self=$(readlink "$self"); fi
 root=$(cd "$(dirname "$self")" && pwd -P)
-bin=$HOME/.local/bin
-omo=${OMO_MODS_BIN_DIR:-$bin}/omo-mods
+bin=${AGENT_MODS_BIN_DIR:-$HOME/.local/bin}
 fail() { echo "agent-mods: $*" >&2; exit 1; }
-usage='Usage: agent-mods install [omo|claude|both] | update | status | doctor [--json] | omo <args...> | claude <args...>'
+usage='Usage: agent-mods install [omo|claude|both] | update | status | doctor [--json] | verify [--project DIR] [--runner PATH] [--json] | omo <args...> | claude <args...> | <OmO command>
+Use agent-mods omo --help or agent-mods claude help for adapter commands.'
 case "${1:-}" in -h|--help) echo "$usage"; exit 0 ;; esac
 if command -v bun >/dev/null 2>&1; then runtime=bun
 elif command -v node >/dev/null 2>&1; then runtime=node
@@ -23,6 +23,7 @@ case "${1:-}" in
 		fi ;;
 	update)
 		[ $# = 1 ] || fail "$usage"
+		export AGENT_MODS_NONINTERACTIVE=1
 		mode=$(selected)
 		[ "$mode" != none ] || { echo "No installed components."; exit 0; }
 		if [ -e "$root/.git" ] && git -C "$root" rev-parse --verify '@{u}' >/dev/null 2>&1; then
@@ -30,7 +31,7 @@ case "${1:-}" in
 			exec "$root/agent-mods" install "$mode"
 		fi
 		echo "No tracking branch; refreshing from $root." ;;
-	*) fail "$usage" ;;
+	*) exec "$runtime" "$root/agent-mods.mjs" "$@" ;;
 esac
 case "$mode" in
 	1|omo) mode=omo ;;
@@ -39,13 +40,10 @@ case "$mode" in
 	*) fail "$usage" ;;
 esac
 if [ -e "$bin/agent-mods" ] || [ -L "$bin/agent-mods" ]; then
-	[ "$(readlink "$bin/agent-mods")" = "$root/agent-mods" ] || fail "Existing agent-mods launcher belongs to another location."
+	[ "$(readlink "$bin/agent-mods" || true)" = "$root/agent-mods" ] || fail "$bin/agent-mods already exists and is not agent-mods from this checkout."
 fi
 if [ "$mode" != claude ]; then
 	command -v omo >/dev/null || fail "Install OmO first."
-	if [ -e "$omo" ]; then
-		case "$(selected)" in omo|both) ;; *) fail "Unrecognized launcher: $omo" ;; esac
-	fi
 fi
 if [ "$mode" != omo ]; then
 	command -v claude >/dev/null || fail "Install Claude Code first."
@@ -53,5 +51,5 @@ fi
 mkdir -p "$bin"
 if [ ! -L "$bin/agent-mods" ]; then ln -s "$root/agent-mods" "$bin/agent-mods"; fi
 if [ "$mode" != claude ]; then AGENT_MODS_BUNDLED=1 sh "$root/install.sh"; fi
-if [ "$mode" != omo ]; then sh "$root/claude/install.sh"; fi
+if [ "$mode" != omo ]; then "$root/claude/bin/adapter" install; fi
 echo "Installed: $(selected). To refresh installed components: agent-mods update"

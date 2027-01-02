@@ -1,18 +1,21 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { extensionPackageRoot, omoCommand, PACKAGE_NAME, resolveAgentDir } from "../shared/paths.ts";
+import { extensionDataDir, extensionPackageRoot, omoCommand, PACKAGE_NAME, resolveAgentDir } from "../shared/paths.ts";
+import { configPath } from "./runner/config.ts";
+import { wizard } from "./runner/onboarding.ts";
 
 export interface SetupDeps {
 	root: string;
 	agentDir: string;
 	omo(args: readonly string[]): Promise<number>;
+	onFirstInstall?(): Promise<void>;
 	write(text: string): void;
 }
 
 type PackageEntry = string | { source?: string };
 
-/** Local-path package entries in OmO's settings that point at some copy of omo-mods, resolved like OmO resolves them. */
+/** Local-path package entries in OmO's settings that point at some copy of agent-mods, resolved like OmO resolves them. */
 export function registeredCopies(agentDir: string): string[] {
 	return registeredEntries(agentDir).flatMap((entry) => entry.real ? [entry.real] : []);
 }
@@ -26,7 +29,7 @@ export function registeredEntries(agentDir: string): Array<{ path: string; real?
 	for (const entry of packages) {
 		const source = typeof entry === "string" ? entry : entry.source;
 		if (!source) continue;
-		if (/^npm:omo-mods(?:@[^/]+)?$/.test(source)) {
+		if (/^npm:agent-mods(?:@[^/]+)?$/.test(source)) {
 			copies.push({ path: source });
 			continue;
 		}
@@ -44,13 +47,13 @@ export function registeredEntries(agentDir: string): Array<{ path: string; real?
 	return copies;
 }
 
-const USAGE = "omo-mods setup [--replace]";
+const USAGE = "agent-mods setup [--replace]";
 
 /**
  * Registers this installed copy with OmO (`omo install <root>`). The installer runs it, and
- * `omo-mods update` (or `/mods update`) runs the installer again.
+ * `agent-mods update` (or `/mods update`) runs the installer again.
  */
-export async function setupOmoMods(argv: readonly string[], deps: SetupDeps): Promise<number> {
+export async function setupAgentMods(argv: readonly string[], deps: SetupDeps): Promise<number> {
 	if (argv.includes("--help") || argv.includes("-h")) {
 		deps.write(`${USAGE}\nRegisters this installed copy with OmO (omo install <its root>) so /mods, /usage and the bundled skills load from it.\n--replace unregisters other registered copies (omo remove; their files stay) so only this one loads.\n`);
 		return 0;
@@ -60,14 +63,14 @@ export async function setupOmoMods(argv: readonly string[], deps: SetupDeps): Pr
 	const root = realpathSync(deps.root);
 	const entries = registeredEntries(deps.agentDir);
 	if (entries.some((entry) => entry.real === root)) {
-		deps.write(`omo-mods is already registered with OmO from ${root}.\n`);
+		deps.write(`agent-mods is already registered with OmO from ${root}.\n`);
 	} else {
 		const code = await deps.omo(["install", root]);
 		if (code !== 0) {
 			deps.write(`omo install ${root} exited with ${code}; the extension is not registered.\n`);
 			return code;
 		}
-		deps.write(`Registered ${root} with OmO. Start OmO again to load it; update later with /mods update or omo-mods update\n`);
+		deps.write(`Registered ${root} with OmO. Start OmO again to load it; update later with /mods update or agent-mods update\n`);
 	}
 	const others: string[] = [];
 	for (const { path: other } of entries.filter((entry) => entry.real !== root)) {
@@ -83,14 +86,27 @@ export async function setupOmoMods(argv: readonly string[], deps: SetupDeps): Pr
 	for (const other of others) {
 		deps.write(`Another copy is still registered and would load twice: ${other}\n  Remove it with: omo remove ${other}\n`);
 	}
+	if (entries.length === 0 && deps.onFirstInstall) {
+		try {
+			await deps.onFirstInstall();
+		} catch (error) {
+			if (!(error instanceof Error)) throw error;
+			deps.write(`Optional runner setup failed: ${error.message}. Retry with: agent-mods runner setup wizard\n`);
+		}
+	}
 	return others.length ? 3 : 0;
 }
 
 export async function setupCommand(argv: readonly string[]): Promise<number> {
 	try {
-		return await setupOmoMods(argv, {
+		const agentDir = resolveAgentDir();
+		return await setupAgentMods(argv, {
 			root: extensionPackageRoot(),
-			agentDir: resolveAgentDir(),
+			agentDir,
+			onFirstInstall: async () => {
+				const path = configPath(extensionDataDir(agentDir));
+				if (await wizard(path, console.log, true)) console.error("Retry with: agent-mods runner setup wizard");
+			},
 			omo: (args) => new Promise((done, fail) => {
 				const { command, args: prefix } = omoCommand();
 				const child = spawn(command, [...prefix, ...args], { stdio: "inherit" });

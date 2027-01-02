@@ -1,9 +1,9 @@
 import type { ExtensionAPI } from "@code-yeongyu/senpi";
 import type { Hub, HubSection } from "./hub/hub.ts";
-import { MODULE_INFO, MODULE_LOADERS } from "./modules/registry.ts";
+import { activeModules, MODULE_INFO, MODULE_LOADERS, saveModuleSelection } from "./modules/registry.ts";
 import { health } from "./shared/health.ts";
 import { errorText } from "./shared/data.ts";
-import { changeModules, enabledModules, loadModulesConfig, type ModuleRuntime, moduleRows, rememberModulesConfig, writeModulesConfig } from "./shared/modules-config.ts";
+import { loadModulesConfig, type ModuleRuntime, moduleRows, rememberModulesConfig } from "./shared/modules-config.ts";
 import { extensionDataDir, extensionPackageRoot, resolveAgentDir } from "./shared/paths.ts";
 import { refreshOmoVersionInfo } from "./shared/version.ts";
 
@@ -11,7 +11,7 @@ export const MODULES = MODULE_INFO;
 
 const TABS = ["chat", "usage", "skills", "activity", "setup"];
 
-export default async function omoMods(pi: ExtensionAPI): Promise<void> {
+export default async function agentMods(pi: ExtensionAPI): Promise<void> {
 	const dataDir = extensionDataDir(resolveAgentDir());
 	const moduleIds = MODULE_INFO.map(({ id }) => id);
 	const modules = loadModulesConfig(dataDir);
@@ -23,7 +23,7 @@ export default async function omoMods(pi: ExtensionAPI): Promise<void> {
 		}
 	}
 	if (modules.problem) health.recordError("modules.json", modules.problem);
-	const enabled = enabledModules(moduleIds, modules.config);
+	const enabled = activeModules(dataDir, moduleIds, modules.config);
 	const loaded = new Map<string, (pi: ExtensionAPI, hub: Hub) => void | Promise<void>>();
 	// What this session actually reached per module, for /mods modules list. Only a failure is ever overwritten.
 	const runtime = new Map<string, ModuleRuntime>();
@@ -150,15 +150,14 @@ export default async function omoMods(pi: ExtensionAPI): Promise<void> {
 			const words = args.trim().split(/\s+/).filter(Boolean);
 			if (words[0] === "modules") {
 				try {
-					const { config, problem } = loadModulesConfig(dataDir);
 					if (words.length === 1 || words[1] === "list") {
-						const desired = enabledModules(moduleIds, config);
+						const { config, problem } = loadModulesConfig(dataDir);
+						const desired = activeModules(dataDir, moduleIds, config);
 						const differs = desired.size !== enabled.size || [...desired].some((id) => !enabled.has(id));
 						const rows = moduleRows(moduleIds, desired, runtime);
 						return ctx.ui.notify(`${problem ? `${problem}\n` : ""}Profile: ${config.profile}\n${rows.join("\n")}${differs ? "\n(reload to apply)" : ""}`, problem ? "warning" : "info");
 					}
-					const updated = changeModules(config, words.slice(1), moduleIds);
-					const backup = writeModulesConfig(dataDir, updated);
+					const backup = saveModuleSelection(dataDir, words.slice(1), moduleIds);
 					return ctx.ui.notify(`Saved. /mods reload to apply.${backup ? `\nThe broken modules.json was kept as ${backup}.` : ""}`, "info");
 				} catch (error) {
 					return ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
@@ -186,11 +185,11 @@ export default async function omoMods(pi: ExtensionAPI): Promise<void> {
 				const url = await hub.open(tab);
 				const { openInBrowser } = await import("./shared/open.ts");
 				openInBrowser(url);
-				ctx.ui.notify(`OmO Mods dashboard: ${url}`, "info");
+				ctx.ui.notify(`Agent Mods dashboard: ${url}`, "info");
 			} catch (error) {
 				ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
 			}
 		},
 	});
-	command("mods", "Open the OmO Mods console (chat, usage, skills, activity, setup); /mods modules, /mods health, /mods update, /mods reload");
+	command("mods", "Open the Agent Mods console (chat, usage, skills, activity, setup); /mods modules, /mods health, /mods update, /mods reload");
 }

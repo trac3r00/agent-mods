@@ -9,7 +9,7 @@ export function browserCommand(url, platform = process.platform, env = process.e
 }
 /** The URL is also shown to the user, so a computer without an opener only skips this step. */
 export function openInBrowser(url) {
-    if (process.env.OMO_MODS_NO_OPEN === "1")
+    if (process.env.AGENT_MODS_NO_OPEN === "1")
         return;
     const [command, ...args] = browserCommand(url);
     spawn(command, args, { stdio: "ignore", detached: true }).once("error", () => undefined).unref();

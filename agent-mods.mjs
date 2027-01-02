@@ -1,27 +1,27 @@
+#!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
-const windows = process.platform === "win32";
-const bin = process.env.OMO_MODS_BIN_DIR || join(homedir(), ".local", "bin");
+const root = realpathSync(import.meta.dirname);
+const entry = join(root, "dist", "bin", "agent-mods.js");
 const plugin = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "skills", "mods");
 const names = ["omo", "claude"];
 
-function adapter(name) {
+async function adapter(name) {
 	if (name === "claude") {
 		const manifest = join(plugin, "package.json");
 		if (!lstatSync(plugin, { throwIfNoEntry: false })?.isSymbolicLink() || !existsSync(manifest)) return null;
 		const pkg = JSON.parse(readFileSync(manifest, "utf8"));
-		if (pkg?.name !== "claude-mods") return null;
-		return windows ? [process.execPath, join(plugin, "src", "cli.ts")] : [join(plugin, "bin", "claude-mods")];
+		if (pkg?.name !== "@agent-mods/claude") return null;
+		return [process.execPath, join(plugin, "src", "cli.ts")];
 	}
-	const command = join(bin, windows ? "omo-mods.cmd" : "omo-mods");
-	if (!existsSync(command)) return null;
-	const script = readFileSync(command, "utf8").replaceAll("\\", "/");
-	if (!windows) return script.includes("/dist/bin/omo-mods.js") ? [command] : null;
-	const entry = script.match(/"([^"]+\/dist\/bin\/omo-mods\.js)"/i)?.[1];
-	return entry ? [process.execPath, entry.replace(/^%USERPROFILE%/i, () => homedir())] : null;
+	if (!existsSync(entry)) return null;
+	const { registeredCopies } = await import("./dist/src/modules/setup.js");
+	const { resolveAgentDir } = await import("./dist/src/shared/paths.js");
+	return registeredCopies(resolveAgentDir()).includes(root) ? [process.execPath, entry] : null;
 }
 
 function probe([command, ...args]) {
@@ -54,13 +54,13 @@ function signIn(name) {
 	return result.state === "ok" ? "unknown" : result.state;
 }
 
-function diagnose(name) {
+async function diagnose(name) {
 	const host = probe([name, "--version"]);
 	const auth = host.state === "ok" ? signIn(name) : "not checked";
 	const checks = name === "omo" ? ["doctor", "--json"] : ["status"];
 	let mods;
 	try {
-		const cmd = adapter(name);
+		const cmd = await adapter(name);
 		mods = cmd ? probe([...cmd, ...checks]).state : "not installed";
 	} catch (error) {
 		if (!(error instanceof SyntaxError) && !error.code) throw error;
@@ -70,9 +70,27 @@ function diagnose(name) {
 	return { name, cli: host.state, version, auth, mods };
 }
 
-function main([action, ...args]) {
+async function main([action, ...args]) {
+	if (!action || ["help", "-h", "--help"].includes(action)) {
+		console.log("Usage: agent-mods install [omo|claude|both] | update | status | doctor [--json] | verify [--project DIR] [--runner PATH] [--json] | omo <args...> | claude <args...> | <OmO command>");
+		return 0;
+	}
+	if (action === "verify") {
+		const { verifyChange } = await import("./bin/verify.mjs");
+		return verifyChange(args);
+	}
+	if (action === "install" || (action === "update" && !args.length)) {
+		if (process.platform === "win32") {
+			if (action === "install" && args.length === 1 && args[0] === "claude") {
+				return spawnSync("powershell.exe", ["-NoProfile", "-File", join(root, "install.ps1"), "-ClaudeOnly"], { stdio: "inherit" }).status ?? 1;
+			}
+			console.error("Use install.ps1 to install or update on Windows.");
+			return 2;
+		}
+		return spawnSync(join(root, "agent-mods"), [action, ...args], { stdio: "inherit" }).status ?? 1;
+	}
 	if (action === "doctor" && (!args.length || (args.length === 1 && args[0] === "--json"))) {
-		const services = names.map(diagnose);
+		const services = await Promise.all(names.map(diagnose));
 		const enabled = services.filter(s => s.mods !== "not installed");
 		const ok = enabled.length > 0 && enabled.every(s => s.cli === "ok" && s.auth === "ok" && s.mods === "ok");
 		if (args.length) console.log(JSON.stringify({ ok, services }));
@@ -80,30 +98,29 @@ function main([action, ...args]) {
 		return ok ? 0 : 1;
 	}
 	if (action === "status" && !args.length) {
-		const active = names.filter(adapter);
+		const installed = await Promise.all(names.map(adapter));
+		const active = names.filter((_, i) => installed[i]);
 		console.log(active.length === 2 ? "both" : active[0] ?? "none");
 		return 0;
 	}
-	if (names.includes(action)) {
-		const cmd = adapter(action);
-		if (!cmd) {
-			console.error(`agent-mods: ${action} mods are not installed.`);
-			return 1;
-		}
-		const [command, ...prefix] = cmd;
-		const child = spawnSync(command, [...prefix, ...args], { stdio: "inherit" });
-		if (child.error) {
-			console.error(`agent-mods: ${action} launcher failed (${child.error.code}).`);
-			return 1;
-		}
-		return child.status ?? 1;
+	const explicit = names.includes(action);
+	const cmd = explicit ? await adapter(action) : [process.execPath, entry];
+	if (!cmd) {
+		console.error(`agent-mods: ${action} adapter is not installed.`);
+		return 1;
 	}
-	console.error("Usage: agent-mods status | doctor [--json] | omo <args...> | claude <args...>");
-	return 2;
+	const [runtime, file] = cmd;
+	if (!existsSync(file)) {
+		console.error(`agent-mods: missing entry ${file}. Build this checkout first.`);
+		return 1;
+	}
+	process.argv = [runtime, file, ...(explicit ? [] : [action]), ...args];
+	await import(pathToFileURL(file).href);
+	return process.exitCode ?? 0;
 }
 
 try {
-	process.exitCode = main(process.argv.slice(2));
+	process.exitCode = await main(process.argv.slice(2));
 } catch (error) {
 	if (!(error instanceof SyntaxError) && !error.code) throw error;
 	console.error(`agent-mods: Cannot read component registration (${error.code || "invalid JSON"}).`);

@@ -1,5 +1,6 @@
 import { existsSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { errorMessage } from "../shared/data.ts";
 import { extensionPackageRoot, installedStandaloneOmo, resolveAgentDir } from "../shared/paths.ts";
 import { evaluateContract, type ContractResult } from "./guard/contract.ts";
 import { probeStandalone } from "./guard/standalone.ts";
@@ -33,13 +34,13 @@ export async function collectDoctor(deps: StatusDeps): Promise<DoctorReport> {
 		try {
 			checks = await probeStandalone(standalone);
 		} catch (error) {
-			probeError = error instanceof Error ? error.message : String(error);
+			probeError = errorMessage(error);
 		}
 	} else if (root && status.omo && !("error" in status.omo)) {
 		try {
 			checks = evaluateContract(root);
 		} catch (error) {
-			probeError = error instanceof Error ? error.message : String(error);
+			probeError = errorMessage(error);
 		}
 	}
 	return {
@@ -48,7 +49,7 @@ export async function collectDoctor(deps: StatusDeps): Promise<DoctorReport> {
 	};
 }
 
-const USAGE = "omo-mods doctor [--json] [--offline] [--engine-root PATH] | doctor --fleet [--json] | doctor --host-facts --json";
+const USAGE = "agent-mods doctor [--json] [--offline] [--engine-root PATH] | doctor --fleet [--json] | doctor --host-facts --json";
 
 /** Available without loading the dashboard or importing the installed engine's runtime. */
 export async function doctorCommand(argv: readonly string[], overrides: Partial<StatusDeps> = {}): Promise<number> {
@@ -99,7 +100,7 @@ export async function doctorCommand(argv: readonly string[], overrides: Partial<
 		}
 		return report.problems ? 1 : 0;
 	} catch (error) {
-		process.stderr.write(`Doctor failed: ${error instanceof Error ? error.message : String(error)}\n`);
+		process.stderr.write(`Doctor failed: ${errorMessage(error)}\n`);
 		return 1;
 	}
 }

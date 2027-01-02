@@ -7,7 +7,7 @@ import { classifyFailure, pausedErrorMessage, TURN_RETRY_SUPPRESSION_PREFIX } fr
 import { effectivePriority, forecastAccount, type HistoryRow } from "../src/modules/usage/forecast.ts";
 import { drainOrder, planRouting, type RoutingInput } from "../src/modules/usage/policy.ts";
 import type { AccountUsage } from "../src/modules/usage/types.ts";
-import omoMods, { MODULES } from "../src/index.ts";
+import agentMods, { MODULES } from "../src/index.ts";
 import { MODULE_LOADERS } from "../src/modules/registry.ts";
 import { health } from "../src/shared/health.ts";
 import { writeModulesConfig } from "../src/shared/modules-config.ts";
@@ -169,14 +169,14 @@ test("preview wrapper preserves registration and invocation contracts", async ()
 test("module loader forwards handler options such as previewSafe to the host", async () => {
 	const agentDir = mkdtempSync(join(tmpdir(), "omo-core-loader-"));
 	roots.push(agentDir);
-	mkdirSync(join(agentDir, "omo-mods"));
+	mkdirSync(join(agentDir, "agent-mods"));
 	const disabled = MODULES.map(({ id }) => id).filter((id) => !["artifacts", "handoff", "gpt-context", "gemini"].includes(id));
-	writeFileSync(join(agentDir, "omo-mods/modules.json"), JSON.stringify({ profile: "full", enabled: [], disabled }));
+	writeFileSync(join(agentDir, "agent-mods/modules.json"), JSON.stringify({ profile: "full", enabled: [], disabled }));
 	const saved = process.env.OMO_CODING_AGENT_DIR;
 	process.env.OMO_CODING_AGENT_DIR = agentDir;
 	const registrations: { name: string; options: unknown }[] = [];
 	try {
-		await omoMods({
+		await agentMods({
 			on: (name: string, _handler: unknown, options?: unknown) => registrations.push({ name, options }),
 			registerCommand: () => undefined,
 		} as never);
@@ -190,7 +190,7 @@ test("module loader forwards handler options such as previewSafe to the host", a
 test("startup with a broken modules.json loads the last working selection and records the problem", async () => {
 	const agentDir = mkdtempSync(join(tmpdir(), "omo-core-modules-"));
 	roots.push(agentDir);
-	const dataDir = join(agentDir, "omo-mods");
+	const dataDir = join(agentDir, "agent-mods");
 	mkdirSync(dataDir);
 	const disabled = MODULES.map(({ id }) => id).filter((id) => id !== "gemini");
 	writeModulesConfig(dataDir, { profile: "full", enabled: [], disabled });
@@ -200,7 +200,7 @@ test("startup with a broken modules.json loads the last working selection and re
 	const registrations: string[] = [];
 	health.reset();
 	try {
-		await omoMods({ on: (name: string) => registrations.push(name), registerCommand: () => undefined } as never);
+		await agentMods({ on: (name: string) => registrations.push(name), registerCommand: () => undefined } as never);
 	} finally {
 		if (saved === undefined) delete process.env.OMO_CODING_AGENT_DIR;
 		else process.env.OMO_CODING_AGENT_DIR = saved;
@@ -214,14 +214,14 @@ test("startup with a broken modules.json loads the last working selection and re
 test("a module handler that meets a ctx retired by /reload finishes quietly; other errors still reach OmO", async () => {
 	const agentDir = mkdtempSync(join(tmpdir(), "omo-core-stale-"));
 	roots.push(agentDir);
-	mkdirSync(join(agentDir, "omo-mods"));
+	mkdirSync(join(agentDir, "agent-mods"));
 	const disabled = MODULES.map(({ id }) => id).filter((id) => id !== "notify");
-	writeFileSync(join(agentDir, "omo-mods/modules.json"), JSON.stringify({ profile: "full", enabled: [], disabled }));
+	writeFileSync(join(agentDir, "agent-mods/modules.json"), JSON.stringify({ profile: "full", enabled: [], disabled }));
 	const saved = process.env.OMO_CODING_AGENT_DIR;
 	process.env.OMO_CODING_AGENT_DIR = agentDir;
 	const settled: ((event: unknown, ctx: unknown) => unknown)[] = [];
 	try {
-		await omoMods({
+		await agentMods({
 			on: (name: string, handler: (event: unknown, ctx: unknown) => unknown) => { if (name === "agent_settled") settled.push(handler); },
 			registerCommand: () => undefined,
 			events: { on: () => () => undefined },
@@ -240,16 +240,16 @@ test("a module handler that meets a ctx retired by /reload finishes quietly; oth
 test("a module that fails to register leaves the other modules and /mods working", async () => {
 	const agentDir = mkdtempSync(join(tmpdir(), "omo-core-isolate-"));
 	roots.push(agentDir);
-	mkdirSync(join(agentDir, "omo-mods"));
+	mkdirSync(join(agentDir, "agent-mods"));
 	const disabled = MODULES.map(({ id }) => id).filter((id) => !["daybreak", "handoff"].includes(id));
-	writeFileSync(join(agentDir, "omo-mods/modules.json"), JSON.stringify({ profile: "full", enabled: [], disabled }));
+	writeFileSync(join(agentDir, "agent-mods/modules.json"), JSON.stringify({ profile: "full", enabled: [], disabled }));
 	const saved = { agent: process.env.OMO_CODING_AGENT_DIR, root: process.env.OMO_AI_ROOT };
 	process.env.OMO_CODING_AGENT_DIR = agentDir;
 	process.env.OMO_AI_ROOT = join(agentDir, "no-omo-here");
 	const events: string[] = [];
 	const commands: string[] = [];
 	try {
-		await omoMods({
+		await agentMods({
 			on: (name: string) => events.push(name),
 			registerCommand: (name: string) => commands.push(name),
 			registerProvider: () => undefined,
@@ -267,14 +267,14 @@ test("a module that fails to register leaves the other modules and /mods working
 test("/mods modules list reports what each module is doing now, not only what the config asks for", async () => {
 	const agentDir = mkdtempSync(join(tmpdir(), "omo-core-runtime-"));
 	roots.push(agentDir);
-	mkdirSync(join(agentDir, "omo-mods"));
-	const configPath = join(agentDir, "omo-mods/modules.json");
+	mkdirSync(join(agentDir, "agent-mods"));
+	const configPath = join(agentDir, "agent-mods/modules.json");
 	const startOnly = ["handoff", "slop", "notify", "artifacts", "daybreak", "tx", "guard"];
 	const writeConfig = (on: string[]) => writeFileSync(configPath, JSON.stringify({ profile: "full", enabled: [], disabled: MODULES.map(({ id }) => id).filter((id) => !on.includes(id)) }));
 	writeConfig(startOnly);
-	const saved = { agent: process.env.OMO_CODING_AGENT_DIR, disable: process.env.OMO_MODS_DISABLE };
+	const saved = { agent: process.env.OMO_CODING_AGENT_DIR, disable: process.env.AGENT_MODS_DISABLE };
 	process.env.OMO_CODING_AGENT_DIR = agentDir;
-	delete process.env.OMO_MODS_DISABLE;
+	delete process.env.AGENT_MODS_DISABLE;
 	const loaders = MODULE_LOADERS as Record<string, unknown>;
 	const original = Object.fromEntries(["slop", "notify", "artifacts", "daybreak", "tx", "guard"].map((id) => [id, loaders[id]]));
 	const secret = "sk-proj-abcdef1234567890XYZ";
@@ -286,7 +286,7 @@ test("/mods modules list reports what each module is doing now, not only what th
 	const startHandlers: ((event: unknown, ctx: unknown) => unknown)[] = [];
 	const notices: { text: string; level: string }[] = [];
 	try {
-		await omoMods({
+		await agentMods({
 			on: (name: string, handler: (event: unknown, ctx: unknown) => unknown) => { if (name === "session_start") startHandlers.push(handler); },
 			registerCommand: (name: string, command: { handler: (args: string, ctx: unknown) => unknown }) => { handlers[name] = command.handler as never; },
 			registerProvider: () => undefined,
@@ -324,7 +324,7 @@ test("/mods modules list reports what each module is doing now, not only what th
 		expect(notices[0]?.text).toContain("reload to apply");
 	} finally {
 		for (const [id, loader] of Object.entries(original)) loaders[id] = loader;
-		for (const [key, value] of [["OMO_CODING_AGENT_DIR", saved.agent], ["OMO_MODS_DISABLE", saved.disable]] as const) {
+		for (const [key, value] of [["OMO_CODING_AGENT_DIR", saved.agent], ["AGENT_MODS_DISABLE", saved.disable]] as const) {
 			if (value === undefined) delete process.env[key];
 			else process.env[key] = value;
 		}
@@ -371,7 +371,7 @@ test("a standalone OmO reports its own version, even when an older install was r
 	const binary = join(root, "omo");
 	writeFileSync(binary, "");
 	writeFileSync(join(root, "package.json"), JSON.stringify({ name: "omo", version: "5.1.184" }));
-	const remembered = Symbol.for("omo-mods.runningOmoVersion");
+	const remembered = Symbol.for("agent-mods.runningOmoVersion");
 	const holder = globalThis as unknown as Record<symbol, string | undefined>;
 	const previous = holder[remembered];
 	const execPath = process.execPath;
