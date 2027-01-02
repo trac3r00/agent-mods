@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { errorMessage } from "../../shared/data.js";
 import { extensionDataDir, resolveAgentDir } from "../../shared/paths.js";
 import { assertDispatchable, configPath, findRunner, readRunnerConfig, RUNNER_DISABLED, userHome } from "./config.js";
 import { writeStatusCache } from "./handoffs.js";
@@ -32,20 +33,19 @@ export const RUNNER_HELP = `agent-mods runner - heavy OmO work on remote runners
   runner setup add NAME [host=H] [ip=IP] [user=U] [vmid=N] [cores=N] [memGb=N] [hcVia=MACHINE|computeVia=ALIAS]
   runner setup remove NAME | setup show | setup check
                                                Register, drop, print or verify runners (check = hc, omo, bun, gh on each)`;
+const valueFlags = ["--to", "--name", "--job", "--data-dir", "--check", "--retry-of", "--corrections"];
 function flag(argv, name) {
     const index = argv.indexOf(name);
     return index >= 0 ? argv[index + 1] : undefined;
 }
 function positional(argv) {
     const out = [];
-    for (let i = 0; i < argv.length; i++) {
-        if (["--to", "--name", "--job", "--data-dir", "--check", "--retry-of", "--corrections"].includes(argv[i] ?? "")) {
-            i++;
-            continue;
-        }
-        if (argv[i]?.startsWith("--"))
-            continue;
-        out.push(argv[i]);
+    const args = argv.values();
+    for (const arg of args) {
+        if (!arg.startsWith("--"))
+            out.push(arg);
+        else if (valueFlags.some(name => name === arg))
+            args.next();
     }
     return out;
 }
@@ -119,7 +119,7 @@ export async function runnerCommand(argv, deps = {}) {
                 }
                 const receipt = await decideDelivery(dataDir, repo, id, command, flag(rest, "--check"), n === undefined ? undefined : { corrections: Number(n), leadRewrite });
                 out(JSON.stringify(receipt));
-                return receipt.state === "verified" || receipt.state === "accepted" || receipt.state === "reopened" ? 0 : 1;
+                return ["verified", "accepted", "reopened"].some(state => state === receipt.state) ? 0 : 1;
             }
             case "policy": {
                 out(await describeRunnerPolicy());
@@ -138,59 +138,48 @@ export async function runnerCommand(argv, deps = {}) {
                     out(statusLines(statuses).join("\n"));
                 return statuses.every((s) => s.up && !s.error) ? 0 : 1;
             }
-            case "run": {
-                const [repo, ...words] = positional(rest);
-                const prompt = words.join(" ");
-                if (!repo || !prompt) {
-                    out(RUNNER_HELP);
-                    return 2;
-                }
-                const runner = await choose(config, flag(rest, "--to"), exec);
-                const name = flag(rest, "--name");
-                const result = await runOnRunner({ repo, prompt, runner, ...(name ? { name } : {}), exec, log: out, spaces: spacesPath(dataDir),
-                    check: flag(rest, "--check"), retryOf: flag(rest, "--retry-of") });
-                out(`started on ${runner.name} in ${result.core ? "hc terminal" : "Herdr pane"} ${result.paneId} (space "${result.label}")`);
-                out(`watch: ${result.core ? `hc read ${result.paneId}` : `herdr pane read ${result.paneId}`} | tail -20   automatic collection; recovery: agent-mods runner pull ${quote(result.cwd)} --to ${runner.name} --job ${result.jobId}`);
-                return 0;
-            }
+            case "run":
             case "resume": {
-                const [repo, sessionFile] = positional(rest);
-                if (!repo || !sessionFile) {
+                const [repo, ...words] = positional(rest);
+                const input = command === "run" ? words.join(" ") : words[0];
+                if (!repo || !input) {
                     out(RUNNER_HELP);
                     return 2;
                 }
                 const runner = await choose(config, flag(rest, "--to"), exec);
-                const result = await resumeOnRunner({ repo, sessionFile, runner, exec, log: out, spaces: spacesPath(dataDir),
-                    check: flag(rest, "--check"), retryOf: flag(rest, "--retry-of") });
-                out(`resumed on ${runner.name} in ${result.core ? "hc terminal" : "Herdr pane"} ${result.paneId} (space "${result.label}")`);
-                out(`automatic collection on exit; recovery: agent-mods runner pull ${quote(result.cwd)} --to ${runner.name} --job ${result.jobId}`);
+                const options = { repo, runner, exec, log: out, spaces: spacesPath(dataDir),
+                    check: flag(rest, "--check"), retryOf: flag(rest, "--retry-of") };
+                const result = command === "run"
+                    ? await runOnRunner({ ...options, prompt: input, name: flag(rest, "--name") || undefined })
+                    : await resumeOnRunner({ ...options, sessionFile: input });
+                const recovery = `recovery: agent-mods runner pull ${quote(result.cwd)} --to ${runner.name} --job ${result.jobId}`;
+                out(`${command === "run" ? "started" : "resumed"} on ${runner.name} in ${result.core ? "hc terminal" : "Herdr pane"} ${result.paneId} (space "${result.label}")`);
+                out(command === "run"
+                    ? `watch: ${result.core ? "hc read" : "herdr pane read"} ${result.paneId} | tail -20   automatic collection; ${recovery}`
+                    : `automatic collection on exit; ${recovery}`);
                 return 0;
             }
-            case "push": {
-                const [repo] = positional(rest);
-                if (!repo) {
-                    out(RUNNER_HELP);
-                    return 2;
-                }
-                await pushRepo(repo, await choose(config, flag(rest, "--to"), exec), exec, out);
-                return 0;
-            }
+            case "push":
             case "pull": {
                 const [repo] = positional(rest);
                 if (!repo) {
                     out(RUNNER_HELP);
                     return 2;
                 }
-                if (rest.includes("--job")) {
+                const to = flag(rest, "--to");
+                if (command === "pull" && rest.includes("--job")) {
                     const id = flag(rest, "--job");
-                    const to = flag(rest, "--to");
                     if (!id || !to)
                         throw new Error("Job recovery needs --to NAME --job ID");
                     const result = await collectJob(dataDir, findRunner(config, to), repo, id, exec);
                     out(`job ${id} exited ${result.exitCode}; collected ${result.result} (checksums verified, work not accepted); remote sandbox removed`);
                     return 0;
                 }
-                const runner = await choose(config, flag(rest, "--to"), exec);
+                const runner = await choose(config, to, exec);
+                if (command === "push") {
+                    await pushRepo(repo, runner, exec, out);
+                    return 0;
+                }
                 const result = await pullRepo(repo, runner, join(userHome(), ".omo", "mods", "runner-staging"), exec);
                 out(`pulled .omo/ from ${runner.name}; staged in ${result.stagingDir}:`);
                 out(`  changes.patch (${result.patchBytes} bytes) -> git apply; untracked.tgz -> tar -xzf ... -C <repo>; new-commits.txt (${result.newCommits}); ${result.sessions} session transcript(s) -> omo --rebind <file>`);
@@ -223,7 +212,7 @@ export async function runnerCommand(argv, deps = {}) {
         }
     }
     catch (error) {
-        out(String(error instanceof Error ? error.message : error));
+        out(errorMessage(error));
         return 1;
     }
 }

@@ -41,7 +41,7 @@ export async function prepareJob(dataDir, repo, runner, exec, input, log) {
     const remoteDir = `${root}/work/${name}`;
     const job = { jobId, cwd, name, head, remoteDir, host: runner.name, target,
         ...(runner.hcVia ? { hcVia: runner.hcVia } : {}),
-        taskId: prior?.taskId ?? prior?.jobId ?? jobId, assignedAt, requested, checkDigest, resumed: "sessionFile" in input };
+        taskId: prior?.taskId ?? prior?.jobId ?? jobId, assignedAt, requested, checkDigest, resumed: input.sessionFile !== undefined };
     const local = jobDirectory(dataDir, jobId);
     const remote = (script) => `set -eu; umask 077; cd ${quote(root)}; ${script}`;
     const transfer = transfers(runner, exec);
@@ -54,7 +54,7 @@ export async function prepareJob(dataDir, repo, runner, exec, input, log) {
         await send(`${git} bundle create - HEAD`, `cat > input.bundle; mkdir work home sessions tmp; git clone -q input.bundle ${work}; rm input.bundle; cd ${work}; test "$(git rev-parse HEAD)" = ${quote(head)}; git remote remove origin; git sparse-checkout set --no-cone '/*' '!/.omo/' '!/.senpi/' '!/.agents/' '!/.mcp.json'`, "runner checkout");
         await send(`${git} diff --binary ${head} -- . ${exclude}`, `cat > input.patch; if test -s input.patch; then git -C ${work} apply --whitespace=nowarn < input.patch; fi; rm input.patch`, "runner diff");
         await send(`${git} ls-files --others --exclude-standard -z -- . ${exclude} | COPYFILE_DISABLE=1 tar -czf - --null -T -`, `tar -xzf - -C ${work}`, "runner untracked files");
-        if ("sessionFile" in input) {
+        if (input.sessionFile !== undefined) {
             const file = resolve(input.sessionFile);
             if (!file.endsWith(".jsonl"))
                 throw new Error("Expected a .jsonl transcript for runner resume");
@@ -80,7 +80,7 @@ const blockedMcps = { mcpServers: { _ast_grep: { enabled: false }, context7: { e
 async function jobCommand(job, runner, input) {
     const { runnerSetup, runnerArgs } = await runnerPolicy();
     const root = posix.resolve(job.remoteDir, "../..");
-    const args = "prompt" in input ? `--print ${quote(`Assigned job:\n${input.prompt}`)} </dev/null` : `--rebind ${quote(`${root}/migrate/${basename(input.sessionFile)}`)}`;
+    const args = input.prompt !== undefined ? `--print ${quote(`Assigned job:\n${input.prompt}`)} </dev/null` : `--rebind ${quote(`${root}/migrate/${basename(input.sessionFile)}`)}`;
     return `set -euo pipefail
 umask 077
 cd ${quote(root)}

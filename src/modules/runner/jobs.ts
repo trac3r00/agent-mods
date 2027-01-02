@@ -32,10 +32,13 @@ export function jobDirectory(dataDir: string, id: string): string {
 }
 
 const timeoutMs = 600_000;
-type JobInput = ({ prompt: string } | { sessionFile: string }) & { readonly check?: string; readonly retryOf?: string };
+export type RunnerJobInput = { readonly check?: string; readonly retryOf?: string } & (
+	| { readonly prompt: string; readonly sessionFile?: never }
+	| { readonly sessionFile: string; readonly prompt?: never }
+);
 
 // A fresh checkout has no shared refs, reflog, ignored build products or prior .omo state.
-export async function prepareJob(dataDir: string, repo: string, runner: RunnerEntry, exec: Exec, input: JobInput, log?: (line: string) => void): Promise<RunnerJob> {
+export async function prepareJob(dataDir: string, repo: string, runner: RunnerEntry, exec: Exec, input: RunnerJobInput, log?: (line: string) => void): Promise<RunnerJob> {
 	assertDispatchable(runner);
 	const jobId = randomUUID();
 	const cwd = resolve(repo);
@@ -58,7 +61,7 @@ export async function prepareJob(dataDir: string, repo: string, runner: RunnerEn
 	const remoteDir = `${root}/work/${name}`;
 	const job: RunnerJob = { jobId, cwd, name, head, remoteDir, host: runner.name, target,
 		...(runner.hcVia ? { hcVia: runner.hcVia } : {}),
-		taskId: prior?.taskId ?? prior?.jobId ?? jobId, assignedAt, requested, checkDigest, resumed: "sessionFile" in input };
+		taskId: prior?.taskId ?? prior?.jobId ?? jobId, assignedAt, requested, checkDigest, resumed: input.sessionFile !== undefined };
 	const local = jobDirectory(dataDir, jobId);
 	const remote = (script: string) => `set -eu; umask 077; cd ${quote(root)}; ${script}`;
 	const transfer = transfers(runner, exec);
@@ -72,7 +75,7 @@ export async function prepareJob(dataDir: string, repo: string, runner: RunnerEn
 		await send(`${git} bundle create - HEAD`, `cat > input.bundle; mkdir work home sessions tmp; git clone -q input.bundle ${work}; rm input.bundle; cd ${work}; test "$(git rev-parse HEAD)" = ${quote(head)}; git remote remove origin; git sparse-checkout set --no-cone '/*' '!/.omo/' '!/.senpi/' '!/.agents/' '!/.mcp.json'`, "runner checkout");
 		await send(`${git} diff --binary ${head} -- . ${exclude}`, `cat > input.patch; if test -s input.patch; then git -C ${work} apply --whitespace=nowarn < input.patch; fi; rm input.patch`, "runner diff");
 		await send(`${git} ls-files --others --exclude-standard -z -- . ${exclude} | COPYFILE_DISABLE=1 tar -czf - --null -T -`, `tar -xzf - -C ${work}`, "runner untracked files");
-		if ("sessionFile" in input) {
+		if (input.sessionFile !== undefined) {
 			const file = resolve(input.sessionFile);
 			if (!file.endsWith(".jsonl")) throw new Error("Expected a .jsonl transcript for runner resume");
 			const artifacts = file.slice(0, -6) + "-artifacts";
@@ -94,10 +97,10 @@ export async function prepareJob(dataDir: string, repo: string, runner: RunnerEn
 // The native OmO plugin contributes resources during startup, even with --no-skills/--no-extensions.
 const blockedMcps = { mcpServers: { _ast_grep: { enabled: false }, context7: { enabled: false }, grep_app: { enabled: false } } };
 
-async function jobCommand(job: RunnerJob, runner: RunnerEntry, input: JobInput): Promise<string> {
+async function jobCommand(job: RunnerJob, runner: RunnerEntry, input: RunnerJobInput): Promise<string> {
 	const { runnerSetup, runnerArgs } = await runnerPolicy();
 	const root = posix.resolve(job.remoteDir, "../..");
-	const args = "prompt" in input ? `--print ${quote(`Assigned job:\n${input.prompt}`)} </dev/null` : `--rebind ${quote(`${root}/migrate/${basename(input.sessionFile)}`)}`;
+	const args = input.prompt !== undefined ? `--print ${quote(`Assigned job:\n${input.prompt}`)} </dev/null` : `--rebind ${quote(`${root}/migrate/${basename(input.sessionFile)}`)}`;
 	return `set -euo pipefail
 umask 077
 cd ${quote(root)}

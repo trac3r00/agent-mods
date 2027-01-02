@@ -6,7 +6,7 @@ import type { HerdrRunner } from "../../shared/herdr.ts";
 import { extensionDataDir, resolveAgentDir, scriptCommand } from "../../shared/paths.ts";
 import { assertDispatchable, type RunnerEntry, remoteOmo } from "./config.ts";
 import { type Exec, defaultExec, expandSessionPath, type RemoteSession, terminalArgv } from "./remote.ts";
-import { jobDirectory, prepareJob, type RunnerJob } from "./jobs.ts";
+import { jobDirectory, prepareJob, type RunnerJob, type RunnerJobInput } from "./jobs.ts";
 import { quoteRemotePath } from "../../shared/shell.ts";
 import { quote } from "./sync.ts";
 import { busyCommand, headlessCore, type HeadlessCore, openTerminal, type OpenedTerminal, parseResult, runnerHerdr } from "./terminal.ts";
@@ -119,9 +119,9 @@ export async function sendPrompt(paneId: string, prompt: string, run: HerdrRunne
 	await run(["pane", "run", paneId, prompt]);
 }
 
-type LaunchOptions = { repo: string; runner: RunnerEntry; name?: string; exec?: Exec; run?: HerdrRunner; headless?: HeadlessCore; log?: (line: string) => void; spaces?: string; check?: string; retryOf?: string };
+type LaunchOptions = RunnerJobInput & { repo: string; runner: RunnerEntry; name?: string; exec?: Exec; run?: HerdrRunner; headless?: HeadlessCore; log?: (line: string) => void; spaces?: string };
 
-async function launchJob(options: LaunchOptions & ({ prompt: string } | { sessionFile: string })): Promise<Launched & RunnerJob> {
+async function launchJob(options: LaunchOptions): Promise<Launched & RunnerJob> {
 	const exec = options.exec ?? defaultExec;
 	const dataDir = options.spaces ? dirname(dirname(options.spaces)) : extensionDataDir(resolveAgentDir());
 	const job = await prepareJob(dataDir, options.repo, options.runner, exec, options, options.log);
@@ -130,12 +130,12 @@ async function launchJob(options: LaunchOptions & ({ prompt: string } | { sessio
 	const collect = scriptCommand(bin, "runner", "pull", job.cwd, "--to", job.host, "--job", job.jobId, "--data-dir", dataDir).map(quote).join(" ");
 	const launched = await openSpace({ runner: options.runner, cwd: job.cwd, label: options.name ?? `${job.host}: ${job.name} (${job.jobId.slice(0, 8)})`,
 		remote: `bash ${script}`, remoteDir: job.remoteDir, jobId: job.jobId, spaces: options.spaces, run: options.run, headless: options.headless, collect, script: join(jobDirectory(dataDir, job.jobId), "launch.sh"),
-		...("prompt" in options ? { prompt: options.prompt } : {}) });
+		prompt: options.prompt });
 	return { ...launched, ...job };
 }
 
-export const runOnRunner = (options: LaunchOptions & { prompt: string }) => launchJob(options);
-export const resumeOnRunner = (options: LaunchOptions & { sessionFile: string }) => launchJob(options);
+export const runOnRunner = (options: Extract<LaunchOptions, { prompt: string }>) => launchJob(options);
+export const resumeOnRunner = (options: Extract<LaunchOptions, { sessionFile: string }>) => launchJob(options);
 
 /** The Herdr pane already attached to a runner session: its shell command names the runner and the session's repo. */
 export function paneForSession(panes: readonly HerdrPane[], runner: RunnerEntry, session: RemoteSession): HerdrPane | undefined {

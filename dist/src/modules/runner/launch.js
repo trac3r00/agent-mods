@@ -94,7 +94,7 @@ async function launchJob(options) {
     const collect = scriptCommand(bin, "runner", "pull", job.cwd, "--to", job.host, "--job", job.jobId, "--data-dir", dataDir).map(quote).join(" ");
     const launched = await openSpace({ runner: options.runner, cwd: job.cwd, label: options.name ?? `${job.host}: ${job.name} (${job.jobId.slice(0, 8)})`,
         remote: `bash ${script}`, remoteDir: job.remoteDir, jobId: job.jobId, spaces: options.spaces, run: options.run, headless: options.headless, collect, script: join(jobDirectory(dataDir, job.jobId), "launch.sh"),
-        ...("prompt" in options ? { prompt: options.prompt } : {}) });
+        prompt: options.prompt });
     return { ...launched, ...job };
 }
 export const runOnRunner = (options) => launchJob(options);
