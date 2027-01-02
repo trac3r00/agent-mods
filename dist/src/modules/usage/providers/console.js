@@ -180,7 +180,7 @@ async function readAttachedPages(pages) {
     const { omowright } = await loaded.loadOmowright();
     if (!omowright || typeof omowright.connectBrowserSkill !== "function")
         throw new Error("omo-ai browser skill is unavailable");
-    const session = await omowright.connectBrowserSkill({ name: "omo-mods-console", focused: false });
+    const session = await omowright.connectBrowserSkill({ name: "agent-mods-console", focused: false });
     try {
         const texts = [];
         for (const page of pages) {

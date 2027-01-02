@@ -7,7 +7,7 @@ import { releasedFile } from "./github.ts";
 /** Runs the current install.ps1 with install.sh's flags; `show` prints to this terminal instead of returning the output. */
 export async function runWindowsInstaller(flags: readonly string[], show: boolean): Promise<{ code: number; output: string }> {
 	const script = await releasedFile("install.ps1");
-	const folder = mkdtempSync(join(tmpdir(), "omo-mods-install-"));
+	const folder = mkdtempSync(join(tmpdir(), "agent-mods-install-"));
 	try {
 		const file = join(folder, "install.ps1");
 		writeFileSync(file, script);

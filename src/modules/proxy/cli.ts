@@ -12,7 +12,7 @@ export interface ProxyCliOverrides {
 	shutdown?: () => Promise<void>;
 }
 
-const USAGE = "usage: omo-mods proxy start|stop|status --provider opencode-go [--agent-dir PATH] [--port N] [--foreground]";
+const USAGE = "usage: agent-mods proxy start|stop|status --provider opencode-go [--agent-dir PATH] [--port N] [--foreground]";
 const LABEL = "proxy (opencode-go)";
 const WAIT_MS = 5_000;
 const POLL_MS = 100;

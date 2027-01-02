@@ -16,7 +16,7 @@ function machines() {
 		const agent = join(hub, device);
 		const cwd = `/work/${device}`;
 		const memory = join(agent, "notes.md");
-		const config = join(agent, "omo-mods", "sync.json");
+		const config = join(agent, "agent-mods", "sync.json");
 		const sessions = join(agent, "sessions", `--work-${device}--`);
 		mkdirSync(sessions, { recursive: true });
 		writeJsonAtomic(config, { hub, project: "demo", device, cwd, memory: [memory], sessions: true, settings: true, recall: true, intervalSeconds: 90 });

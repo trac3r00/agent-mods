@@ -192,7 +192,7 @@ test.each([false, true])("bot_send returns immediately and only wait=%s controls
 		await completed.promise;
 		expect(f.messages).toHaveLength(1);
 		expect(f.messages[0]?.options).toEqual({ triggerTurn: wait, deliverAs: wait ? "followUp" : "nextTurn" });
-		expect(f.messages[0]?.message).toMatchObject({ customType: "omo-mods.bot-reply", details: { botId: "hermes", reply: "answer", state: "done", withContext: wait } });
+		expect(f.messages[0]?.message).toMatchObject({ customType: "agent-mods.bot-reply", details: { botId: "hermes", reply: "answer", state: "done", withContext: wait } });
 		expect(f.notices).toContain("hermes: reply received");
 	} finally { release.resolve(); await f.fire("session_shutdown"); }
 });
@@ -271,7 +271,7 @@ test("configured bot delivery publishes the sanitized per-pane dashboard file", 
 		await f.fire("session_start");
 		await f.tool({ bot: "hermes", message: "task" });
 		await completed.promise;
-		const text = readFileSync(join(root, "omo-mods", "dashboard", "bots", "fixture_pane.json"), "utf8");
+		const text = readFileSync(join(root, "agent-mods", "dashboard", "bots", "fixture_pane.json"), "utf8");
 		const snapshot = JSON.parse(text);
 		expect(snapshot).toMatchObject({
 			sessionId: "one", updatedAt: 400,

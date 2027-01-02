@@ -59,7 +59,7 @@ test("candidate arguments parse explicit paths and reject ambiguous options", ()
 });
 
 test.each(["SUCCESS", "FAILURE", "SKIPPED", "CANCELLED", "NEUTRAL"] as const)("CI evidence retains %s status", (conclusion) => {
-	const check = { name: "check", workflowName: "CI", status: "COMPLETED", conclusion, detailsUrl: "https://github.com/trac3r00/omo-mods/actions/runs/123/job/456" };
+	const check = { name: "check", workflowName: "CI", status: "COMPLETED", conclusion, detailsUrl: "https://github.com/trac3r00/agent-mods/actions/runs/123/job/456" };
 	const evidence = { headRefOid: base, baseRefOid: base, state: "OPEN", statusCheckRollup: [check] };
 	expect(ciCandidateStatus(evidence, base, base, false)).toBe(conclusion === "SUCCESS" ? "PASS" : conclusion === "FAILURE" ? "FAIL" : "BLOCKED");
 	expect(ciCandidateStatus(evidence, base, base, true)).toBe("BLOCKED");

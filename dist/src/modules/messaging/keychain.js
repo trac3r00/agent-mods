@@ -43,7 +43,7 @@ class FileTokens {
     async store(use) {
         try {
             const { secretStore } = await import(__rewriteRelativeImportExtension(pathToFileURL(join(extensionPackageRoot(), "skills/vaultwarden/scripts/secret-store.mjs")).href));
-            return await use(secretStore({ service: "omo-mods.messaging", dir: this.dir }));
+            return await use(secretStore({ service: "agent-mods.messaging", dir: this.dir }));
         }
         catch (error) {
             throw new MessagingError("token_store", error instanceof Error ? error.message : String(error));
@@ -70,7 +70,7 @@ export class Keychain {
         this.run = run;
     }
     async get(service) {
-        const result = await this.run({ command: "/usr/bin/security", args: ["find-generic-password", "-s", `omo-mods.messaging.${service}`, "-a", "omo-mods", "-w"] });
+        const result = await this.run({ command: "/usr/bin/security", args: ["find-generic-password", "-s", `agent-mods.messaging.${service}`, "-a", "agent-mods", "-w"] });
         if (result.code === 44)
             return undefined;
         if (result.code !== 0)
@@ -83,7 +83,7 @@ export class Keychain {
         // parseToken excludes quotes, whitespace and command separators.
         const result = await this.run({
             command: "/usr/bin/security", args: ["-i"],
-            input: `add-generic-password -U -s omo-mods.messaging.${service} -a omo-mods -w "${token}"\n`,
+            input: `add-generic-password -U -s agent-mods.messaging.${service} -a agent-mods -w "${token}"\n`,
         });
         // One command per invocation: security exits with that command's status.
         if (result.code !== 0) {
@@ -92,7 +92,7 @@ export class Keychain {
         return "macOS Keychain";
     }
     async remove(service) {
-        const result = await this.run({ command: "/usr/bin/security", args: ["delete-generic-password", "-s", `omo-mods.messaging.${service}`, "-a", "omo-mods"] });
+        const result = await this.run({ command: "/usr/bin/security", args: ["delete-generic-password", "-s", `agent-mods.messaging.${service}`, "-a", "agent-mods"] });
         if (result.code !== 0 && result.code !== 44)
             throw new MessagingError("keychain", "Cannot remove the token from Keychain. Unlock it and try again.");
     }

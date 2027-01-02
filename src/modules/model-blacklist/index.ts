@@ -9,7 +9,7 @@ type RuntimePolicy = {
 	active: readonly string[];
 	blocked: readonly BlockedModel[];
 };
-const policyKey = Symbol.for("omo-mods.model-blacklist.runtime-policies");
+const policyKey = Symbol.for("agent-mods.model-blacklist.runtime-policies");
 const existingPolicies = Reflect.get(globalThis, policyKey);
 const runtimePolicies: WeakMap<ModelRegistry["modelRuntime"], RuntimePolicy> =
 	existingPolicies instanceof WeakMap ? existingPolicies : new WeakMap();
@@ -35,7 +35,7 @@ export default function modelBlacklistModule(pi: ExtensionAPI, _hub: Hub): void 
 			active = policy.active;
 			blocked = policy.blocked;
 			failure = undefined;
-			ctx.ui.setStatus("omo-mods.model-blacklist", active.length > 0 ? `Models blocked: ${blocked.length}` : undefined);
+			ctx.ui.setStatus("agent-mods.model-blacklist", active.length > 0 ? `Models blocked: ${blocked.length}` : undefined);
 			if ("setModelBlacklist" in ctx.ui && typeof ctx.ui.setModelBlacklist === "function") {
 				ctx.ui.setModelBlacklist({
 					getModels: () => models,
@@ -57,7 +57,7 @@ export default function modelBlacklistModule(pi: ExtensionAPI, _hub: Hub): void 
 			}
 		} catch (error) {
 			failure = error instanceof Error ? error.message : String(error);
-			ctx.ui.setStatus("omo-mods.model-blacklist", "Model blacklist: error");
+			ctx.ui.setStatus("agent-mods.model-blacklist", "Model blacklist: error");
 			ctx.ui.notify(failure, "error");
 		}
 	});

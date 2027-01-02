@@ -29,7 +29,7 @@ export function geminiVariant(model: ModelRef): Variant | undefined {
 export function geminiPrompt(systemPrompt: string, model: ModelRef, options?: UserText): string {
 	const variant = geminiVariant(model);
 	if (!variant) return systemPrompt;
-	const block = `<omo-mods-gemini>\nSupplement only: ${NOTES[variant]}\n</omo-mods-gemini>`;
+	const block = `<agent-mods-gemini>\nSupplement only: ${NOTES[variant]}\n</agent-mods-gemini>`;
 	return hasOwnBlock(systemPrompt, block, options) ? systemPrompt : `${systemPrompt}\n\n${block}`;
 }
 

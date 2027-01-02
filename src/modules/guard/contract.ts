@@ -3,11 +3,11 @@ import { join } from "node:path";
 import { omoPackageRoot, tuiPathBase } from "../repair/engine.ts";
 
 /**
- * Everything omo-mods needs from the OmO engine, in one declarative list. The startup guard evaluates it against
+ * Everything agent-mods needs from the OmO engine, in one declarative list. The startup guard evaluates it against
  * the running engine; `scripts/preflight.ts` evaluates it against any OmO build before it is installed. A new
  * `pi.on(...)` / `pi.events.on(...)` in src must be listed here (test/guard-contract.test.ts enforces it).
  *
- * `feature` is the omo-mods feature or module that breaks when the item is missing. Only the features the health
+ * `feature` is the agent-mods feature or module that breaks when the item is missing. Only the features the health
  * registry knows (steering, server-pause, control, herdr, aside, aside-app) are switched off; any other feature name
  * is reported. `alsoBreaks` names further features that depend on the same item.
  */
@@ -75,7 +75,7 @@ const seams: readonly ContractItem[] = [
 	{ id: "seam:session-branch", kind: "seam", feature: "aside", alsoBreaks: ["learning"], name: "session branch reads", file: SESSION, needle: /^\s*getBranch\([^)]*\): (?:Promise<SessionEntry\[\]>|SessionEntry\[\]);/m },
 ];
 
-/** Events omo-mods subscribes to through `pi.on`; the engine's extension types must still declare them. */
+/** Events agent-mods subscribes to through `pi.on`; the engine's extension types must still declare them. */
 const EVENTS: readonly (readonly [event: string, feature: string, alsoBreaks?: readonly string[]])[] = [
 	["session_start", "core"],
 	["session_shutdown", "core"],

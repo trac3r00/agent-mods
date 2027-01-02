@@ -48,7 +48,7 @@ export async function accountRoutingCommand(args) {
         if (action === "pins" ? args.length !== 2 || provider !== "--json"
             : !provider || !ROUTED_PROVIDERS.some((known) => known === provider)
                 || (action === "pin" ? !name || extra.length > 0 : action !== "auto" || name !== undefined)) {
-            throw new Error("usage: omo-mods usage pin <subscription-provider> <name> | auto <subscription-provider> | pins --json");
+            throw new Error("usage: agent-mods usage pin <subscription-provider> <name> | auto <subscription-provider> | pins --json");
         }
         const agentDir = resolveAgentDir();
         const authPath = join(agentDir, "auth.json");

@@ -7,7 +7,7 @@ import { commandOnPath, extensionPackageRoot, extensionStateDir, runningStandalo
 
 const exec = promisify(execFile);
 export const LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
-export const LINK_HANDLER_ID = "local.omo-mods.file-open";
+export const LINK_HANDLER_ID = "local.agent-mods.file-open";
 export const linkHandlerPath = (platform: NodeJS.Platform = process.platform): string =>
 	platform === "darwin" ? join(homedir(), "Applications", "OmoFileOpen.app") : join(extensionStateDir(), "omo-open.mjs");
 
@@ -32,11 +32,11 @@ export async function linkHandlerRegistered(): Promise<boolean> {
 
 function owned(path: string): boolean {
 	const plist = join(path, "Contents", "Info.plist");
-	return existsSync(plist) && /<key>CFBundleIdentifier<\/key>\s*<string>local\.omo-mods\.file-open<\/string>/.test(readFileSync(plist, "utf8"));
+	return existsSync(plist) && /<key>CFBundleIdentifier<\/key>\s*<string>local\.agent-mods\.file-open<\/string>/.test(readFileSync(plist, "utf8"));
 }
 
 const REGISTRY = "HKCU\\Software\\Classes\\omo-open";
-const DESKTOP_ENTRY = "omo-mods-open.desktop";
+const DESKTOP_ENTRY = "agent-mods-open.desktop";
 const SCHEME = "x-scheme-handler/omo-open";
 
 interface ScriptHandler {
@@ -116,7 +116,7 @@ export async function linkHandlerCommand(
 	try {
 		const action = args[0];
 		if (args.length !== 1 || !["install", "uninstall", "status"].includes(action ?? "")) {
-			throw new Error("usage: omo-mods herdr link-handler install|uninstall|status");
+			throw new Error("usage: agent-mods herdr link-handler install|uninstall|status");
 		}
 		if (platform !== "darwin") return await scriptHandlerCommand(action ?? "", platform, target, source, execute, out);
 		if (existsSync(target) && !owned(target)) throw new Error(`Refusing to replace or remove an unrecognized application: ${target}`);

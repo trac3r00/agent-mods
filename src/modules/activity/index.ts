@@ -29,7 +29,7 @@ export default function activityModule(pi: ExtensionAPI, hub: Hub): void {
 	});
 
 	pi.registerCommand("activity", {
-		description: "Live view of background tasks and Herdr agents (omo-mods)",
+		description: "Live view of background tasks and Herdr agents (agent-mods)",
 		argumentHint: "[close|web]",
 		getArgumentCompletions: (prefix) => ["close", "web"].filter((c) => c.startsWith(prefix.trim())).map((c) => ({ value: c, label: c })),
 		handler: async (args, ctx) => {

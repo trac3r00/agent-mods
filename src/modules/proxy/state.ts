@@ -57,7 +57,7 @@ export function proxyAlive(state: ProxyState): boolean {
 
 /**
  * The built proxy code a proxy process runs, as a short hash of dist/src/modules/proxy. A proxy outlives the session
- * that started it, so after an omo-mods update a live proxy may still serve the old code; a different build means
+ * that started it, so after an agent-mods update a live proxy may still serve the old code; a different build means
  * it is replaced. The CLI that runs the proxy and the extension that checks it read the same built files.
  */
 export function proxyBuild(root: string = extensionPackageRoot()): string | undefined {

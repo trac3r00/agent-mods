@@ -76,7 +76,7 @@ export function registerBots(pi: ExtensionAPI, hub: Hub, runtime: BotRuntime = {
 				// A reply belongs only to its originating session; session_start stops the old book.
 				if (current?.book !== book || ctx.sessionManager.getSessionId() !== book.sessionId) return;
 				ctx.ui.notify(`${delivery.botId}: ${delivery.state === "done" ? "reply received" : delivery.error ?? "failed"}`, delivery.state === "done" ? "info" : "error");
-				pi.sendMessage({ customType: "omo-mods.bot-reply", content: `Bot ${delivery.botId}, delivery ${delivery.id}:\n${delivery.reply ?? delivery.error}`, display: true, details: delivery },
+				pi.sendMessage({ customType: "agent-mods.bot-reply", content: `Bot ${delivery.botId}, delivery ${delivery.id}:\n${delivery.reply ?? delivery.error}`, display: true, details: delivery },
 					{ triggerTurn: wait, deliverAs: wait ? "followUp" : "nextTurn" });
 				runtime.deps?.completed?.(delivery, wait);
 			},

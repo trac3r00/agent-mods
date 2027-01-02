@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { commandOnPath, extensionPackageRoot, extensionStateDir, runningStandaloneOmo } from "../../shared/paths.js";
 const exec = promisify(execFile);
 export const LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
-export const LINK_HANDLER_ID = "local.omo-mods.file-open";
+export const LINK_HANDLER_ID = "local.agent-mods.file-open";
 export const linkHandlerPath = (platform = process.platform) => platform === "darwin" ? join(homedir(), "Applications", "OmoFileOpen.app") : join(extensionStateDir(), "omo-open.mjs");
 const run = async (file, args) => (await exec(file, args, { timeout: 10_000, maxBuffer: 1024 * 1024 })).stdout.trim();
 /** Read Launch Services' actual selected application, not merely a file or our installation receipt. */
@@ -27,10 +27,10 @@ export async function linkHandlerRegistered() {
 }
 function owned(path) {
     const plist = join(path, "Contents", "Info.plist");
-    return existsSync(plist) && /<key>CFBundleIdentifier<\/key>\s*<string>local\.omo-mods\.file-open<\/string>/.test(readFileSync(plist, "utf8"));
+    return existsSync(plist) && /<key>CFBundleIdentifier<\/key>\s*<string>local\.agent-mods\.file-open<\/string>/.test(readFileSync(plist, "utf8"));
 }
 const REGISTRY = "HKCU\\Software\\Classes\\omo-open";
-const DESKTOP_ENTRY = "omo-mods-open.desktop";
+const DESKTOP_ENTRY = "agent-mods-open.desktop";
 const SCHEME = "x-scheme-handler/omo-open";
 /** The program that runs the handler: links are opened by the desktop, which cannot set BUN_BE_BUN for a standalone OmO. */
 function scriptRuntime() {
@@ -100,7 +100,7 @@ export async function linkHandlerCommand(args, options = {}) {
     try {
         const action = args[0];
         if (args.length !== 1 || !["install", "uninstall", "status"].includes(action ?? "")) {
-            throw new Error("usage: omo-mods herdr link-handler install|uninstall|status");
+            throw new Error("usage: agent-mods herdr link-handler install|uninstall|status");
         }
         if (platform !== "darwin")
             return await scriptHandlerCommand(action ?? "", platform, target, source, execute, out);

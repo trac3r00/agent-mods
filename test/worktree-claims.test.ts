@@ -122,7 +122,7 @@ test("the same file on another worktree's branch is a merge warning, and another
 	s.board.claim(other, join(linked, "a.ts"), (await checkoutOf(join(linked, "a.ts")))!, Date.now());
 	s.board.claim(other, join(elsewhere.main, "b.ts"), (await checkoutOf(join(elsewhere.main, "b.ts")))!, Date.now());
 	const note = await s.edit("a.ts");
-	expect(note).toStartWith("omo-mods spaces: ");
+	expect(note).toStartWith("agent-mods spaces: ");
 	expect(note).toContain("also edited a.ts on branch login");
 	expect(await s.edit("b.ts")).toBe("");
 });

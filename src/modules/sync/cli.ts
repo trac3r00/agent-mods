@@ -7,7 +7,7 @@ import { recentConversation } from "../aside/index.ts";
 import { configuration, identifier, scope, type Config } from "./context.ts";
 import { hubRequest, HubFailure } from "./pve.ts";
 
-const usage = "omo-mods sync preview|fetch|once|watch|status|apply-settings <device>";
+const usage = "agent-mods sync preview|fetch|once|watch|status|apply-settings <device>";
 const maxBytes = 2 ** 20;
 
 function smallFile(path: string): string {
@@ -160,11 +160,11 @@ export async function syncCommand(argv: readonly string[], agent = resolveAgentD
 	}
 	for (;;) {
 		const cfg = configuration(agent);
-		if (!cfg) { console.error("Missing or invalid omo-mods/sync.json; see docs/sync.md"); return 2; }
+		if (!cfg) { console.error("Missing or invalid agent-mods/sync.json; see docs/sync.md"); return 2; }
 		try {
 			if (action === "status") {
 				const cache = readJson<unknown>(cfg.cache, null);
-				if (!isRecord(cache) || cache.scope !== scope(cfg) || !Array.isArray(cache.peers)) throw new HubFailure("No current cache. Run omo-mods sync fetch first.");
+				if (!isRecord(cache) || cache.scope !== scope(cfg) || !Array.isArray(cache.peers)) throw new HubFailure("No current cache. Run agent-mods sync fetch first.");
 				console.log(JSON.stringify({ at: cache.at, revision: cache.revision, project: cfg.project, device: cfg.device,
 					peers: cache.peers.map(p => ({ device: p.device, log: p.log, settings: p.settings })) }));
 			} else if (action === "fetch") {

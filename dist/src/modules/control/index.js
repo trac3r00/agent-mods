@@ -16,7 +16,7 @@ import { isConnectionFailure, LaptopWatch, parsePmset, parsePowerSupplies, parse
 import { PauseGate, replayContent, RESUME_NUDGE } from "./pause-gate.js";
 import { isDue, readTimer, requireTimerOwner, timerPath, writeTimer } from "./timer.js";
 import { addAutomation, automationIntent, cancelAutomation, finishAutomation, publishAutomations } from "../dashboard/automations.js";
-const STATUS_KEY = "omo-mods.control";
+const STATUS_KEY = "agent-mods.control";
 const TICK_MS = 5_000;
 const POWER_EVERY_TICKS = 12;
 const execFileAsync = promisify(execFile);
@@ -384,7 +384,7 @@ export default function controlModule(pi, _hub, clock = runtime) {
                 status();
                 ctx.ui.notify(`Timer set · OmO ${action}s at ${formatWallClock(state.deadline, now)} (${formatRemaining(state.deadline - now)})`, "info");
                 if (inHerdr()) {
-                    const bin = join(extensionPackageRoot(), "bin", "omo-mods.ts");
+                    const bin = join(extensionPackageRoot(), "bin", "agent-mods.ts");
                     const ownPane = ownPaneId();
                     const owner = ownPane ? ["--owner", ownPane] : [];
                     await timerPane().ensure({ title: "OmO Timer", command: scriptCommand(bin, "timer", "--watch", ...owner, "--agent-dir", ctx.agentDir), size: "strip" });

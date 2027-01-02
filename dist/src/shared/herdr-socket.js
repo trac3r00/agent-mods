@@ -9,7 +9,7 @@ export function socketSend(socketPath, timeoutMs = 1_500, signal) {
     return (method, params) => new Promise((resolve) => {
         if (signal?.aborted)
             return resolve(undefined);
-        const id = `omo-mods:${process.pid}:${++requestCounter}`;
+        const id = `agent-mods:${process.pid}:${++requestCounter}`;
         let buffer = "";
         let settled = false;
         const socket = createConnection(socketPath);

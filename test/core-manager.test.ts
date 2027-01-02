@@ -179,7 +179,7 @@ test("a group turned off before install never installs its skills, and a deleted
 	f.skills.setGroupChoice(null);
 	const back = bundled.installBundledSkills(f.skills, f.pkg);
 	expect([back.unparked.sort(), back.installed]).toEqual([["delta", "gamma"], ["beta"]]);
-	expect(f.skills.provenance()[join(f.custom, "beta")]).toMatchObject({ source: "omo-mods (bundled)" });
+	expect(f.skills.provenance()[join(f.custom, "beta")]).toMatchObject({ source: "agent-mods (bundled)" });
 });
 
 test("skill group choices keep core and normalize the full set to the default", () => {
@@ -191,7 +191,7 @@ test("skill group choices keep core and normalize the full set to the default", 
 	const f = fixture();
 	f.skills.setGroupChoice(["core", "operations"]);
 	expect(f.skills.groupChoice()).toEqual(["core", "operations"]);
-	writeFileSync(join(f.root, "agent/omo-mods/manager/skill-groups.json"), "{torn");
+	writeFileSync(join(f.root, "agent/agent-mods/manager/skill-groups.json"), "{torn");
 	expect(f.skills.groupChoice()).toBeNull();
 });
 
@@ -229,7 +229,7 @@ test("/skills groups changes the installed set at once and reports it", async ()
 
 test("bundled overrides replace native names but never user-owned skills", () => {
 	const f = fixture();
-	const metadata = "metadata:\n  omo-mods: overrides-native\n";
+	const metadata = "metadata:\n  agent-mods: overrides-native\n";
 	skill(join(f.defaults, "native"), "native");
 	skill(join(f.custom, "owned"), "owned", "USER_BYTES");
 	skill(join(f.pkg, "skills/native"), "native", "FIXTURE_OVERRIDE", metadata);

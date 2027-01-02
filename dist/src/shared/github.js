@@ -5,9 +5,9 @@ async function githubToken(env) {
     const signedIn = await run("gh", ["auth", "token"], { env, timeout: 15_000, windowsHide: true }).then((r) => r.stdout.trim(), () => "");
     return signedIn || env.GITHUB_TOKEN;
 }
-/** A file on omo-mods' main branch, read as the signed-in `gh` user, else with GITHUB_TOKEN, else anonymously. */
+/** A file on agent-mods' main branch, read as the signed-in `gh` user, else with GITHUB_TOKEN, else anonymously. */
 export async function releasedFile(path, env = process.env) {
-    const request = (token) => fetch(`${env.GITHUB_API_URL || "https://api.github.com"}/repos/trac3r00/omo-mods/contents/${path}?ref=main`, {
+    const request = (token) => fetch(`${env.GITHUB_API_URL || "https://api.github.com"}/repos/trac3r00/agent-mods/contents/${path}?ref=main`, {
         headers: { Accept: "application/vnd.github.raw", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         signal: AbortSignal.timeout(120_000),
     });

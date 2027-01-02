@@ -11,7 +11,7 @@ import { isSessionHost } from "./paths.ts";
  * Herdr.app support. Herdr.app is a window over herdr-core (`hc`), a different program from the
  * terminal multiplexer `herdr`: terminals are addressed `t7`, the window is driven by `herdr-app`,
  * and a pane's process gets HC_TERMINAL_ID instead of HERDR_ENV/HERDR_PANE_ID. Inside herdr-core,
- * the legacy pane calls the rest of omo-mods makes are translated here, with the terminal
+ * the legacy pane calls the rest of agent-mods makes are translated here, with the terminal
  * address standing in for the pane id.
  */
 

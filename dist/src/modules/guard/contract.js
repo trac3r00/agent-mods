@@ -33,7 +33,7 @@ const seams = [
     { id: "seam:fallback-chains", kind: "seam", feature: "aside", name: "settings expose fallback chains", file: "core/settings-manager.js", needle: "getRawFallbackChains(", alternatives: inWorker("getRawFallbackChains(){") },
     { id: "seam:session-branch", kind: "seam", feature: "aside", alsoBreaks: ["learning"], name: "session branch reads", file: SESSION, needle: /^\s*getBranch\([^)]*\): (?:Promise<SessionEntry\[\]>|SessionEntry\[\]);/m },
 ];
-/** Events omo-mods subscribes to through `pi.on`; the engine's extension types must still declare them. */
+/** Events agent-mods subscribes to through `pi.on`; the engine's extension types must still declare them. */
 const EVENTS = [
     ["session_start", "core"],
     ["session_shutdown", "core"],

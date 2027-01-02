@@ -7,7 +7,7 @@ import { runWindowsInstaller } from "../shared/windows-installer.ts";
 export interface UpdateDeps {
 	root: string;
 	version(root: string): string;
-	/** Runs the GitHub installer for omo-mods only. */
+	/** Runs the GitHub installer for agent-mods only. */
 	gitUpdate(root: string): Promise<{ code: number; output: string }>;
 	reload(): Promise<void>;
 	notify(text: string, level: "info" | "warning" | "error"): void;
@@ -20,7 +20,7 @@ export function isGitCheckout(root: string): boolean {
 
 export async function updateExtension(deps: UpdateDeps, platform: NodeJS.Platform = process.platform): Promise<void> {
 	if (platform !== "win32" && !isGitCheckout(deps.root)) {
-		deps.notify(`omo-mods at ${deps.root} is not a git checkout; run install.sh again to update it, then /mods reload. Reloading now`, "info");
+		deps.notify(`agent-mods at ${deps.root} is not a git checkout; run install.sh again to update it, then /mods reload. Reloading now`, "info");
 	} else {
 		const before = deps.version(deps.root);
 		const result = await deps.gitUpdate(deps.root);
@@ -29,7 +29,7 @@ export async function updateExtension(deps: UpdateDeps, platform: NodeJS.Platfor
 			return;
 		}
 		const after = deps.version(deps.root);
-		deps.notify(after === before ? `omo-mods ${before} is already current; reloading` : `omo-mods ${before} -> ${after}; reloading`, "info");
+		deps.notify(after === before ? `agent-mods ${before} is already current; reloading` : `agent-mods ${before} -> ${after}; reloading`, "info");
 	}
 	await deps.reload();
 }
@@ -46,8 +46,8 @@ export async function gitUpdateCheckout(root: string, execute: (command: string,
 	try {
 		if (process.platform === "win32") return await runWindowsInstaller(["--dir", root], false);
 		const result = await execute("bash", ["-c",
-			'headers=(); if command -v gh >/dev/null 2>&1 && token=$(gh auth token 2>/dev/null); then headers=(-H "Authorization: Bearer $token"); fi; installer=$(curl -fsSL --connect-timeout 15 --max-time 120 "${headers[@]}" https://raw.githubusercontent.com/trac3r00/omo-mods/main/install.sh) && bash -c "$installer" -- --dir "$1"',
-			"omo-mods-update", root,
+			'headers=(); if command -v gh >/dev/null 2>&1 && token=$(gh auth token 2>/dev/null); then headers=(-H "Authorization: Bearer $token"); fi; installer=$(curl -fsSL --connect-timeout 15 --max-time 120 "${headers[@]}" https://raw.githubusercontent.com/trac3r00/agent-mods/main/install.sh) && bash -c "$installer" -- --dir "$1"',
+			"agent-mods-update", root,
 		], { timeout: 300_000 });
 		output += result.stdout + result.stderr;
 		return { code: 0, output };

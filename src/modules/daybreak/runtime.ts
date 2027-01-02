@@ -31,7 +31,7 @@ function daybreakOptions(model: Model<Api>, options: StreamOptions | undefined):
 	return entry ? { ...options?.extraBody, access_programs: { cyber: entry.program } } : options?.extraBody;
 }
 
-const wrappedProvider = Symbol("omo-mods.daybreak");
+const wrappedProvider = Symbol("agent-mods.daybreak");
 
 export function withDaybreak(provider: Provider): Provider {
 	if (wrappedProvider in provider) return provider;

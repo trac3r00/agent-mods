@@ -97,7 +97,7 @@ const MONITOR_NOTICE = "senpi-monitor:notification";
 const TERMINAL_NOTICE = "senpi-terminal:notification";
 const JOB_EVENT_LIMIT = 200;
 const FINAL_OUTPUT_LINES = 40;
-export const JOB_OUTPUT_ENTRY = "omo-mods.job-output";
+export const JOB_OUTPUT_ENTRY = "agent-mods.job-output";
 /** Native tool results can arrive before the terminal completion notice. */
 export function backgroundOutput(event) {
     if (event.toolName !== "bash" && event.toolName !== "bash_output")

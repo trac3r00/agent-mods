@@ -20,7 +20,7 @@ function snapshot(ctx: ExtensionContext) {
 // Opt-in feasibility experiment only; this file is not a package entrypoint.
 export default function modelBlacklistSpike(pi: ExtensionAPI): void {
 	pi.on("session_start", async (_event, ctx) => {
-		pi.appendEntry("omo-mods.model-blacklist-spike", { phase: "before", ...snapshot(ctx) });
+		pi.appendEntry("agent-mods.model-blacklist-spike", { phase: "before", ...snapshot(ctx) });
 		const provider = ctx.modelRegistry.getProvider(TARGET_PROVIDER);
 		if (!provider) throw new Error(`Spike provider unavailable: ${TARGET_PROVIDER}`);
 		await ctx.modelRegistry.modelRuntime.registerNativeProvider({
@@ -31,14 +31,14 @@ export default function modelBlacklistSpike(pi: ExtensionAPI): void {
 			} : {}),
 		}, { refresh: false });
 		const after = snapshot(ctx);
-		pi.appendEntry("omo-mods.model-blacklist-spike", { phase: "after", ...after });
+		pi.appendEntry("agent-mods.model-blacklist-spike", { phase: "after", ...after });
 		if (after.targetFound || after.all.includes(TARGET) || after.available.includes(TARGET)) {
 			throw new Error(`Spike did not remove ${TARGET} from the registry`);
 		}
 	});
 	pi.on("tool_call", (event, ctx) => {
 		if (event.toolName === "task") {
-			pi.appendEntry("omo-mods.model-blacklist-spike", { phase: "before-task", ...snapshot(ctx) });
+			pi.appendEntry("agent-mods.model-blacklist-spike", { phase: "before-task", ...snapshot(ctx) });
 		}
 	});
 }

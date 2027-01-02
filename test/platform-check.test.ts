@@ -25,21 +25,21 @@ const others = (["macos", "windows", "linux"] as const satisfies readonly Platfo
 test("a system nobody named a machine for fails the check and says how to name one", async () => {
 	const outcomes = await checkPlatforms(checkout({ "src/a.ts": "1" }), { only: others });
 	expect(outcomes.map(({ platform, ok }) => ({ platform, ok }))).toEqual(others.map((platform) => ({ platform, ok: false })));
-	for (const { platform, detail } of outcomes) expect(detail).toContain(`git config omo-mods.${platform}`);
+	for (const { platform, detail } of outcomes) expect(detail).toContain(`git config agent-mods.${platform}`);
 });
 
 test("a pass is reused for the same code only", async () => {
 	const root = checkout({ "src/a.ts": "1", "README.md": "one" });
 	const files = ["README.md", "src/a.ts"];
 	const pass = { digest: digestOf(root, files), at: "2026-12-23T00:00:00.000Z", detail: "pass · 3" };
-	mkdirSync(join(root, ".git", "omo-mods-platforms"));
-	writeFileSync(join(root, ".git", "omo-mods-platforms", "passes.json"), JSON.stringify(Object.fromEntries(others.map((platform) => [platform, pass]))));
+	mkdirSync(join(root, ".git", "agent-mods-platforms"));
+	writeFileSync(join(root, ".git", "agent-mods-platforms", "passes.json"), JSON.stringify(Object.fromEntries(others.map((platform) => [platform, pass]))));
 	const states = async (force = false): Promise<(boolean | undefined)[]> => (await checkPlatforms(root, { only: others, force })).map(({ ok, reused }) => ok && reused);
 	expect(await states()).toEqual(others.map(() => true));
 	writeFileSync(join(root, "README.md"), "two");
 	expect(await states()).toEqual(others.map(() => true));
 	expect(await states(true)).toEqual(others.map(() => false));
-	writeFileSync(join(root, ".git", "omo-mods-platforms", "passes.json"), JSON.stringify(Object.fromEntries(others.map((platform) => [platform, pass]))));
+	writeFileSync(join(root, ".git", "agent-mods-platforms", "passes.json"), JSON.stringify(Object.fromEntries(others.map((platform) => [platform, pass]))));
 	writeFileSync(join(root, "src/b.ts"), "new");
 	expect(await states()).toEqual(others.map(() => false));
 });
@@ -50,17 +50,17 @@ test("the engine is part of what a pass covers", () => {
 });
 
 test("only a finished run of both suites on the named system passes", () => {
-	const line = "omo-mods platform result: windows pass · Bun 3 pass, 0 fail, 1 skip · skills 2 pass, 0 fail, 0 skip\r\n";
+	const line = "agent-mods platform result: windows pass · Bun 3 pass, 0 fail, 1 skip · skills 2 pass, 0 fail, 0 skip\r\n";
 	expect(readResult(`noise\r\n${line}`, 0, "windows")).toEqual({ ok: true, detail: "pass · Bun 3 pass, 0 fail, 1 skip · skills 2 pass, 0 fail, 0 skip" });
 	expect(readResult(line, 1, "windows").ok).toBe(false);
 	expect(readResult(line, 0, "linux")).toEqual({ ok: false, detail: "the machine runs windows, not Linux" });
-	for (const detail of ["FAIL · Bun 2 pass, 1 fail, 0 skip · skills 2 pass, 0 fail, 0 skip", "pass", "pass · Bun 0 pass, 0 fail, 0 skip · skills 2 pass, 0 fail, 0 skip", "pass · Bun 3 pass, 0 fail, 0 skip · skills 0 pass, 0 fail, 0 skip"]) expect(readResult(`omo-mods platform result: windows ${detail}\n`, 0, "windows").ok).toBe(false);
+	for (const detail of ["FAIL · Bun 2 pass, 1 fail, 0 skip · skills 2 pass, 0 fail, 0 skip", "pass", "pass · Bun 0 pass, 0 fail, 0 skip · skills 2 pass, 0 fail, 0 skip", "pass · Bun 3 pass, 0 fail, 0 skip · skills 0 pass, 0 fail, 0 skip"]) expect(readResult(`agent-mods platform result: windows ${detail}\n`, 0, "windows").ok).toBe(false);
 	expect(readResult("3 pass\n", 0, "windows")).toEqual({ ok: false, detail: "did not finish (exit 0)" });
 });
 
 test("a forced run that fails takes back the earlier pass", async () => {
 	const root = checkout({ "src/a.ts": "1" });
-	const shared = join(root, ".git", "omo-mods-platforms");
+	const shared = join(root, ".git", "agent-mods-platforms");
 	mkdirSync(shared);
 	const pass = { digest: digestOf(root, ["src/a.ts"]), at: "2026-12-23T00:00:00.000Z", detail: "pass · 3" };
 	writeFileSync(join(shared, "passes.json"), JSON.stringify(Object.fromEntries(others.map((platform) => [platform, pass]))));
@@ -71,7 +71,7 @@ test("a forced run that fails takes back the earlier pass", async () => {
 test("nothing is sent while a file looks like a credential", async () => {
 	const root = checkout({ "src/a.ts": "1", ".netrc": "machine x", "notes/id_ed25519": "x", "src/config.ts": `const key = "${"AKIA"}${"A".repeat(16)}";` });
 	expect(secretsAmong(root, ["src/a.ts", ".netrc", "notes/id_ed25519", "src/config.ts"])).toEqual([".netrc", "notes/id_ed25519", "src/config.ts"]);
-	for (const platform of others) execFileSync("git", ["-C", root, "config", `omo-mods.${platform}`, "nobody@invalid.invalid"]);
+	for (const platform of others) execFileSync("git", ["-C", root, "config", `agent-mods.${platform}`, "nobody@invalid.invalid"]);
 	for (const { detail } of await checkPlatforms(root, { only: others })) expect(detail).toContain(".netrc");
 	execFileSync("git", ["-C", root, "add", "src/config.ts"]);
 	execFileSync("git", ["-C", root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a fixture everyone can already read"]);

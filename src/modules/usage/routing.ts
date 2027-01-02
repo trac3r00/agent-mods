@@ -61,7 +61,7 @@ export async function routeProviders({ store, pool, now: clock, neededPercent }:
 		const foreignPin = native || (lastPin !== undefined && currentPin !== lastPin.name);
 		if (currentPin && foreignPin && routing.manualOverride[provider]?.name !== currentPin) {
 			routing.manualOverride[provider] = { name: currentPin, since: now };
-			store.appendEvent({ at: now, kind: "manual", provider, to: currentPin, reason: "pin changed outside omo-mods; respecting it" });
+			store.appendEvent({ at: now, kind: "manual", provider, to: currentPin, reason: "pin changed outside agent-mods; respecting it" });
 		}
 		let manual = routing.manualOverride[provider];
 		// The override stands for the pin the user chose. OmO's account command can clear or replace
@@ -73,7 +73,7 @@ export async function routeProviders({ store, pool, now: clock, neededPercent }:
 				manual = undefined;
 			} else {
 				manual = routing.manualOverride[provider] = { name: currentPin, since: now };
-				store.appendEvent({ at: now, kind: "manual", provider, to: currentPin, reason: "pin changed outside omo-mods; respecting it" });
+				store.appendEvent({ at: now, kind: "manual", provider, to: currentPin, reason: "pin changed outside agent-mods; respecting it" });
 			}
 		}
 		const needPercent = neededPercent(provider, currentPin);

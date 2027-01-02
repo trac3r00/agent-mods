@@ -37,18 +37,18 @@ test("installs only panel assets and gives Windows panels slash-addressable data
 	mkdirSync(join(source, "tools"));
 	writeFileSync(join(source, "tools", "handler.js"), "private\n");
 	const options = { source, target, platform: "win32", env: { USERPROFILE: "C:\\Users\\A B", BUN_INSTALL: "D:\\Bun Home" } } as const;
-	const data = "C:\\Users\\A B\\.omo\\agent\\omo-mods";
+	const data = "C:\\Users\\A B\\.omo\\agent\\agent-mods";
 	installAppMods(data, options);
 	expect(readFileSync(join(target, "mods", "omo-quota", "main.js"), "utf8")).toBe("export default 1;\n");
 	expect(readFileSync(join(target, "layouts", "omo-main.json"), "utf8")).toBe("{}\n");
 	expect(readFileSync(join(target, "themes", "night.json"), "utf8")).toBe("{}\n");
 	expect(existsSync(join(target, "tools"))).toBe(false);
 	const paths = (mod: string) => JSON.parse(readFileSync(join(target, "mods", mod, "paths.json"), "utf8"));
-	const dataDir = "C:/Users/A B/.omo/agent/omo-mods";
+	const dataDir = "C:/Users/A B/.omo/agent/agent-mods";
 	for (const mod of ["omo-quota", "omo-runners", "omo-machines"]) {
 		expect(paths(mod)).toEqual({
 			dataDir,
-			cliPath: win32.join(dirname(source), "dist", "bin", "omo-mods.js"),
+			cliPath: win32.join(dirname(source), "dist", "bin", "agent-mods.js"),
 			bunPath: "D:\\Bun Home\\bin\\bun.exe",
 		});
 	}
@@ -56,11 +56,11 @@ test("installs only panel assets and gives Windows panels slash-addressable data
 	expect(installAppMods(data, options)).toEqual([]);
 
 	mkdirSync(join(dirname(source), "bin"));
-	writeFileSync(join(dirname(source), "bin", "omo-mods.ts"), "");
+	writeFileSync(join(dirname(source), "bin", "agent-mods.ts"), "");
 	installAppMods(data, { ...options, env: { USERPROFILE: options.env.USERPROFILE } });
 	expect(paths("omo-quota")).toEqual({
 		dataDir,
-		cliPath: win32.join(dirname(source), "bin", "omo-mods.ts"),
+		cliPath: win32.join(dirname(source), "bin", "agent-mods.ts"),
 		bunPath: "C:\\Users\\A B\\.bun\\bin\\bun.exe",
 	});
 });
@@ -68,7 +68,7 @@ test("installs only panel assets and gives Windows panels slash-addressable data
 test("installs the shipped files and data paths, then writes nothing while they match", () => {
 	const { source, target } = fixture();
 	const ownBun = join(process.env.BUN_INSTALL || join(homedir(), ".bun"), "bin", process.platform === "win32" ? "bun.exe" : "bun");
-	expect(installAppMods("/data/omo-mods", { source, target }).sort()).toEqual([
+	expect(installAppMods("/data/agent-mods", { source, target }).sort()).toEqual([
 		join("layouts", "omo-main.json"),
 		join("mods", "omo-agent-view", "paths.json"),
 		join("mods", "omo-agents", "paths.json"),
@@ -84,17 +84,17 @@ test("installs the shipped files and data paths, then writes nothing while they 
 		join("mods", "omo-tabs", "paths.json"),
 	]);
 	expect(readFileSync(join(target, "mods", "omo-quota", "main.js"), "utf8")).toBe("export default 1;\n");
-	expect(JSON.parse(readFileSync(join(target, "mods", "omo-session", "paths.json"), "utf8"))).toEqual({ dataDir: "/data/omo-mods" });
+	expect(JSON.parse(readFileSync(join(target, "mods", "omo-session", "paths.json"), "utf8"))).toEqual({ dataDir: "/data/agent-mods" });
 	expect(JSON.parse(readFileSync(join(target, "mods", "omo-quota", "paths.json"), "utf8"))).toEqual({
-		dataDir: "/data/omo-mods",
-		cliPath: join(dirname(source), "dist", "bin", "omo-mods.js"),
+		dataDir: "/data/agent-mods",
+		cliPath: join(dirname(source), "dist", "bin", "agent-mods.js"),
 		bunPath: existsSync(ownBun) ? ownBun : commandOnPath("bun"),
 	});
 	expect(readdirSync(join(target, "mods", "omo-quota")).filter((name) => name.startsWith("."))).toEqual([]);
-	expect(installAppMods("/data/omo-mods", { source, target })).toEqual([]);
+	expect(installAppMods("/data/agent-mods", { source, target })).toEqual([]);
 
 	writeFileSync(join(target, "mods", "omo-quota", "main.js"), "edited\n");
-	expect(installAppMods("/data/omo-mods", { source, target })).toEqual([join("mods", "omo-quota", "main.js")]);
+	expect(installAppMods("/data/agent-mods", { source, target })).toEqual([join("mods", "omo-quota", "main.js")]);
 });
 
 test("a local checkout does not replace Herdr's generated types and editor settings on startup", () => {
@@ -149,7 +149,7 @@ test("removes files earlier versions installed and this one no longer ships", ()
 	writeFileSync(join(target, "mods", "omo-agents", "bots.js"), "retired\n");
 	mkdirSync(join(target, "mods", "files"), { recursive: true });
 	writeFileSync(join(target, "mods", "files", "main.js"), "herdr's own\n");
-	expect(installAppMods("/data/omo-mods", { source, target })).toContain(join("mods", "omo-browser"));
+	expect(installAppMods("/data/agent-mods", { source, target })).toContain(join("mods", "omo-browser"));
 	expect(existsSync(join(target, "mods", "omo-browser"))).toBe(false);
 	expect(existsSync(join(target, "mods", "omo-phone"))).toBe(false);
 	expect(existsSync(join(target, "mods", "omo-files", "mentions.js"))).toBe(false);
@@ -161,7 +161,7 @@ test("removes files earlier versions installed and this one no longer ships", ()
 test("leaves a machine without Herdr.app alone", () => {
 	const { source, target } = fixture();
 	rmSync(target, { recursive: true });
-	expect(installAppMods("/data/omo-mods", { source, target })).toEqual([]);
+	expect(installAppMods("/data/agent-mods", { source, target })).toEqual([]);
 	expect(existsSync(target)).toBe(false);
 });
 
@@ -172,6 +172,6 @@ test("panels start the Bun this computer has when it is not in Bun's default fol
 	mkdirSync(bin, { recursive: true });
 	writeFileSync(program, "", { mode: 0o755 });
 	const env = { ...process.env, HOME: join(source, "nobody"), USERPROFILE: join(source, "nobody"), BUN_INSTALL: "", PATH: bin, Path: bin };
-	installAppMods("/data/omo-mods", { source, target, env });
+	installAppMods("/data/agent-mods", { source, target, env });
 	expect(JSON.parse(readFileSync(join(target, "mods", "omo-quota", "paths.json"), "utf8")).bunPath).toBe(program);
 });

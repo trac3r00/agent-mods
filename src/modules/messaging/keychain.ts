@@ -16,7 +16,7 @@ export function parseToken(service: Service, input: string): string {
 		default: return unreachable(service);
 	}
 }
-/** Where `omo-mods slack|discord login` keeps a token. */
+/** Where `agent-mods slack|discord login` keeps a token. */
 export interface TokenStore {
 	get(service: Service): Promise<string | undefined>;
 	/** Answers where the token is kept, for the user. */
@@ -40,7 +40,7 @@ class FileTokens implements TokenStore {
 	private async store<T>(use: (store: SecretStore) => Promise<T>): Promise<T> {
 		try {
 			const { secretStore } = await import(pathToFileURL(join(extensionPackageRoot(), "skills/vaultwarden/scripts/secret-store.mjs")).href) as SecretStoreModule;
-			return await use(secretStore({ service: "omo-mods.messaging", dir: this.dir }));
+			return await use(secretStore({ service: "agent-mods.messaging", dir: this.dir }));
 		} catch (error) {
 			throw new MessagingError("token_store", error instanceof Error ? error.message : String(error));
 		}
@@ -68,7 +68,7 @@ export class Keychain implements TokenStore {
 		this.run = run;
 	}
 	async get(service: Service): Promise<string | undefined> {
-		const result = await this.run({ command: "/usr/bin/security", args: ["find-generic-password", "-s", `omo-mods.messaging.${service}`, "-a", "omo-mods", "-w"] });
+		const result = await this.run({ command: "/usr/bin/security", args: ["find-generic-password", "-s", `agent-mods.messaging.${service}`, "-a", "agent-mods", "-w"] });
 		if (result.code === 44) return undefined;
 		if (result.code !== 0) throw new MessagingError("keychain", "Cannot read Keychain. Unlock it and allow security access; this is not a missing token.");
 		return parseToken(service, result.stdout);
@@ -79,7 +79,7 @@ export class Keychain implements TokenStore {
 		// parseToken excludes quotes, whitespace and command separators.
 		const result = await this.run({
 			command: "/usr/bin/security", args: ["-i"],
-			input: `add-generic-password -U -s omo-mods.messaging.${service} -a omo-mods -w "${token}"\n`,
+			input: `add-generic-password -U -s agent-mods.messaging.${service} -a agent-mods -w "${token}"\n`,
 		});
 		// One command per invocation: security exits with that command's status.
 		if (result.code !== 0) {
@@ -88,7 +88,7 @@ export class Keychain implements TokenStore {
 		return "macOS Keychain";
 	}
 	async remove(service: Service): Promise<void> {
-		const result = await this.run({ command: "/usr/bin/security", args: ["delete-generic-password", "-s", `omo-mods.messaging.${service}`, "-a", "omo-mods"] });
+		const result = await this.run({ command: "/usr/bin/security", args: ["delete-generic-password", "-s", `agent-mods.messaging.${service}`, "-a", "agent-mods"] });
 		if (result.code !== 0 && result.code !== 44) throw new MessagingError("keychain", "Cannot remove the token from Keychain. Unlock it and try again.");
 	}
 }
