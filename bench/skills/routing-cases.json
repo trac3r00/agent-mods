@@ -1,12 +1,16 @@
 {
-	"eli5": {
+	"eli10": {
 		"use": [
 			"explain what a mutex is to my 10-year-old",
-			"이 에러 메시지를 비개발자인 우리 팀장님이 이해하게 설명해줘"
+			"이 에러 메시지를 비개발자인 우리 팀장님이 이해하게 설명해줘",
+			"Explain a message queue to my ten-year-old using words they know.",
+			"캐시가 뭔지는 알아. 쓰기가 끝났는데도 왜 예전 값이 보일 수 있는지 중간 과정이 이해가 안 돼.",
+			"Before recommending a queue or a direct call, help me build a mental model of where failures go and what should decide the choice."
 		],
 		"avoid": [
 			"why does this function crash with a null pointer? find the cause",
-			"write a status report of today's work for my manager"
+			"write a status report of today's work for my manager",
+			"큐와 직접 호출 중 이 프로젝트에 맞는 걸 알아서 골라 구현하고 검증해 줘. 설명은 생략해."
 		]
 	},
 	"finish-pr": {

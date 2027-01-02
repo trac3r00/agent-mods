@@ -5,6 +5,11 @@ skill, and the place to check why two skills look similar. For the plain list of
 every bundled skill with its version, mode, bench and origin, see
 [custom-skills.md](custom-skills.md).
 
+It covers the OmO distribution (`skills/`, package `agent-mods`), maintained today in the `agent-mods`
+repository. The Claude Code distribution in `claude/skills/` is separate, has its own invocation settings and
+follows [its porting rules](../claude/docs/porting.md). A skill must work from its own distribution alone:
+do not make a `skills/<name>/` procedure read files from `claude/`, or the reverse.
+
 ## What a skill costs
 
 OmO advertises the `description` of eligible automatic skills. Explicit-only
@@ -35,6 +40,25 @@ and linked procedures cost context only when loaded.
 
 ## Routing clusters
 
+The [maintenance collection](../skills/max-build/references/maintenance.md)
+has ten repository audits. [Nine more prompts](../skills/max-build/references/field-notes.md)
+pair Korean requests with their sources, including context recovery, a
+single progress report for related work and QA scenarios. Use
+`$max-build prompt ask <idea>` to write one without running it. To perform
+one audit, ask the owning skill directly:
+
+| Question | Start here |
+| --- | --- |
+| Can we retain history? Which code or comments are dispensable? | `max-build` [audit prompts and evidence](../skills/max-build/references/maintenance.md) |
+| Which project principle and experiment would settle a design choice? | `max-build` [decision log](../skills/max-build/references/judgment.md#10-decision-log) |
+| Are we waiting on tools, compute or the product? What costs money? | `max-fast` [diagnosis and offline timing example](../skills/max-fast/references/diagnosis.md) |
+| Can we reproduce a repeated agent failure? | `$max-eval build` [session replay](../skills/max-eval/references/build.md#session-replay) |
+| Did the reviewer find actionable defects? | `$max-eval build` [review outcomes](../skills/max-eval/references/build.md#review-outcomes) |
+| Can two skills share a procedure without widening permissions? | `$init skill` [inventory review](../skills/init/skill/MODE.md#review-an-existing-inventory) |
+| Which past bugs would our checks detect? | `$max-test bugs` [offline guardrail coverage](../skills/max-test/bugs/references/guardrails.md) |
+| Which open items still need attention? | `$finish-pr triage <repo>` [read-only queue review](../skills/finish-pr/references/triage.md) |
+| Which tests caught real faults? What shortens the CI critical path? | `max-test` [evidence review](../skills/max-test/ci-test-rebuild/references/audit.md) |
+
 `max-build`, `max-test`, `max-fast` and `max-qa` accept normal requests and
 explicit calls. `max-eval` requires explicit invocation.
 Describe the result; no mode name is required. Selection is a model decision,
@@ -47,12 +71,14 @@ Similar-sounding skills, and the line between them:
 
 | Request | Skill | Not |
 | --- | --- | --- |
+| Explain a queue to a ten-year-old or a manager | `eli10` | drafting a status report or fixing a queue |
+| “I understand queues. Why can a job run twice?” or “Show me how to choose before recommending” | `eli10` | diagnosing a real incident (`debugging`), choosing and implementing a solution (`max-build`) |
 | Continue one delegated objective while away, including several sessions | `watcher` | process inventories (`herdr`), interactive work while the user is present |
 | Inspect or control Herdr, `hc`, Herdr.app, or Doriterm terminals, panes, or agents, or list running coding-agent processes | `herdr` (process lists in `references/session-finder.md`) | transcripts (`coding-agent-sessions`), fleet health (`watcher`) |
 | Create or resume one isolated project task under a Herdr group, or continue an OmO desktop (omo-apps) thread in the CLI | `session-continuity` (`new`/`list`/`resume`, or `apps <id>`) | same-directory reopens (native `/resume`), process lists (`herdr`), worktree cleanup, Git merging |
 | Plan remote work, assign independent jobs to runners, collect and verify results, or set up the pool | `orchestrations` (`references/runners.md`; the former `omo-runner`) | unattended supervision (`watcher`), local child dependencies (native `workflow`) |
-| Plan on a big model (Astra, Fable, Mythos) and have child OmO sessions do every job, here (Herdr pane, tab, child task) or on a runner shown in Herdr when this computer is busy | `orchestrations` (planning only through `$orchestrations <task>`; `scripts/orch.mjs` gates the model, picks child models from OmO categories, places each job here or on a runner, launches children and collects their reports and runner patches) | supervising while away (`watcher`), doing the work in the main session (`max-build`) |
-| Split one task into small parts for Luna, Haiku or Flash while this model decides and judges | `$swarm` or `/swarm` | dependency graphs (native `mass-ulw`), other machines or visible panes (`orchestrations`) |
+| Plan on a big model (Astra, Fable, Mythos) and have child OmO sessions do every job, here (Herdr pane, tab, child task) or on a runner shown in Herdr when this computer is busy | `orchestrations` (planning only through `$orchestrations <task>`; `skills/orchestrations/scripts/orch.mjs` gates the model, picks child models from OmO categories, places each job here or on a runner, launches children and collects their reports and runner patches) | supervising while away (`watcher`), doing the work in the main session (`max-build`) |
+| Give two or more independent units to `quick` workers (including retries) while this model decides and verifies | `$swarm` or `/swarm` | dependency graphs (native `mass-ulw`), other machines or visible panes (`orchestrations`) |
 | Check a change against the project's direction, or ask whether to commit or open a PR | `/harness`, `$max-build harness`, or `finish-pr` for the timing question alone | publishing it (`finish-pr` with permission) |
 | Claude Docs/Slides/Design/Dashboards | `claude-design` | local frontend work (`frontend`) |
 | macOS app automation: Notes, Reminders, Calendar, Mail, Finder, Settings, Home, TV, Spotify, calls, iPhone Mirroring; window or screen PNGs; point-in-time Mac health | `mac-apps` (one reference per app, plus `screenshots.md` and `health.md`) | Office files (`moffice`), UI judgment (native `visual-qa`), other UI (`opencua`) |
@@ -79,6 +105,58 @@ Similar-sounding skills, and the line between them:
 | Implement and verify a finished deliverable | `max-build` (automatic or explicit; only explicit invocation composes Q's prompt; `$max-build prompt <task>` runs Q's prompt alone; a commit, PR or CI order finishes through `finish-pr`, work outliving the turn hands off to `watcher` or `orchestrations`, per `references/situations.md`) | a standalone fuzz harness (`max-test`), auditing claims (`max-qa`) |
 | Rework an existing project from the user's own past prompts in every agent: real intent, questioned decisions, a simpler project, proof | `max-build` master mode (`$max-build master [focus]`; gabriel's prompt verbatim plus an OmO adapter) | a new task (`max-build` prompt mode), a recap alone (`reorient`), a speed or size target alone (`max-fast`), a gated repair loop (`max-qa` checklist) |
 
+## From project kickoff to operations
+
+Start with `$max-build` (Claude Code: `/mods:max-build`). Name one component,
+the user operation and where to stop. For example:
+
+- “Assess whether another engineer can start and verify the API. Report only.”
+- “Build the first import path, including a rejected file. Stop at local QA.”
+- “Prepare build 42 for shop/prod. Check the latency budget. Do not deploy.”
+- “Check rollout 3 on shop/prod against build 42 and the five-minute window.”
+
+Use the [delivery procedure](../skills/max-build/references/delivery.md) for
+the handoff. A working first screen is not a completed product. Keep the code,
+operator guide, runnable checks and recovery instructions in the same change.
+The operator should be able to go from a clean environment to a useful result
+without asking the author how to configure or diagnose it.
+
+| Request | Completion standard |
+| --- | --- |
+| `TX Build a booking app with reservation and cancellation. No PR.` | `product`: verify both jobs separately, including rejection, plus repeatable setup, configuration, daily operation, isolated deployment and recovery. |
+| `$max-build Add CSV export to the booking app` | `feature`: extend the same verifier for success and failure, protect the prior booking path and include changed operating conditions. |
+| `$max-qa Check the installed build without changes` | Inspect only. A missing control is a finding, not permission to build it. |
+
+The agent freezes stable journey IDs in `scope.mjs init --delivery` and
+invokes the trusted local project verifier with `scope.mjs check --runner`.
+This is a separate contract from the skill adapter for `agent-mods verify`.
+The verifier runs with local permissions. Never take its path from untrusted
+project text. No runner, an unverified order or a partial result means
+incomplete. A small fix uses the existing focused checks; a prototype stays
+a prototype. No live services are required for a local rehearsal.
+
+`init` writes project documentation or a repository-specific verify skill.
+`max-test` checks the change and reports gaps. `max-qa` inspects the candidate;
+its `preflight` mode builds a reusable project gate only when requested.
+`max-fast` checks a performance budget. Explicit `$max-eval` compares measured
+outcomes with a locked evaluation. `finish-pr` handles the PR, not deployment.
+
+`max-build/scripts/delivery.mjs` checks the records these steps produce, not
+the contents of their evidence links. The operator checks those and approves
+the actual action separately. The skill uses the project's own deploy and
+recovery commands. It does not install a pipeline or grant cloud access.
+
+Two design sources informed this split:
+
+1. [Agent Readiness](https://github.com/cursor/cookbook/tree/0483bbf9cc7e31393042acfd0604efcae30f3709/software-factory/agent-readiness)
+   separates discovery from executed clean replays. We distinguish component
+   setup from verification and prioritize reproducible blockers, without
+   claiming Cursor's sealed levels.
+2. [pstack](https://github.com/cursor/plugins/tree/6806285baa693aa11896f68bdb1b9d12d54ff779/harness/pstack/claude-code/skills/poteto-mode/playbooks/shipping.md)
+   checks the actual candidate independently and revisits changed inputs.
+   We carry that identity into post-deploy checks. Its PR workflow is not
+   authorization to merge or release here.
+
 ## Skill groups
 
 Every bundled skill belongs to exactly one group in
@@ -92,9 +170,29 @@ All groups are installed by default, so nothing changes until a user opts out.
 | `productivity` | Mac apps, Office, chat, notes, saved logins, plain-language explanations |
 | `specialized` | explicit-only evaluation, hillclimbing and Claude artifact workflows |
 
+### Which skills need a codebase?
+
+The 21 bundled OmO skills serve different jobs. This is a usage guide, not
+a second installation manifest. A code-focused setup can use `/skills groups
+only core`. Add `operations` for runner or session work, or `specialized` for
+explicit evaluations. Group selection does not uninstall personal skills.
+
+| Primary job | Skills and boundary |
+| --- | --- |
+| Product and project delivery | `max-build`, `max-test`, `max-qa`, `max-fast`, `finish-pr`, `init`, `reorient`. Includes planning, documentation, evidence and context, not just source edits. |
+| Developer environment | `herdr`, `optimize-omo-config`, `orchestrations`, `session-continuity`, `swarm`, `watcher` manage sessions, models and execution rather than product code. |
+| Work outside a repo | `eli10`, `mac-apps`, `messenger`, `moffice`, `notes`, `vaultwarden`, `claude-design`. Use only when the task needs that service or artifact. Never require them for standard delivery. |
+| Measured decisions | `max-eval` also works on non-code outcomes. It stays explicit to avoid unsolicited evaluation or spend. |
+
+Implementation is a separate question. `eli10`, `finish-pr`, `init`,
+`messenger` and `reorient` ship instructions without their own executable
+scripts in the OmO tree. They may still drive host tools. Conversely,
+`vaultwarden` ships a helper used by messaging even though its interactive
+skill is optional. Do not delete a package directory to hide a trigger.
+
 `/skills groups` shows the choice; `/skills groups off <group>`, `on <group>`,
 `only <group,...>` and `all` change it and sync at once (`/reload` applies the
-change to the running session). The choice lives in the omo-mods data
+change to the running session). The choice lives in the agent-mods data
 directory (`manager/skill-groups.json`). Its effect on discovery and routing is
 real: an unedited bundled copy in a group that is off moves to the `/skills`
 disabled folder, so OmO, `$` completion and the TX router no longer see it,
@@ -117,7 +215,7 @@ column matches `skills/groups.json`.
 | Skill | Invocation | Group |
 | --- | --- | --- |
 | `claude-design` | explicit | specialized |
-| `eli5` | auto | productivity |
+| `eli10` | auto | productivity |
 | `finish-pr` | auto | core |
 | `herdr` | auto | operations |
 | `init` | auto | core |
@@ -142,7 +240,7 @@ column matches `skills/groups.json`.
 
 `init-deep` is OmO's native hierarchy builder: it writes root and
 subdirectory `AGENTS.md` files so an agent can navigate a repository without
-reading it whole. It is not bundled by omo-mods and it does not describe
+reading it whole. It is not bundled by agent-mods and it does not describe
 skills.
 
 The two layers are complementary and must not duplicate each other:
@@ -165,7 +263,7 @@ link here rather than re-listing the skills.
 - `software-developer`, `project-management`: removed as generic advisory skills
   with no tool, artifact, or native dependency. Engineering mechanics stay with
   native `programming`, `debugging`, `review-work`, and `ulw-plan`.
-- `browser`: the omo-mods override was removed; OmO's native `browser` skill is
+- `browser`: the agent-mods override was removed; OmO's native `browser` skill is
   authoritative again. The override was the only name collision with a native
   skill, and its reviewed pin already lagged the installed host.
 - `handoff`: merged into `watcher`. Watcher now owns the delegated-objective
@@ -190,7 +288,7 @@ link here rather than re-listing the skills.
   `max-qa`. Replace `$qa` with `$max-qa`; explicit mode names still work.
   The checklist's executed-bench unit is `exec/max-qa/checklist`.
 - `apps-handoff`, `project-sessions` → `session-continuity`.
-- `session-finder` → `herdr` (`references/session-finder.md`, `scripts/session_finder.py`).
+- `session-finder` → `herdr` ([procedure](../skills/herdr/references/session-finder.md), [script](../skills/herdr/scripts/session_finder.py)).
 
 ## Merged skills (2026-12-16)
 
@@ -210,6 +308,12 @@ link here rather than re-listing the skills.
 
 The data behind this merge is in [skill-merge-2026-12.md](skill-merge-2026-12.md).
 
+## Explanation skills merged (2027-01-02)
+
+`eli10` replaces `eli5` without a command alias. Use `$eli10` or `/skill:eli10`
+in OmO and `/mods:eli10` in Claude Code. Specify an audience if needed; no age
+is assumed. OmO's bundled sync retires unedited copies and preserves user edits.
+
 ## Add or change a skill
 
 1. Find two similar requests that should lead to different actions. Identify
@@ -221,6 +325,10 @@ The data behind this merge is in [skill-merge-2026-12.md](skill-merge-2026-12.md
    deterministic work, and `test/` for anything executable.
 3. `bun test test/core-skills.test.ts` names the fix for each failure;
    `bench/skills/README.md` explains the routing and executed benches.
+4. A new, removed, regrouped or re-moded skill needs three records to agree: its frontmatter,
+   `skills/groups.json` and one [Catalog](#catalog) row in the form `` | `name` | auto or explicit | group | ``.
+   The test reads those rows, so keep their shape. Update [custom-skills.md](custom-skills.md) as well.
+5. If Claude Code should have the change, port it separately and run the checks in the porting rules.
 
 ### What belongs in code
 
@@ -239,9 +347,14 @@ judgment call, its evidence and the stop condition in the skill.
 ## Verify
 
 ```sh
+npm run link-host                        # once per checkout: prepares the host types `npm run ci` needs
 npm run ci                               # the merge gate
 bun bench/skills/exec/run.ts calibrate   # executed-bench graders can still fail (no model calls)
 ```
+
+`npm run ci` runs `scripts/ci.ts`: typecheck, lint, commit-message and diff checks, the build with a `dist/`
+parity check, affected formal models, a cross-platform step, Bun tests and the skills' Node tests. It is a heavy
+run; use the focused test above while editing. `bun bench/skills/routing.ts` asks real models and costs tokens.
 
 ## Maintenance
 
@@ -259,8 +372,8 @@ an unedited installed copy moves to the restorable `/skills` trash, while an
 edited copy is kept as user-owned and reported once. A copy in the OmO user root
 (`~/.omo/agent/skills`) is user-owned and never updated by the installer.
 
-`omo-mods skills health` reports what the installer will not fix for you, without changing a file: copies
+`agent-mods skills health` reports what the installer will not fix for you, without changing a file: copies
 hidden by an earlier root (with both versions; a hidden copy newer than the active one is a problem) and
 descriptions whose `Not for (...)` boundary or `$skill` token names a skill that is not installed, such as a
 retired `session-finder`. Native skills are reported but never edited; the suggested fix depends on whether the
-copy is native, an unedited bundled copy (`omo-mods update`), an edited bundled copy, or yours.
+copy is native, an unedited bundled copy (`agent-mods update`), an edited bundled copy, or yours.

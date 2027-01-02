@@ -9,6 +9,40 @@ skill folder, because skill folders are copied to users.
 | Routing | Does the host pick the right skill or mode for a request, and leave it alone for a near miss? | every auto skill and every mode of `max-qa`, `init`, `max-fast` and `max-test` | `bun bench/skills/routing.ts` |
 | Executed | Does an agent do the job better with the skill than without it? | every mode (older `qa/*` and standalone `max-qa` records keep their original names) | `bun bench/skills/exec/run.ts run` |
 
+## Current files and recorded coverage, 2027-01-02
+
+Only `eli10` was run on January 2. The other rows describe earlier records.
+
+| Item | State |
+| --- | --- |
+| [routing-cases.json](routing-cases.json) | 33 units, 178 requests |
+| [results/routing.json](results/routing.json) | 166 of 166 passed, `claude-opus-5-5`, dated 2026-12-16. Later than the dated records below, which describe earlier contents of this file |
+| [dogfood-routing.json](results/dogfood-routing.json), [verify-routing.json](results/verify-routing.json) | 4 of 4 each; with `routing.json` they cover 170 current requests, excluding four retired `eli5` rows |
+| [eli10-routing.json](results/eli10-routing.json) | 8 of 8 passed on OmO 5.1.211 with `cpa/claude-opus-5-6` (112,545 tokens, 19 seconds). Five requests selected `eli10`; three near misses selected other skills. |
+| [max-routing.json](results/max-routing.json) | 53 of 55, 2026-12-13 |
+| [results/exec.json](results/exec.json) | 88 cells over 15 unit names, including the older `qa/*` names |
+
+- A pass applies to the host, model and skill text of that run. It is not rerun when they change;
+  [core-skills.test.ts](../../test/core-skills.test.ts) reads the five routing files for coverage of cases.
+- `exec.json` has no agent run for the `herdr`, `orchestrations`, `swarm`, `max-eval`, `init/verify`,
+  `max-qa/checklist`, `max-qa/council`, `max-test/dogfood` or `max-test/fdd` folders. `qa/*` records are of
+  the older skills, not a score for today's `max-*` text.
+- The `swarm` answer key changed in the uncommitted tree (`second` is now `lead`, not
+  `new-stronger-worker`; see [grade.ts](exec/swarm/grade.ts)). Calibrate it again before trusting a verdict.
+
+What the commands write:
+
+- `routing.ts` without `--out` on a full run rewrites `results/routing.json`. `--regrade [--file <record>]`
+  re-validates a saved record's answers and rewrites that file (default `routing.json`).
+- `exec/run.ts run` with no unit names runs every unit (model spend). It merges into `results/exec.json`,
+  replacing cells with the same unit and arm; the file's `omo` field then names the latest host, not
+  necessarily the host of older cells.
+- `exec/run.ts regrade <dir>` rewrites `results/exec.json` from kept workspaces. `calibrate [unit...]`
+  calls no model.
+
+Related: [first-principles bench](../intelligence-principles.md), [TX routing replay](../../docs/tx-dogfood.md),
+[verified autonomy plan](../../docs/verified-autonomy-plan.md).
+
 ## Bounded verification exercise (max-build and max-qa)
 
 This is a behavior check, not a routing score. In a disposable checkout
@@ -142,7 +176,7 @@ tool calls. `run.ts blind <dir>` writes each run's diff under a shuffled id for 
 
 ## Record: 2026-12-17, the slop gate without a skill
 
-Same unit, host and model. `base+gate` is the plain request with no bundled skill and the omo-mods
+Same unit, host and model. `base+gate` is the plain request with no bundled skill and the agent-mods
 `slop` module loaded from this checkout (`--arms base --label gate`).
 
 | Arm | checks per run | sum | no added comments | median tokens | median time |
@@ -393,7 +427,7 @@ diff only. Rules were registered in `ablation/study.json` before each study ran.
 | Study | Task | A full | B domain-only | C minimal | Files under test opened |
 | --- | --- | --- | --- | --- | --- |
 | 1 | add a bundled skill (11 probes) | 16, 15, 16 | 16, 16, 16 | 16, 16, 15 | CONTRIBUTING.md (2 runs), docs/skills-validation.md (1) |
-| 2 | `omo-mods model-blacklist` command (15 probes) | 20, 20, 20 | 20, 20, 20 | 20, 19, 20 | CONTRIBUTING.md (all 6 A and B runs) |
+| 2 | `agent-mods model-blacklist` command (15 probes) | 20, 20, 20 | 20, 20, 20 | 20, 19, 20 | CONTRIBUTING.md (all 6 A and B runs) |
 
 - Both studies: every median is equal, so both rules dropped their text. Deleted: 17 docs nothing linked to
   (study 1) and `docs/plans/bob-mini-stale-launcher.md` (study 2). CONTRIBUTING.md was kept by the owner's
