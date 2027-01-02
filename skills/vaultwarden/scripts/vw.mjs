@@ -432,8 +432,8 @@ function parseArgs(argv) {
   const opts = { _: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === "--reveal" || a === "--copy" || a === "--any-uri") opts[a.slice(2)] = true;
-    else if (a === "--url" || a === "--field" || a === "--clear-after") opts[a.slice(2)] = argv[++i];
+    if (["--reveal", "--copy", "--any-uri"].includes(a)) opts[a.slice(2)] = true;
+    else if (["--url", "--field", "--clear-after"].includes(a)) opts[a.slice(2)] = argv[++i];
     else opts._.push(a);
   }
   return opts;
@@ -441,36 +441,33 @@ function parseArgs(argv) {
 
 const USAGE = "usage: vw.mjs status | ensure | search <query> [--url <url>] | get <name|id> [--url <url>] [--any-uri] [--field username|password|totp|uri] [--reveal|--copy [--clear-after <s>]] | sync | lock | configure <server-url> | setup | unlock | forget";
 
-async function main(argv) {
-  const opts = parseArgs(argv);
+async function dispatch(opts) {
   const [cmd, arg] = opts._;
-  let out;
-  switch (cmd) {
-    case "status": out = await status(); break;
-    case "ensure": out = await ensure(); break;
-    case "setup": out = await setup(); break;
-    case "unlock": out = await unlock(); break;
-    case "sync": out = await sync(); break;
-    case "lock": out = await lock(); break;
-    case "forget": out = await forget(); break;
-    case "configure": out = arg ? await configure(arg) : fail("invalid_input", USAGE); break;
-    case "search": out = await search(arg, { url: opts.url }); break;
-    case "get": {
-      const login = await getLogin(arg, { url: opts.url, anyUri: opts["any-uri"] });
-      if (!login.ok) { out = login; break; }
-      const field = opts.field;
-      const value = field === "username" ? login.username : field === "password" ? login.password : field === "totp" ? login.totp : field === "uri" ? login.uris[0] ?? null : undefined;
-      if (field && value === undefined) { out = fail("invalid_input", USAGE); break; }
-      if (field && value === null) { out = fail("no_field", "This login has no " + field + "."); break; }
-      if (field && opts.copy) { out = await copyWithClear(value, Number(opts["clear-after"] ?? 45)); break; }
-      if (field && (field === "username" || field === "uri" || opts.reveal)) { process.stdout.write(value + "\n"); return 0; }
-      if (field) { out = fail("hidden", "Secret fields print only with --reveal (pipe it) or --copy."); break; }
-      const { password, totp, ...visible } = login;
-      out = { ...visible, password: password ? "<hidden>" : null, totp: totp ? "<hidden>" : null };
-      break;
-    }
-    default: out = fail("invalid_input", USAGE);
+  const commands = { status, ensure, setup, unlock, sync, lock, forget };
+  if (Object.hasOwn(commands, cmd)) return commands[cmd]();
+  if (cmd === "configure" && arg) return configure(arg);
+  if (cmd === "search") return search(arg, { url: opts.url });
+  if (cmd !== "get") return fail("invalid_input", USAGE);
+
+  const login = await getLogin(arg, { url: opts.url, anyUri: opts["any-uri"] });
+  if (!login.ok) return login;
+  const { field } = opts;
+  if (!field) {
+    const { password, totp, ...visible } = login;
+    return { ...visible, password: password ? "<hidden>" : null, totp: totp ? "<hidden>" : null };
   }
+  if (!["username", "password", "totp", "uri"].includes(field)) return fail("invalid_input", USAGE);
+  const value = field === "uri" ? login.uris[0] ?? null : login[field];
+  if (value === undefined) return fail("invalid_input", USAGE);
+  if (value === null) return fail("no_field", "This login has no " + field + ".");
+  if (opts.copy) return copyWithClear(value, Number(opts["clear-after"] ?? 45));
+  if (field === "username" || field === "uri" || opts.reveal) return String(value);
+  return fail("hidden", "Secret fields print only with --reveal (pipe it) or --copy.");
+}
+
+async function main(argv) {
+  const out = await dispatch(parseArgs(argv));
+  if (typeof out === "string") { process.stdout.write(out + "\n"); return 0; }
   process.stdout.write(JSON.stringify(out, null, 2) + "\n");
   return out.ok ? 0 : out.status === "needs_user" ? 3 : 1;
 }
