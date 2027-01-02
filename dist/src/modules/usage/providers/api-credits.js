@@ -2,6 +2,7 @@ import { isRecord, num } from "../../../shared/data.js";
 import { consoleBudgetFor, readConsoleCache, openCodePlanFor } from "./console.js";
 import { CURSOR_PROVIDER, readCursorUsage } from "./cursor.js";
 import { readOpenAiUsage } from "./openai.js";
+import { fetchUsageJson } from "./http.js";
 function consoleCache(context) {
     return context?.cachePath ? readConsoleCache(context.cachePath) : { version: 1 };
 }
@@ -34,13 +35,8 @@ export function parseOpenCodeGo(body, now) {
     return { windows, subLimits: [], models: [], plan: "OpenCode Go", tier: windows.some((w) => w.usedPercent >= 100) ? "exhausted" : "included" };
 }
 async function getJson(url, key, signal) {
-    const response = await fetch(url, {
-        headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
-        ...(signal ? { signal } : {}),
-    });
-    if (!response.ok)
-        throw new Error(`credits endpoint returned HTTP ${response.status}`);
-    return response.json();
+    const headers = { Authorization: `Bearer ${key}`, Accept: "application/json" };
+    return fetchUsageJson(url, { headers }, signal, "credits");
 }
 export function parseOpenRouter(keyInfo, credits) {
     const data = isRecord(keyInfo) && isRecord(keyInfo.data) ? keyInfo.data : {};

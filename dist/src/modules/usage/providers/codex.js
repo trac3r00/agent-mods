@@ -1,5 +1,6 @@
 import { isRecord, num } from "../../../shared/data.js";
 import { safeLabel } from "../util.js";
+import { fetchUsageJson } from "./http.js";
 export const WHAM_USAGE_URL = "https://chatgpt.com/backend-api/wham/usage";
 export function windowKindForSeconds(seconds) {
     if (seconds === undefined)
@@ -141,11 +142,5 @@ export function whamHeaders(token) {
     return headers;
 }
 export async function fetchWhamUsage(token, signal) {
-    const response = await fetch(WHAM_USAGE_URL, {
-        headers: whamHeaders(token),
-        ...(signal ? { signal } : {}),
-    });
-    if (!response.ok)
-        throw new Error(`usage endpoint returned HTTP ${response.status}`);
-    return response.json();
+    return fetchUsageJson(WHAM_USAGE_URL, { headers: whamHeaders(token) }, signal);
 }

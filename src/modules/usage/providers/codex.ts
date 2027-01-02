@@ -1,6 +1,7 @@
 import type { AccountUsage, CreditsInfo, ModelAvailability, UsageWindow, WindowKind } from "../types.ts";
 import { isRecord, num } from "../../../shared/data.ts";
 import { safeLabel } from "../util.ts";
+import { fetchUsageJson } from "./http.ts";
 
 export const WHAM_USAGE_URL = "https://chatgpt.com/backend-api/wham/usage";
 
@@ -137,10 +138,5 @@ export function whamHeaders(token: string): Record<string, string> {
 }
 
 export async function fetchWhamUsage(token: string, signal?: AbortSignal): Promise<unknown> {
-	const response = await fetch(WHAM_USAGE_URL, {
-		headers: whamHeaders(token),
-		...(signal ? { signal } : {}),
-	});
-	if (!response.ok) throw new Error(`usage endpoint returned HTTP ${response.status}`);
-	return response.json();
+	return fetchUsageJson(WHAM_USAGE_URL, { headers: whamHeaders(token) }, signal);
 }

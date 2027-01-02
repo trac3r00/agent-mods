@@ -1,5 +1,6 @@
 import type { AccountUsage, CreditsInfo, UsageWindow, WindowKind } from "../types.ts";
 import { isRecord, num } from "../../../shared/data.ts";
+import { fetchUsageJson } from "./http.ts";
 
 export const CURSOR_PROVIDER = "cursor";
 export const CURSOR_USAGE_URL = "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage";
@@ -131,19 +132,13 @@ export function parseCursorUsage(period: unknown, plan: unknown): Reading {
 }
 
 async function connectJson(url: string, accessToken: string, signal?: AbortSignal): Promise<unknown> {
-	const response = await fetch(url, {
-		method: "POST",
-		headers: {
-			Authorization: `Bearer ${accessToken}`,
-			"Content-Type": "application/json",
-			"Connect-Protocol-Version": "1",
-			Accept: "application/json",
-		},
-		body: "{}",
-		...(signal ? { signal } : {}),
-	});
-	if (!response.ok) throw new Error(`Cursor usage endpoint returned HTTP ${response.status}`);
-	return response.json();
+	const headers = {
+		Authorization: `Bearer ${accessToken}`,
+		"Content-Type": "application/json",
+		"Connect-Protocol-Version": "1",
+		Accept: "application/json",
+	};
+	return fetchUsageJson(url, { method: "POST", headers, body: "{}" }, signal, "Cursor usage");
 }
 
 export async function readCursorUsage(accessToken: string, signal?: AbortSignal): Promise<Reading> {

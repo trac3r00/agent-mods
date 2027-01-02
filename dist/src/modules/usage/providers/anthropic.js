@@ -1,5 +1,6 @@
 import { isRecord, num } from "../../../shared/data.js";
 import { safeLabel } from "../util.js";
+import { fetchUsageJson } from "./http.js";
 export const ANTHROPIC_USAGE_URL = "https://api.anthropic.com/api/oauth/usage";
 const CLAUDE_VERSION = "2.1.280";
 export function parseAnthropicResetGrants(body) {
@@ -33,18 +34,9 @@ export function parseAnthropicResetGrants(body) {
     return grants;
 }
 export async function fetchAnthropicResetGrants(token, signal) {
-    const response = await fetch(`${ANTHROPIC_USAGE_URL}?cedar_ember=1&skip_spend=1`, {
-        headers: {
-            Authorization: `Bearer ${token}`,
-            "anthropic-beta": "oauth-2025-04-20",
-            Accept: "application/json",
-            "User-Agent": `claude-cli/${CLAUDE_VERSION} (external, cli)`,
-        },
-        ...(signal ? { signal } : {}),
-    });
-    if (!response.ok)
-        throw new Error(`reset grants endpoint returned HTTP ${response.status}`);
-    const grants = parseAnthropicResetGrants(await response.json());
+    const headers = { ...anthropicUsageHeaders(token), "User-Agent": `claude-cli/${CLAUDE_VERSION} (external, cli)` };
+    const body = await fetchUsageJson(`${ANTHROPIC_USAGE_URL}?cedar_ember=1&skip_spend=1`, { headers }, signal, "reset grants");
+    const grants = parseAnthropicResetGrants(body);
     if (!grants)
         throw new Error("malformed reset grants response");
     return grants;
@@ -217,11 +209,5 @@ export function anthropicUsageHeaders(token) {
     return { Authorization: `Bearer ${token}`, "anthropic-beta": "oauth-2025-04-20", Accept: "application/json", "User-Agent": `claude-code/${CLAUDE_VERSION}` };
 }
 export async function fetchAnthropicUsage(token, signal) {
-    const response = await fetch(ANTHROPIC_USAGE_URL, {
-        headers: anthropicUsageHeaders(token),
-        ...(signal ? { signal } : {}),
-    });
-    if (!response.ok)
-        throw new Error(`usage endpoint returned HTTP ${response.status}`);
-    return response.json();
+    return fetchUsageJson(ANTHROPIC_USAGE_URL, { headers: anthropicUsageHeaders(token) }, signal);
 }

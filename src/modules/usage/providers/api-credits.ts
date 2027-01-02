@@ -3,6 +3,7 @@ import { isRecord, num } from "../../../shared/data.ts";
 import { consoleBudgetFor, readConsoleCache, openCodePlanFor, type ConsoleCache } from "./console.ts";
 import { CURSOR_PROVIDER, readCursorUsage } from "./cursor.ts";
 import { readOpenAiUsage } from "./openai.ts";
+import { fetchUsageJson } from "./http.ts";
 
 export interface ApiCreditReadContext {
 	/** The usage store's Console cache; absent in direct reader tests. */
@@ -51,12 +52,8 @@ export function parseOpenCodeGo(body: unknown, now: number): Omit<AccountUsage, 
 }
 
 async function getJson(url: string, key: string, signal?: AbortSignal): Promise<unknown> {
-	const response = await fetch(url, {
-		headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
-		...(signal ? { signal } : {}),
-	});
-	if (!response.ok) throw new Error(`credits endpoint returned HTTP ${response.status}`);
-	return response.json();
+	const headers = { Authorization: `Bearer ${key}`, Accept: "application/json" };
+	return fetchUsageJson(url, { headers }, signal, "credits");
 }
 
 export function parseOpenRouter(keyInfo: unknown, credits: unknown): Omit<AccountUsage, "provider" | "account" | "label" | "source" | "fetchedAt"> {
