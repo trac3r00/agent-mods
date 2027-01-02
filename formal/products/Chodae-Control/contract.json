@@ -1,0 +1,8 @@
+{
+  "sources": [
+    "src/inject/inject.js",
+    "src/inject/inject.css"
+  ],
+  "model": "formal/products/Chodae-Control/contract.tla.ts",
+  "property": "ReviewBeforeSave"
+}
