@@ -42,6 +42,13 @@ far as is cheap, and state where it stopped:
 4. Ran real code that fails loudly if the fact is wrong
 5. Reproduced it in the running app
 
+For a staged migration, track both remaining old uses and shortcuts that
+make the count fall without preserving behavior. A missing call replaced
+by an unconditional success isn't a migration. Lock the public contract and
+an error case first. Shrink the exception list per slice; don't remove a
+compatibility path while supported callers still need it. See
+[Justin Poehnelt's migration experiment](https://justin.poehnelt.com/posts/finishing-agent-migrations-ast-grep/).
+
 ## 5. Rigor by door & autonomy slider
 
 - **One-way door:** public interfaces, data shapes, schemas, migrations,
@@ -134,6 +141,15 @@ nor discarding existing work.
 Each row: decision, options considered, evidence that decided it, reversible or
 not. Keep it in the contract (the ledger file at M/L); surface
 outcome-changing rows in the report.
+
+For a choice the user didn't specify, distinguish their requirement from
+your inference. Record the rejected option and who can reverse it when the
+choice changes an interface, stored data or the user's next action. A draft
+is not a settled decision. For example, a retry button doesn't imply consent
+to resubmit automatically. Skip private implementation details. This uses
+[Thariq's decision prompt](https://x.com/trq212/status/2136923689232855137)
+and [Matt Pocock's trial](https://github.com/mattpocock/skills/pull/1622),
+not the trial's publishing or merge policy.
 
 When a design choice is disputed, try this brief:
 

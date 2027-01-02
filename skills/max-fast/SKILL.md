@@ -2,7 +2,7 @@
 name: max-fast
 description: "Speed up code or shrink it without breaking behavior. Use for latency, throughput or deleting half the code. Not for slow tests or CI (max-test)."
 metadata:
-  version: "1.7.0"
+  version: "1.8.0"
   status: "1.0 speed benchmark only; new selection behavior not yet compared"
 ---
 

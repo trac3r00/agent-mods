@@ -17,8 +17,13 @@ requests, turns and tokens down without skipping any proof.
 - **Canonical cells.** recon, build, fix, report + panel, apply (SKILL.md
   Phases 4 and 6). Split a cell only where an output must be judged.
 - **Recover by cause.** For a missing tool or quota limit, try an authorized
-  equivalent. A denial is final. If a write times out, inspect its target
-  before retrying.
+  equivalent. A denial is final. After a timeout or interruption, keep the
+  operation ID and distinguish **never started**, **pending**, **confirmed**
+  and **outcome unknown**. A missing result isn't a failed write. Check the
+  job and the destination; a remote job can still be running even if its
+  output isn't visible yet. Reuse a confirmed result, wait for a pending one,
+  and retry only a safe, authorized missing step. With no reliable readback,
+  don't replay a consequential action. See the [interruption study](https://arxiv.org/abs/2612.46686).
 - **Verify in one pass.** Run each ladder rung that is ready in one cell:
   diagnostics, tests, property run, grader or render metrics.
 - **Look only when looking decides.** For UI, measure layout, overflow, names

@@ -2,7 +2,7 @@
 name: max-qa
 description: "QA products, audit answers, run a model council. Use for dogfooding, acceptance, release checks, false claims or 'council'. Not for writing tests (max-test)."
 metadata:
-  version: "2.5.0"
+  version: "2.6.0"
   status: "unbenchmarked"
 ---
 

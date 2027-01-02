@@ -28,6 +28,12 @@ Unknown:               <what the report leaves out: version, size, timing>
 An unknown that could change the result becomes a factor in step 3. Ask the
 reporter only when no run can settle it.
 
+Keep a suggested cause separate from observations. Before adopting it, name
+one alternative and the observation that distinguishes them. For “the SMS
+vendor dropped the message”, first check whether this order ever produced
+an outbound request. Don't demote a confirmed trace to a guess or expand a
+report-only request into a fix. See [symptoms before hypotheses](https://www.threads.com/@choi.openai/post/DhriUGUD8mB).
+
 ## 2. Replay it through the same entrance
 
 Run those steps on the code that still has the bug, through the command, page or
@@ -90,6 +96,12 @@ browser or a device stay few: the reported one and those only that surface can s
    The reported case has to catch it.
 3. Repeat the reported steps by hand on the real product and look at the result
    the person would look at.
+4. If an earlier check passed on the broken version, explain why. Was the
+   path never run, did a substitute behave differently, or did the test
+   repeat the same wrong assumption? Derive the expected result independently
+   and show the revised check rejects the old failure but accepts the healthy
+   neighbor. For an audit, identify the gap without changing tests.
+   See [Addy Osmani on escaped bugs](https://x.com/addyosmani/status/2138534760326774900).
 
 ```text
 Report:       <one line, with its source>

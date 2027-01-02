@@ -32,6 +32,9 @@ Testing alone does not authorize changing product behavior.
    test result before acting. Verify this action produced the expected delta,
    not merely that an old file, cached response or prior record already exists.
    Use an isolated destination or task-specific marker when appropriate.
+   For a shared or bulk operation, name the changes that **must** happen,
+   those that **may** happen, and a nearby record that must stay untouched.
+   Capture that baseline before the action, not after discovering a surprise.
 4. Use representative local fixtures or an authorized test account/environment.
    Keep fixtures distinct from production data. Stop before an external write,
    purchase, send, deploy, or destructive step unless this session authorizes it.
@@ -67,6 +70,12 @@ UI. Record missing tool access as a limitation.
 3. Check the resulting data independently. Reopen, reload, restart, reimport,
    or consume the artifact through another supported path when durability or
    interoperability is part of the job. A toast alone does not prove persistence.
+   Compare the observed changes with both lists before cleanup. Fail a missing
+   required change or an extra change outside the allowed set. For example,
+   cancelling booking A may append an audit entry, but must not cancel B.
+   A second attempt must not issue a second refund. Use a sandbox; don't
+   reenact real payments. If only A is observable, report the isolation check
+   as unverified. Adapted from [AppWorld's state comparison](https://arxiv.org/abs/2407.18901).
    Reopening through the same product may share an exporter/importer defect;
    it proves only the observed round-trip. For correctness or interoperability,
    compare with specification-derived fixture values or an independent supported

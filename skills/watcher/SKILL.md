@@ -3,7 +3,7 @@ name: watcher
 description: "Supervise delegated OmO work while the user is away; fixes ship as CI-watched PRs. Use when continuation is delegated. Not for process lists (herdr)."
 compatibility: "Instruction-only supervisor. Needs python3, git, and gh for PR delivery; Herdr and agent-mods runner inventory are optional and reported when absent."
 metadata:
-  version: "2.3.0"
+  version: "2.4.0"
   evaluation: "scanner fixture-tested; unattended procedure scenario-checked; no long unattended run measured"
 ---
 
@@ -81,7 +81,7 @@ attribution) before saying all is well.
 | `idle` | Herdr pane `idle`/`done` | leave it unless the user asked it to continue |
 | `blocked` | Herdr `blocked`, or the session waits for an answer | read the prompt first; answer only within existing authorization |
 | `stalled` | live session, no activity past the threshold (20 min default; `--stalled-minutes N`) | read the pane; interrupt only a loop; resume the same session |
-| `failed` | error text in the last reply, or a down runner | check quota/auth, then retry the same session; never switch accounts silently |
+| `failed` | error text in the last reply, or a down runner | reconcile unfinished actions below, then check quota/auth; never switch accounts silently |
 | `unattributed` | recent transcript, no matching process (shared RPC host or non-Herdr session) | observe; do not resume merely because no process matched |
 | `orphaned` | no live process and 20 min-48 h since activity | resume only if its work is unfinished; otherwise leave it |
 | `unknown` | live process with no readable transcript | inspect the process or pane; do not kill it |
@@ -108,6 +108,15 @@ attribution is directory-level only, so read each pane.
 | An existing job will produce the answer | Subscribe to its completion event, keep the handle, work on independent tasks. Yield only when that event is the next needed input. |
 | Action needs new authorization, identity, login, or an irreversible choice | Leave it pending; continue everything that doesn't depend on it. |
 | No independent work or observable resume channel remains | Deliver completed work and a precise blocker ledger. No fake completion, no idle retry loop. |
+
+Before any retry or resume, distinguish a failed **session** from the
+outcome of its last action. A lost connection after submitting a job
+can leave it running. Pass its ID and status into the handoff: reuse a
+confirmed result, watch a pending job, retry only proven missing work
+within scope. An empty destination alone doesn't prove the job stopped.
+If status is unavailable, record `outcome unknown`, don't repeat the
+effect, and continue independent work. See [interrupted calls](https://arxiv.org/abs/2612.46686)
+and [durable execution](https://martinfowler.com/articles/durable-execution-agents.html).
 
 Check quota and auth before retrying an unfinished session. Answer only
 questions the user's instruction covers exactly. Keep environment repairs

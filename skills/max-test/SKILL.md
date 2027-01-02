@@ -2,7 +2,7 @@
 name: max-test
 description: "Run, write or harden tests. Use for test suites, reported bugs, regressions, invariants, fuzzing or slow CI. Not for user-journey QA (max-qa)."
 metadata:
-  version: "1.9.0"
+  version: "1.10.0"
   status: "1.0 bugs tied baseline; new selection behavior not yet compared"
 ---
 

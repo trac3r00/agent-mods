@@ -2,7 +2,7 @@
 name: max-build
 description: "Build and verify products from kickoff through deployment. Use for project setup, features or service rollout. Not for QA alone (max-qa)."
 metadata:
-  version: "2.18.0"
+  version: "2.20.0"
   status: "unbenchmarked"
 ---
 
@@ -74,14 +74,14 @@ schema, auth and migration changes as decisions, not incidental cleanup.
 ### Choose the work and references
 
 Read [native.md](references/native.md). State size, budget and references
-in one line. Read matching sections under `references/` with project files.
-Revisit as evidence changes.
+in one line. Read relevant sections with project files. Revisit as needed.
 
 | Decision | Read |
 | --- | --- |
 | Terse or doubtful intent, before asking; past failures or reverts | intent.md; history-memory.md |
 | Maintenance prompts, retention, slop or comments | [maintenance.md](references/maintenance.md) |
-| Prompt examples, context reset, feature trace or coordination brief | field-notes.md |
+| Prompt examples, feature trace, context reset | field-notes.md |
+| Terms, dictation, CHOI's tips | Korean: prompt-cards.md; English: prompt-cards-en.md |
 | Competing designs or a doubtful premise | intent.md §2 (First principles) |
 | Design trade-off, learning prototype, irreversible choice or multi-screen product | judgment.md; finished-product.md |
 | UI layout and interaction; TUI, debugging, refactoring, data, Git or loops | ui-probe.md; embedded-playbooks.md |

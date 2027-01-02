@@ -133,6 +133,13 @@ Faster:
 3. Stop when the gate passes at the target, or when the remaining cost is traced
    to work the invariant requires. Name that limiter with its measurement.
 
+Before calling a result a ceiling, ask [why not twice as fast?](https://github.com/cursor/plugins/blob/main/pstack/skills/principle-explain-the-number/SKILL.md)
+Profile separately from the timed run. If 80 ms of a 100 ms request must
+remain on the critical path, even eliminating the other 20 ms gives at most
+1.25× for that design. Don't add overlapping waits or mistake the load
+generator's limit for the product's. If the 80 ms can move or overlap, test
+that assumption or report the bound as conditional, not a physical limit.
+
 Smaller:
 
 For code, try [Gabriel's simplification exercise](https://x.com/gabriel1/status/2129588890600423774):

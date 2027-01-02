@@ -7,10 +7,33 @@ It does not start the work.
 
 For a repository audit, use [maintenance.md](maintenance.md). For a review
 experiment, skill inventory, context reset, feature trace or QA plan, use
-[field-notes.md](field-notes.md). Adapt just the relevant example, in the
-user's language. Do not run it, inspect private history or invoke another skill.
+[field-notes.md](field-notes.md). Do not run an example, inspect private
+history or invoke another skill.
+
+## Choose the output language
+
+Follow the requested output language first. Otherwise use the language of
+the user's instruction, not the command, quoted material or technical terms.
+For mixed input with no clear preference, use the conversation language.
+Write natural phrasing and labels in that language. Preserve identifiers,
+literal UI text, numbers, negations and limits on what the agent may do.
+
+For unfamiliar terms, dictation or a tip from CHOI's thread, load only the
+relevant card in [English](prompt-cards-en.md) or [Korean](prompt-cards.md).
+`tip 9` and `9번` select the same idea, not the output language. A number
+in the task such as “9 orders” isn't a tip request. Adapt the idea to the
+actual task; never import the example's fictional facts. For other languages
+adapt one edition. Read both only if needed for bilingual output or comparison.
 
 ## Collect before asking
+
+For a non-code idea, use the supplied material instead of running a repository
+probe. If the user can't name the problem, contrast plausible meanings by
+what they would see. For “the button feels slow”, does it take time to show
+the tap, or to finish saving? Keep the original observation in the rewrite.
+Don't silently choose optimistic updates if the request only needs feedback.
+Borrow a term from another field only if it changes the request; name where
+the analogy breaks. If asked for terminology, include a plain example of each.
 
 1. `node <skill-dir>/scripts/harness.mjs existing "<idea in English words>"` lists
    parts that may already do the job. Open the likely ones. The request then says
@@ -22,6 +45,12 @@ user's language. Do not run it, inspect private history or invoke another skill.
    it, the usual answer is right and the request can stay short.
 
 ## Fill only what changes the answer
+
+For “deeper”, not “more”, use [Sharpen](judgment.md#2-sharpen-deeper-not-bigger).
+Keep the deliverable fixed. Separate a testable **finish condition** from the
+**evidence** to return: “all ten opens under one second” versus “show all ten
+timings”. Preserve an explicit method or limit. A guessed cause belongs under
+assumptions, after the symptom, not in the task as a foregone conclusion.
 
 | Part | Ask yourself | Weak | Strong |
 | --- | --- | --- | --- |
@@ -46,13 +75,19 @@ the project files already state. They take room and change little.
 ## Ask the user
 
 Fill what the files answer. Ask at most three questions, only where two answers lead
-to different work, each with your recommended answer first. Unanswered parts go into
+to different work, each with your recommended answer first. Ask only independent
+questions together: whether reservations need deposits comes before choosing
+a refund window. Skip it if the first answer rules it out. See
+[Matt Pocock's interview rounds](https://github.com/mattpocock/skills/blob/main/skills/productivity/grilling/SKILL.md).
+Unanswered parts go into
 the request as `Assumed:` lines, not as facts.
 
 ## Output
 
-One fenced `text` block in the user's language, ready to paste, with only the parts
-that carry something:
+Return one paste-ready `text` block per requested language, with only the
+parts that carry something. If both languages are requested, keep the same
+task, acceptance criteria and permissions in each. The labels below are
+examples, not mandatory English headings:
 
 ```text
 <the result, in one or two sentences, in the user's own words where they were exact>
@@ -68,8 +103,9 @@ Do not: ...
 Assumed: ...
 ```
 
-Under it, one line: the usual answer this request rules out, and the part that rules
-it out, or that the usual answer is right here. Then stop. The user sends it, or says go.
+After the block(s), briefly explain which usual answer the request rules
+out and why, or why the usual answer fits. Omit this for prompt-only requests.
+Then stop. The user sends it, or says go.
 
 Check it by reading the block as a stranger. If another project could send it
 unchanged, the part that makes it theirs is missing.
