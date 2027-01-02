@@ -1,6 +1,5 @@
-import { join } from "node:path";
 import { isRecord, readJson, writeJsonAtomic } from "../../shared/data.ts";
-import { dashboardDir } from "./config.ts";
+import { dashboardPanePath } from "./config.ts";
 import type { RosterDag } from "./dags.ts";
 import { type BackgroundJob, jobFailed } from "./jobs.ts";
 import type { RosterAgent, RosterRunner } from "./roster.ts";
@@ -18,7 +17,7 @@ export class DashboardNotifications {
 	private readonly path: string;
 
 	constructor(dataDir: string, owner: string, sessionId: string) {
-		this.path = join(dashboardDir(dataDir), "notifications", `${owner.replace(/[^\w.-]/g, "_")}.json`);
+		this.path = dashboardPanePath(dataDir, "notifications", owner);
 		const raw = readJson<unknown>(this.path, undefined);
 		if (isRecord(raw) && raw.sessionId === sessionId) {
 			if (Array.isArray(raw.seen)) for (const key of raw.seen) if (typeof key === "string") this.seen.add(key);

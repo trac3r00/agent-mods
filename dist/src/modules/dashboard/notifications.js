@@ -1,6 +1,5 @@
-import { join } from "node:path";
 import { isRecord, readJson, writeJsonAtomic } from "../../shared/data.js";
-import { dashboardDir } from "./config.js";
+import { dashboardPanePath } from "./config.js";
 import { jobFailed } from "./jobs.js";
 /** Durable receipts prevent reloads and polling from repeating completion notifications. */
 export class DashboardNotifications {
@@ -8,7 +7,7 @@ export class DashboardNotifications {
     runners = new Set();
     path;
     constructor(dataDir, owner, sessionId) {
-        this.path = join(dashboardDir(dataDir), "notifications", `${owner.replace(/[^\w.-]/g, "_")}.json`);
+        this.path = dashboardPanePath(dataDir, "notifications", owner);
         const raw = readJson(this.path, undefined);
         if (isRecord(raw) && raw.sessionId === sessionId) {
             if (Array.isArray(raw.seen))

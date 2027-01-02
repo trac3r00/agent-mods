@@ -1,6 +1,6 @@
 import { basename, join } from "node:path";
 import { isRecord, readJson, writeJsonAtomic } from "../../shared/data.js";
-import { dashboardDir } from "./config.js";
+import { dashboardPanePath } from "./config.js";
 import { THINKING_LEVELS } from "./requests.js";
 /** Never copy declaration objects: they can contain credentials, headers and process environment. */
 function mcpItem(name, raw, source, trusted = true) {
@@ -97,5 +97,5 @@ export function pluginsSnapshot(pi, ctx, model = ctx.model, inventory) {
     };
 }
 export function writePlugins(dataDir, pane, snapshot) {
-    writeJsonAtomic(join(dashboardDir(dataDir), "plugins", `${pane.replace(/[^\w.-]/g, "_")}.json`), snapshot);
+    writeJsonAtomic(dashboardPanePath(dataDir, "plugins", pane), snapshot);
 }

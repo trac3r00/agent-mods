@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync, watch, type FSWatcher } from "node:
 import { basename, dirname, join } from "node:path";
 import { isRecord, readJson, writeJsonAtomic } from "../../shared/data.ts";
 import { safeInterval } from "../../shared/timers.ts";
-import { dashboardDir } from "./config.ts";
+import { dashboardPanePath } from "./config.ts";
 import { sessionIdentityPath } from "../usage/store.ts";
 
 import type { TodoPhase } from "./log.ts";
@@ -138,15 +138,11 @@ export function followGoalHud(sessionDir: string, sessionId: string, changed: ()
 	};
 }
 
-function hudPath(dataDir: string, ownerPane: string): string {
-	return join(dashboardDir(dataDir), "hud", `${ownerPane.replace(/[^\w.-]/g, "_")}.json`);
-}
-
 export function writeHud(dataDir: string, ownerPane: string, hud: HudSnapshot): void {
-	writeJsonAtomic(hudPath(dataDir, ownerPane), hud);
+	writeJsonAtomic(dashboardPanePath(dataDir, "hud", ownerPane), hud);
 }
 
 export function readHud(dataDir: string, ownerPane: string): HudSnapshot | undefined {
-	const raw = readJson<unknown>(hudPath(dataDir, ownerPane), undefined);
+	const raw = readJson<unknown>(dashboardPanePath(dataDir, "hud", ownerPane), undefined);
 	return isRecord(raw) && isRecord(raw.statuses) && typeof raw.updatedAt === "number" ? (raw as unknown as HudSnapshot) : undefined;
 }

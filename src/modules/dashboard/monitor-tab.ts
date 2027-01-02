@@ -1,7 +1,6 @@
-import { join } from "node:path";
 import { defaultCoreExec, type CoreExec, parseAppLs } from "../../shared/herdr-core.ts";
 import { isRecord, readJson, writeJsonAtomic } from "../../shared/data.ts";
-import { dashboardDir } from "./config.ts";
+import { dashboardPanePath } from "./config.ts";
 import { agentLabel, type SubagentView } from "./render.ts";
 
 /** Native agent tabs for syncAgentPanes: an omo-agent-view tab per subagent in the owner's space, no process of its own. */
@@ -18,7 +17,7 @@ async function appDo(exec: CoreExec, name: string, args: Record<string, unknown>
 }
 
 export function nativeAgentTabs(owner: string, exec: CoreExec = defaultCoreExec, dataDir?: string): NativeAgentTabs {
-	const statePath = dataDir ? join(dashboardDir(dataDir), "native-agents", `${owner.replace(/[^\w.-]/g, "_")}.json`) : undefined;
+	const statePath = dataDir ? dashboardPanePath(dataDir, "native-agents", owner) : undefined;
 	return {
 		async open(taskId, label) {
 			const listing = await exec("app", ["ls"]);
@@ -81,7 +80,7 @@ export async function openAgentMonitor(task: SubagentView, deps: {
 	catch { await deps.fallback(); return; }
 	const owner = parseAppLs(listing).find((pane) => pane.terminal === deps.owner);
 	if (!owner) { await deps.fallback(); return; }
-	const statePath = join(dashboardDir(deps.dataDir), "native-agents", `${deps.owner.replace(/[^\w.-]/g, "_")}.json`);
+	const statePath = dashboardPanePath(deps.dataDir, "native-agents", deps.owner);
 	const state = readJson<Record<string, unknown>>(statePath, {});
 	const tabs = new Map<string, string>();
 	const raw: unknown = JSON.parse(listing);

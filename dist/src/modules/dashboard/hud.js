@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync, watch } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { isRecord, readJson, writeJsonAtomic } from "../../shared/data.js";
 import { safeInterval } from "../../shared/timers.js";
-import { dashboardDir } from "./config.js";
+import { dashboardPanePath } from "./config.js";
 import { sessionIdentityPath } from "../usage/store.js";
 export function hudTotals(raw, requests) {
     const totals = {};
@@ -106,13 +106,10 @@ export function followGoalHud(sessionDir, sessionId, changed, pollMs = 250) {
         watcher?.close();
     };
 }
-function hudPath(dataDir, ownerPane) {
-    return join(dashboardDir(dataDir), "hud", `${ownerPane.replace(/[^\w.-]/g, "_")}.json`);
-}
 export function writeHud(dataDir, ownerPane, hud) {
-    writeJsonAtomic(hudPath(dataDir, ownerPane), hud);
+    writeJsonAtomic(dashboardPanePath(dataDir, "hud", ownerPane), hud);
 }
 export function readHud(dataDir, ownerPane) {
-    const raw = readJson(hudPath(dataDir, ownerPane), undefined);
+    const raw = readJson(dashboardPanePath(dataDir, "hud", ownerPane), undefined);
     return isRecord(raw) && isRecord(raw.statuses) && typeof raw.updatedAt === "number" ? raw : undefined;
 }

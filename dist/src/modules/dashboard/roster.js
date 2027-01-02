@@ -1,5 +1,4 @@
-import { join } from "node:path";
-import { dashboardDir, writeSnapshot } from "./config.js";
+import { dashboardPanePath, writeSnapshot } from "./config.js";
 import { todoProgress } from "./log.js";
 import { agentLabel } from "./render.js";
 /** Same fields and precedence as the former Agents roster, without terminal formatting. */
@@ -62,5 +61,5 @@ export function rosterRunners(rows) {
     }));
 }
 export function writeRoster(dataDir, ownerPane, snapshot) {
-    writeSnapshot(join(dashboardDir(dataDir), "roster", `${ownerPane.replace(/[^\w.-]/g, "_")}.json`), snapshot);
+    writeSnapshot(dashboardPanePath(dataDir, "roster", ownerPane), snapshot);
 }

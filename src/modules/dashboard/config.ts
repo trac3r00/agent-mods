@@ -75,10 +75,10 @@ export function writeDashboardConfig(dataDir: string, patch: Partial<DashboardCo
 	return next;
 }
 
-const safe = (ownerPane: string): string => ownerPane.replace(/[^\w.-]/g, "_");
+type PaneFolder = "owners" | "resume" | "agents" | "jobs" | "hud" | "plugins" | "roster" | "automations" | "feed-owners" | "native-agents" | "notifications";
 
-function ownerPath(dataDir: string, ownerPane: string): string {
-	return join(dashboardDir(dataDir), "owners", `${safe(ownerPane)}.json`);
+export function dashboardPanePath(dataDir: string, folder: PaneFolder, pane: string): string {
+	return join(dashboardDir(dataDir), folder, `${pane.replace(/[^\w.-]/g, "_")}.json`);
 }
 
 /** An unchanged snapshot is rewritten this often, so its file reappears if removed; the sidebar treats a hud older than 120 s as gone. */
@@ -97,14 +97,13 @@ export function writeSnapshot<T extends { updatedAt: number }>(path: string, doc
 	writeJsonAtomic(path, doc);
 }
 
-const resumePath = (dataDir: string, pane: string) => join(dashboardDir(dataDir), "resume", `${safe(pane)}.json`);
 const savedResume = new Map<string, string>();
 
 /** Not a heartbeat: keep the last saved conversation through a loss, outside the dead-owner sweep. */
 export function writeOwner(dataDir: string, ownerPane: string, owner: OwnerPointer, env: NodeJS.ProcessEnv = process.env): void {
-	writeSnapshot(ownerPath(dataDir, ownerPane), owner);
+	writeSnapshot(dashboardPanePath(dataDir, "owners", ownerPane), owner);
 	if (env.HC_TERMINAL_ID !== ownerPane || env.HERDR_PANE_ID) return;
-	const path = resumePath(dataDir, ownerPane);
+	const path = dashboardPanePath(dataDir, "resume", ownerPane);
 	const { sessionId, sessionFile, cwd, pid } = owner;
 	const saved = sessionFile && isAbsolute(sessionFile) && sessionFile.endsWith(".jsonl") && cwd && isAbsolute(cwd)
 		&& statSync(sessionFile, { throwIfNoEntry: false })?.isFile();
@@ -117,13 +116,13 @@ export function writeOwner(dataDir: string, ownerPane: string, owner: OwnerPoint
 }
 
 export function clearResume(dataDir: string, pane: string, pid: number): void {
-	const path = resumePath(dataDir, pane);
+	const path = dashboardPanePath(dataDir, "resume", pane);
 	savedResume.delete(path);
 	if (readJson<{ pid?: number } | null>(path, null)?.pid === pid) rmSync(path, { force: true });
 }
 
 export function readOwner(dataDir: string, ownerPane: string): OwnerPointer | undefined {
-	const raw = readJson<unknown>(ownerPath(dataDir, ownerPane), undefined);
+	const raw = readJson<unknown>(dashboardPanePath(dataDir, "owners", ownerPane), undefined);
 	if (!isRecord(raw) || typeof raw.sessionId !== "string" || typeof raw.pid !== "number") return undefined;
 	return {
 		sessionId: raw.sessionId,
@@ -137,19 +136,15 @@ export function readOwner(dataDir: string, ownerPane: string): OwnerPointer | un
 }
 
 export function slotsPath(dataDir: string, ownerPane: string): string {
-	return join(dashboardDir(dataDir), "agents", `${safe(ownerPane)}.json`);
-}
-
-function jobsPath(dataDir: string, ownerPane: string): string {
-	return join(dashboardDir(dataDir), "jobs", `${safe(ownerPane)}.json`);
+	return dashboardPanePath(dataDir, "agents", ownerPane);
 }
 
 export function writeJobs(dataDir: string, ownerPane: string, doc: JobsDoc): void {
-	writeSnapshot(jobsPath(dataDir, ownerPane), doc);
+	writeSnapshot(dashboardPanePath(dataDir, "jobs", ownerPane), doc);
 }
 
 export function readJobs(dataDir: string, ownerPane: string): JobsDoc | undefined {
-	const raw = readJson<unknown>(jobsPath(dataDir, ownerPane), undefined);
+	const raw = readJson<unknown>(dashboardPanePath(dataDir, "jobs", ownerPane), undefined);
 	if (!isRecord(raw) || typeof raw.sessionId !== "string" || !Array.isArray(raw.jobs)) return undefined;
 	return { sessionId: raw.sessionId, updatedAt: num(raw.updatedAt) ?? 0, jobs: raw.jobs.filter(isJob) };
 }

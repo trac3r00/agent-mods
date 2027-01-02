@@ -1,7 +1,6 @@
-import { join } from "node:path";
 import { defaultCoreExec, parseAppLs } from "../../shared/herdr-core.js";
 import { isRecord, readJson, writeJsonAtomic } from "../../shared/data.js";
-import { dashboardDir } from "./config.js";
+import { dashboardPanePath } from "./config.js";
 import { agentLabel } from "./render.js";
 async function appDo(exec, name, args) {
     const result = JSON.parse(await exec("app", ["do", name, JSON.stringify(args)]));
@@ -10,7 +9,7 @@ async function appDo(exec, name, args) {
     return result;
 }
 export function nativeAgentTabs(owner, exec = defaultCoreExec, dataDir) {
-    const statePath = dataDir ? join(dashboardDir(dataDir), "native-agents", `${owner.replace(/[^\w.-]/g, "_")}.json`) : undefined;
+    const statePath = dataDir ? dashboardPanePath(dataDir, "native-agents", owner) : undefined;
     return {
         async open(taskId, label) {
             const listing = await exec("app", ["ls"]);
@@ -89,7 +88,7 @@ export async function openAgentMonitor(task, deps) {
         await deps.fallback();
         return;
     }
-    const statePath = join(dashboardDir(deps.dataDir), "native-agents", `${deps.owner.replace(/[^\w.-]/g, "_")}.json`);
+    const statePath = dashboardPanePath(deps.dataDir, "native-agents", deps.owner);
     const state = readJson(statePath, {});
     const tabs = new Map();
     const raw = JSON.parse(listing);

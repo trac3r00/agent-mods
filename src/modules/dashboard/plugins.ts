@@ -1,7 +1,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@code-yeongyu/senpi";
 import { basename, join } from "node:path";
 import { isRecord, readJson, writeJsonAtomic } from "../../shared/data.ts";
-import { dashboardDir } from "./config.ts";
+import { dashboardPanePath } from "./config.ts";
 import { THINKING_LEVELS } from "./requests.ts";
 
 interface PluginItem { name: string; description?: string; path?: string; scope?: string }
@@ -103,5 +103,5 @@ export function pluginsSnapshot(pi: Pick<ExtensionAPI, "getCommands" | "getMcpSe
 }
 
 export function writePlugins(dataDir: string, pane: string, snapshot: PluginsSnapshot): void {
-	writeJsonAtomic(join(dashboardDir(dataDir), "plugins", `${pane.replace(/[^\w.-]/g, "_")}.json`), snapshot);
+	writeJsonAtomic(dashboardPanePath(dataDir, "plugins", pane), snapshot);
 }

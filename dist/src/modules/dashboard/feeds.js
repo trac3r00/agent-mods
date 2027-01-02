@@ -1,7 +1,7 @@
 import { statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { readJson, writeJsonAtomic } from "../../shared/data.js";
-import { dashboardDir } from "./config.js";
+import { dashboardDir, dashboardPanePath } from "./config.js";
 import { todoProgress } from "./log.js";
 import { agentLabel } from "./render.js";
 export const feedName = (taskId) => `${taskId.replace(/[^\w.-]/g, "_")}.json`;
@@ -12,7 +12,8 @@ export class AgentFeeds {
     manifest;
     names = "";
     publish(dataDir, tasks, now, owner = "default") {
-        const manifest = join(dashboardDir(dataDir), "feed-owners", `${owner.replace(/[^\w.-]/g, "_")}.json`);
+        const manifest = dashboardPanePath(dataDir, "feed-owners", owner);
+        const folder = join(dashboardDir(dataDir), "feeds");
         if (this.manifest !== manifest) {
             this.stamps.clear();
             this.manifest = manifest;
@@ -21,12 +22,16 @@ export class AgentFeeds {
             if (Array.isArray(old))
                 for (const name of old) {
                     if (typeof name === "string" && /^[\w.-]+\.json$/.test(name))
-                        this.stamps.set(join(dashboardDir(dataDir), "feeds", name), "");
+                        this.stamps.set(join(folder, name), "");
                 }
         }
         const selected = [...tasks.filter((task) => !terminal(task)),
             ...tasks.filter(terminal).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 10)];
-        const paths = new Set(selected.map((task) => join(dashboardDir(dataDir), "feeds", feedName(task.id))));
+        const files = selected.map(task => {
+            const feed = feedName(task.id);
+            return { task, feed, path: join(folder, feed) };
+        });
+        const paths = new Set(files.map(file => file.path));
         for (const path of this.stamps.keys()) {
             if (paths.has(path))
                 continue;
@@ -39,13 +44,13 @@ export class AgentFeeds {
             }
             this.stamps.delete(path);
         }
-        const names = JSON.stringify(selected.map((task) => feedName(task.id)).sort());
+        const sorted = files.map(file => file.feed).sort();
+        const names = JSON.stringify(sorted);
         if (this.names !== names) {
-            writeJsonAtomic(manifest, JSON.parse(names));
+            writeJsonAtomic(manifest, sorted);
             this.names = names;
         }
-        return selected.map((task) => {
-            const path = join(dashboardDir(dataDir), "feeds", feedName(task.id));
+        return files.map(({ task, feed, path }) => {
             const stat = task.sessionFile ? statSync(task.sessionFile, { throwIfNoEntry: false }) : undefined;
             const stamp = `${task.state}:${task.updatedAt}:${task.sessionFile}:${stat?.mtimeMs}:${stat?.size}:${stat?.ino}`;
             if (this.stamps.get(path) !== stamp || task.state === "running") {
@@ -78,7 +83,7 @@ export class AgentFeeds {
                 writeJsonAtomic(path, doc);
                 this.stamps.set(path, stamp);
             }
-            return { ...task, feed: feedName(task.id) };
+            return { ...task, feed };
         });
     }
 }
