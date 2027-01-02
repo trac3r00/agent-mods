@@ -18,6 +18,7 @@ function panel(mod: string, name: string, active: string, snapshot: Row) {
 	type Node = { id: string; click?: Click; children: unknown[] };
 	const state = { pane: CLAUDE, snapshot, screen: "──────\n❯\u00a0\n──────\n? for shortcuts", timers: [] as Row[], hc: (_args: string[]): Result => ({ code: 0, stdout: "{}", stderr: "" }) };
 	const sent: string[][] = [], ran: unknown[][] = [], copied: string[] = [], work: Promise<unknown>[] = [];
+	const probes: (string | null)[] = [];
 	const inputs: { value(): string; set_value(text: string): void }[] = [];
 	const nodes = new WeakMap<object, Node>();
 	const clicks = new Map<string, Click>();
@@ -55,7 +56,7 @@ function panel(mod: string, name: string, active: string, snapshot: Row) {
 		View: class {}, div: () => element(), svg: () => element(), image: () => element(), v_flex: () => element(), h_flex: () => element(), Input: make, Textarea: make,
 		InputState: input, TextareaState: input, TextView: { html: (_: string, text: string) => element(text), markdown: (_: string, text: string) => element(text) },
 		theme: () => new Proxy({}, { get: () => "#111111" }), settings: () => ({}), window: () => ({ visible: true, platform: "macos" }), props: () => ({}),
-		home: () => "/home/me", appHome: () => "/home/me/app", machines: () => [], nextCommand: never, watchFolder: never, console,
+		home: () => "/home/me", appHome: () => "/home/me/app", machines: () => [{ name: "bob-mini", layout: "ready" }], nextCommand: never, watchFolder: never, console,
 		layout: () => ({ children: [{ id: "panel", hidden: false, children: [{ id: "panel-body", active }] }] }),
 		focused: () => ({ space: "s", tab: "tab", pane: state.pane.pane, terminal: state.pane.terminal }), panes: () => [state.pane],
 		terminals: () => [...state.timers, { address: state.pane.terminal, pid: 41, foreground: { pid: 42, argv: [state.pane.program.key] } }],
@@ -65,8 +66,11 @@ function panel(mod: string, name: string, active: string, snapshot: Row) {
 			if (args[0] === "read") return { code: 0, stdout: JSON.stringify({ complete: true, text: state.screen }), stderr: "" };
 			sent.push(args); return state.hc(args);
 		},
-		exec: async (_: string, args: string[]) => {
-			if (args.includes(PROBE)) return { code: 0, stdout: JSON.stringify(state.snapshot), stderr: "" };
+		exec: async (_: string, args: string[], options?: { on?: string | null }) => {
+			if (args.includes(PROBE)) {
+				probes.push(options?.on ?? null);
+				return { code: 0, stdout: JSON.stringify(state.snapshot), stderr: "" };
+			}
 			if (String(args[1]).includes("exec claude")) sent.push(["claude", ...args.slice(3)]);
 			return { code: 0, stdout: "", stderr: "" };
 		},
@@ -93,12 +97,32 @@ function panel(mod: string, name: string, active: string, snapshot: Row) {
 		await settle();
 		return draw();
 	};
-	return { state, sent, ran, copied, inputs, draw, click, last: () => sent.at(-1)?.[3] ?? "" };
+	return { state, probes, sent, ran, copied, inputs, draw, click, last: () => sent.at(-1)?.[3] ?? "" };
 }
 
 const levels = ["medium", "high"];
 const HUD: Row = { stamp: "1", session, said: [], hud: { title: "Fix the login", tasks: [], model: "claude-opus-5-6", modelName: "Opus 5.6", effort: "high", goal: null, progressAt: AT, lastAt: AT, branch: "main", host: "mac",
 	models: [{ id: "claude-opus-5-6", name: "Opus 5.6", levels: ["low"] }, { id: "claude-sonnet-5-6", name: "Sonnet 5.6", levels }], context: null, totals: { requests: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } } };
+
+test("HUD usage distinguishes unavailable, partial, measured zero and complete counts", async () => {
+	const draw = (totals: Row) => panel("omo-session", "OmoSession", "omo", {
+		...HUD, hud: { ...HUD.hud as Row, totals },
+	}).draw();
+	const partial = await draw({ input: 100, output: 20 });
+	expect(partial).toContain("120+");
+	expect(partial).toContain("in 100 · out 20");
+	expect(partial).not.toContain("0.0% session");
+	const empty = await draw({});
+	expect(empty).not.toContain("NaN");
+	expect(empty).toContain("Unavailable");
+	const zero = await draw({ requests: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, latestCacheHitRate: 0 });
+	expect(zero).toContain("REQUESTS\n0");
+	expect(zero).toContain("TOKENS\n0");
+	expect(zero).toContain("0.0%");
+	const full = await draw({ input: 100, output: 20, cacheRead: 100, cacheWrite: 0 });
+	expect(full).toContain("220");
+	expect(full).toContain("50.0% session");
+});
 
 test("picking a model and effort types Claude's own commands and reports what Claude answered", async () => {
 	const h = panel("omo-session", "OmoSession", "omo", HUD);
@@ -168,16 +192,16 @@ test("an agent can be messaged, opened and stopped, and a finished runner job co
 	expect(h.last()).toMatch(/^\/mods:orchestrations Collect .*job ui of run .*login$/);
 });
 
-test("without claude-mods a team says what is missing and sends nothing", async () => {
+test("without agent-mods a team says what is missing and sends nothing", async () => {
 	const h = panel("omo-agents", "OmoAgents", "omo-agents", { ...WORK, work: { ...work, commands: { team: null, orchestrate: null } } });
 	await h.draw();
 	h.inputs[0]!.set_value("fix dates");
 	await h.click("launch-team");
-	expect(await h.click("spawn-agent")).toContain("needs claude-mods");
+	expect(await h.click("spawn-agent")).toContain("needs agent-mods");
 	expect(h.sent).toEqual([]);
 });
 
-test("orchestrating on a model claude-mods refuses is stopped before anything is sent", async () => {
+test("orchestrating on a model agent-mods refuses is stopped before anything is sent", async () => {
 	const h = panel("omo-agents", "OmoAgents", "omo-agents", { ...WORK, work: { ...work, model: "claude-opus-5-6" } });
 	await h.draw();
 	h.inputs[0]!.set_value("fix dates");
@@ -205,6 +229,28 @@ const PLUGINS: Row = { stamp: "1", session, said: [], plugins: {
 	skills: [{ name: "mods:max-build", description: "Build", source: "Plugin · mods", path: null }], agents: [{ name: "Explore", description: "Search" }],
 	mcp: [{ name: "web", kind: "http", target: "host.test", source: "User", status: "failed", error: "timed out", removable: true }],
 	plugins: [{ id: "mods@skills-dir", name: "mods", source: "skills folder", version: "0.1.0", enabled: true, description: "Work skills" }] } };
+
+test("Claude inventories probe only the selected host and switch both Skills and MCP", async () => {
+	const h = panel("omo-plugins", "OmoPlugins", "plugins", { ...PLUGINS, installed: true });
+	await h.draw();
+	expect(await h.click("scope-all")).toContain("mods:max-build");
+	expect(h.probes).not.toContain("bob-mini");
+	h.probes.length = 0;
+	h.state.pane = { ...CLAUDE, terminal: "bob-mini/t-claude" };
+	h.state.snapshot = { ...PLUGINS, installed: true, plugins: {
+		skills: [{ name: "bob-skill", source: "User", path: null }], mcp: [{ name: "bob-mcp", source: "User" }], agents: [], plugins: [],
+	} };
+	const remote = await h.draw();
+	expect(remote).toContain("bob-skill");
+	expect(remote).not.toContain("mods:max-build");
+	expect(await h.click("view-mcp")).toContain("bob-mcp");
+	expect(new Set(h.probes)).toEqual(new Set(["bob-mini"]));
+	h.state.pane = CLAUDE;
+	h.state.snapshot = { ...PLUGINS, installed: true };
+	const local = await h.draw();
+	expect(local).toContain("web");
+	expect(local).not.toContain("bob-mcp");
+});
 
 test("a skill goes into Claude's prompt without being sent", async () => {
 	const h = panel("omo-plugins", "OmoPlugins", "plugins", PLUGINS);

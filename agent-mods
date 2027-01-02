@@ -5,15 +5,16 @@ if [ -L "$self" ]; then self=$(readlink "$self"); fi
 root=$(cd "$(dirname "$self")" && pwd -P)
 bin=${AGENT_MODS_BIN_DIR:-$HOME/.local/bin}
 fail() { echo "agent-mods: $*" >&2; exit 1; }
-usage='Usage: agent-mods install [omo|claude|both] | update | status | doctor [--json] | verify [--project DIR] [--runner PATH] [--json] | claude <args...> | <OmO mods command...>
-Run agent-mods omo --help for the OmO mods commands.'
+usage='Usage: agent-mods install [omo|claude|both] | update | status | doctor [--json] | verify [--project DIR] [--runner PATH] [--json] | omo <args...> | claude <args...> | <OmO command>
+Use agent-mods omo --help or agent-mods claude help for adapter commands.'
 case "${1:-}" in -h|--help) echo "$usage"; exit 0 ;; esac
 if command -v bun >/dev/null 2>&1; then runtime=bun
 elif command -v node >/dev/null 2>&1; then runtime=node
-elif [ -x "$HOME/.bun/bin/bun" ]; then runtime=$HOME/.bun/bin/bun
+elif [ -x "$HOME/.bun/bin/bun" ]; then runtime=$HOME/.bun/bin/bun; export PATH="$HOME/.bun/bin:$PATH"
 else fail "Bun or Node.js is required."; fi
 selected() { "$runtime" "$root/agent-mods.mjs" status; }
 case "${1:-}" in
+	status|doctor|omo|claude) exec "$runtime" "$root/agent-mods.mjs" "$@" ;;
 	install)
 		[ $# -le 2 ] || fail "$usage"
 		mode=${2:-}
@@ -22,7 +23,8 @@ case "${1:-}" in
 			read -r mode || fail "$usage"
 		fi ;;
 	update)
-		[ $# = 1 ] || exec "$runtime" "$root/dist/bin/agent-mods.js" "$@"
+		[ $# = 1 ] || exec "$runtime" "$root/agent-mods.mjs" "$@"
+		export AGENT_MODS_NONINTERACTIVE=1
 		mode=$(selected)
 		[ "$mode" != none ] || { echo "No installed components."; exit 0; }
 		if [ -e "$root/.git" ] && git -C "$root" rev-parse --verify '@{u}' >/dev/null 2>&1; then
@@ -30,8 +32,6 @@ case "${1:-}" in
 			exec "$root/agent-mods" install "$mode"
 		fi
 		echo "No tracking branch; refreshing from $root." ;;
-	"") fail "$usage" ;;
-	-v|--version|version) exec "$runtime" "$root/dist/bin/agent-mods.js" "$@" ;;
 	*) exec "$runtime" "$root/agent-mods.mjs" "$@" ;;
 esac
 case "$mode" in
@@ -45,7 +45,7 @@ if [ -e "$bin/agent-mods" ] || [ -L "$bin/agent-mods" ]; then
 	case "$linked" in
 		"$root/agent-mods") ;;
 		*/omo-mods/agent-mods) rm "$bin/agent-mods" ;; # an install from before the rename
-		*) fail "Existing agent-mods launcher belongs to another location." ;;
+		*) fail "$bin/agent-mods already exists and is not agent-mods from this checkout." ;;
 	esac
 fi
 if [ "$mode" != claude ]; then
@@ -57,5 +57,5 @@ fi
 mkdir -p "$bin"
 if [ ! -L "$bin/agent-mods" ]; then ln -s "$root/agent-mods" "$bin/agent-mods"; fi
 if [ "$mode" != claude ]; then AGENT_MODS_BUNDLED=1 sh "$root/install.sh"; fi
-if [ "$mode" != omo ]; then sh "$root/claude/install.sh"; fi
+if [ "$mode" != omo ]; then "$root/claude/bin/adapter" install; fi
 echo "Installed: $(selected). To refresh installed components: agent-mods update"

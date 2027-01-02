@@ -2,9 +2,10 @@ import type { ExtensionAPI, ExtensionContext } from "@code-yeongyu/senpi";
 import { mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, watch } from "node:fs";
 import { dirname, join } from "node:path";
 import { guarded, safeInterval } from "../../shared/timers.ts";
-import { isRecord, writeJsonAtomic } from "../../shared/data.ts";
+import { errorMessage, isRecord, readJson, writeJsonAtomic } from "../../shared/data.ts";
 import { dashboardDir } from "./config.ts";
-import { parseMcpRequest, type McpRequest } from "./mcp.ts";
+import { isPanelMessage, isPanelRequestId, MAX_PANEL_TEXT } from "./panel-input.ts";
+import { parseMcpRequest, type McpOutcome, type McpRequest } from "./mcp.ts";
 import { parseAgentRequest, type AgentRequest } from "./agent-requests.ts";
 import { parseAutomationRequest, type AutomationRequest } from "./automations.ts";
 import { parseRunnerRequest, type RunnerRequest } from "./runner-requests.ts";
@@ -13,52 +14,13 @@ import { parseBotRequest, type BotRequest } from "../bots/index.ts";
 // core/defaults.js THINKING_LEVEL_OPTIONS; the public setter type checks this list.
 export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const satisfies readonly Parameters<ExtensionAPI["setThinkingLevel"]>[0][];
 
-/** Longest text a panel request (paste, message) may carry. */
-export const MAX_PANEL_TEXT = 20_000;
+export { MAX_PANEL_TEXT };
 
-type PanelRequest =
-	| { id: string; action: "model"; provider: string; model: string }
-	| { id: string; action: "thinking"; level: typeof THINKING_LEVELS[number] }
-	| { id: string; action: "skill"; name: string }
-	| (McpRequest & { id: string })
-	| (AgentRequest & { id: string })
-	| (AutomationRequest & { id: string })
-	| (RunnerRequest & { id: string })
-	| (BotRequest & { id: string })
-	| { id: string; action: "paste"; text: string }
-	| MessageRequest;
 export interface MessageRequest { id: string; action: "message"; text: string; sessionId?: string }
-export interface PanelResult { id: string; ok: boolean; error?: string; data?: Record<string, unknown>; at: number }
-
-function parseRequest(raw: unknown): PanelRequest {
-	if (!isRecord(raw) || typeof raw.id !== "string" || !/^[\w:.-]{1,200}$/.test(raw.id)) throw new Error("Request needs a safe string id (at most 200 characters)");
-	switch (raw.action) {
-		case "model":
-			if (typeof raw.provider !== "string" || typeof raw.model !== "string") throw new Error("Model request needs string provider and model");
-			return { id: raw.id, action: "model", provider: raw.provider, model: raw.model };
-		case "thinking": {
-			const level = THINKING_LEVELS.find((level) => level === raw.level);
-			if (!level) throw new Error("Invalid thinking level");
-			return { id: raw.id, action: "thinking", level };
-		}
-		case "paste":
-			if (typeof raw.text !== "string" || raw.text.length > MAX_PANEL_TEXT) throw new Error(`Paste text must be a string of at most ${MAX_PANEL_TEXT} characters`);
-			return { id: raw.id, action: "paste", text: raw.text };
-		case "message":
-			if (typeof raw.text !== "string" || !raw.text.trim() || raw.text.length > MAX_PANEL_TEXT) throw new Error(`Message text must be a non-empty string of at most ${MAX_PANEL_TEXT} characters`);
-			if (raw.sessionId !== undefined && typeof raw.sessionId !== "string") throw new Error("Message sessionId must be a string");
-			return { id: raw.id, action: "message", text: raw.text, ...(raw.sessionId !== undefined ? { sessionId: raw.sessionId } : {}) };
-		case "skill":
-			if (typeof raw.name !== "string" || !/^(?:skill:)?[A-Za-z][A-Za-z0-9:_-]*$/.test(raw.name)) throw new Error("Invalid skill name");
-			return { id: raw.id, action: "skill", name: raw.name.replace(/^skill:/, "") };
-		case "mcp": return { ...parseMcpRequest(raw), id: raw.id };
-		case "agent": return { ...parseAgentRequest(raw), id: raw.id };
-		case "automation": return { ...parseAutomationRequest(raw), id: raw.id };
-		case "runner": return { ...parseRunnerRequest(raw), id: raw.id };
-		case "bot": return { ...parseBotRequest(raw), id: raw.id };
-		default: throw new Error("Unknown panel action");
-	}
-}
+export type PanelResult = { readonly id: string; readonly at: number } & (
+	| { readonly ok: true; readonly data?: Record<string, unknown>; readonly error?: never }
+	| { readonly ok: false; readonly error: string; readonly data?: never }
+);
 
 export type AfterReceipt = () => Promise<void>;
 type HandlerOutcome = void | AfterReceipt | { data: Record<string, unknown>; after?: AfterReceipt };
@@ -75,44 +37,58 @@ export async function handlePanelRequest(raw: unknown, pi: Pick<ExtensionAPI, "s
 	sessionManager?: Pick<ExtensionContext["sessionManager"], "getSessionId">;
 	modelRegistry: Pick<ExtensionContext["modelRegistry"], "getAvailable">;
 	ui: Pick<ExtensionContext["ui"], "pasteToEditor" | "getEditorText" | "setEditorText">;
-}, actions?: PanelActions): Promise<HandlerOutcome> {
-	const request = parseRequest(raw);
-	if (isRecord(raw) && raw.sessionId !== undefined && (request.action === "mcp" || request.action === "skill" || request.action === "paste")) {
-		if (typeof raw.sessionId !== "string" || !raw.sessionId || raw.sessionId !== ctx.sessionManager?.getSessionId()) throw new Error("The plugin session has changed");
+}, actions: PanelActions = {}): Promise<HandlerOutcome> {
+	if (!isRecord(raw) || !isPanelRequestId(raw.id)) throw new Error("Request needs a safe string id (at most 200 characters)");
+	const { id, sessionId } = raw;
+	function checkSession(): void {
+		if (sessionId !== undefined && (typeof sessionId !== "string" || !sessionId || sessionId !== ctx.sessionManager?.getSessionId())) throw new Error("The plugin session has changed");
 	}
-	switch (request.action) {
+	function dispatch<T>(request: T, handler: ((request: T) => Promise<HandlerOutcome>) | undefined, label: string) {
+		if (!handler) throw new Error(`${label} unavailable`);
+		return handler.call(actions, request);
+	}
+	switch (raw.action) {
 		case "model": {
-			const model = ctx.modelRegistry.getAvailable().find((model) => model.provider === request.provider && model.id === request.model);
+			const { provider, model: name } = raw;
+			if (typeof provider !== "string" || typeof name !== "string") throw new Error("Model request needs string provider and model");
+			const model = ctx.modelRegistry.getAvailable().find((model) => model.provider === provider && model.id === name);
 			if (!model) throw new Error("Model is not available or authenticated");
 			if (!await pi.setModel(model)) throw new Error("Model selection failed");
 			return;
 		}
-		case "thinking": pi.setThinkingLevel(request.level); return;
-		case "paste": ctx.ui.pasteToEditor(request.text); return;
-		case "skill": {
-			const command = pi.getCommands?.().find((command) => command.source === "skill" && command.name === `skill:${request.name}`);
-			if (!command) throw new Error("Skill is not available");
-			ctx.ui.setEditorText(`/skill:${request.name} ${ctx.ui.getEditorText()}`);
+		case "thinking": {
+			const level = THINKING_LEVELS.find((level) => level === raw.level);
+			if (!level) throw new Error("Invalid thinking level");
+			pi.setThinkingLevel(level);
 			return;
 		}
-		case "mcp":
-			if (!actions?.mcp) throw new Error("MCP actions unavailable");
-			return actions.mcp(request);
-		case "agent":
-			if (!actions?.agent) throw new Error("Agent actions unavailable");
-			return actions.agent(request);
-		case "automation":
-			if (!actions?.automation) throw new Error("Automation actions unavailable");
-			return actions.automation(request);
-		case "runner":
-			if (!actions?.runner) throw new Error("Runner actions unavailable");
-			return actions.runner(request);
-		case "bot":
-			if (!actions?.bot) throw new Error("Bot actions unavailable");
-			return actions.bot(request);
+		case "paste":
+			if (typeof raw.text !== "string" || raw.text.length > MAX_PANEL_TEXT) throw new Error(`Paste text must be a string of at most ${MAX_PANEL_TEXT} characters`);
+			checkSession();
+			ctx.ui.pasteToEditor(raw.text);
+			return;
+		case "skill": {
+			if (typeof raw.name !== "string" || !/^(?:skill:)?[A-Za-z][A-Za-z0-9:_-]*$/.test(raw.name)) throw new Error("Invalid skill name");
+			checkSession();
+			const name = `skill:${raw.name.replace(/^skill:/, "")}`;
+			if (!pi.getCommands?.().some((command) => command.source === "skill" && command.name === name)) throw new Error("Skill is not available");
+			ctx.ui.setEditorText(`/${name} ${ctx.ui.getEditorText()}`);
+			return;
+		}
+		case "mcp": {
+			const request = parseMcpRequest(raw);
+			checkSession();
+			return dispatch({ ...request, id }, actions.mcp, "MCP actions");
+		}
+		case "agent": return dispatch({ ...parseAgentRequest(raw), id }, actions.agent, "Agent actions");
+		case "automation": return dispatch({ ...parseAutomationRequest(raw), id }, actions.automation, "Automation actions");
+		case "runner": return dispatch({ ...parseRunnerRequest(raw), id }, actions.runner, "Runner actions");
+		case "bot": return dispatch({ ...parseBotRequest(raw), id }, actions.bot, "Bot actions");
 		case "message":
-			if (!actions?.message) throw new Error("Message delivery unavailable");
-			return actions.message(request);
+			if (!isPanelMessage(raw.text)) throw new Error(`Message text must be a non-empty string of at most ${MAX_PANEL_TEXT} characters`);
+			if (sessionId !== undefined && typeof sessionId !== "string") throw new Error("Message sessionId must be a string");
+			return dispatch<MessageRequest>({ id, action: "message", text: raw.text, ...(sessionId !== undefined ? { sessionId } : {}) }, actions.message, "Message delivery");
+		default: throw new Error("Unknown panel action");
 	}
 }
 
@@ -203,15 +179,11 @@ export class PanelRequests {
 				}
 				if (isRecord(raw) && typeof raw.id === "string") id = raw.id;
 				const outcome = await this.handle(raw);
-				let data: Record<string, unknown> | undefined;
-				if (typeof outcome === "function") this.afterReceipts.push({ id, run: outcome });
-				else if (outcome) {
-					if (outcome.after) this.afterReceipts.push({ id, run: outcome.after });
-					data = outcome.data;
-				}
+				const { data, after } = typeof outcome === "function" ? { after: outcome, data: undefined } : outcome ?? {};
+				if (after) this.afterReceipts.push({ id, run: after });
 				result = { id, ok: true, ...(data !== undefined ? { data } : {}), at: this.now() };
 			} catch (error) {
-				result = { id, ok: false, error: error instanceof Error ? error.message : String(error), at: this.now() };
+				result = { id, ok: false, error: errorMessage(error), at: this.now() };
 			}
 			// Consume before publishing a receipt, so another tick cannot replay a completed action.
 			unlinkSync(path);
@@ -220,28 +192,19 @@ export class PanelRequests {
 	}
 
 	/** A later answer to a request already receipted (a queued MCP change that ran or failed). */
-	report(outcome: { id: string; ok: boolean; error?: string }): void {
+	report(outcome: McpOutcome): void {
 		this.publish({ ...outcome, at: this.now() });
-	}
-
-	private static previous(path: string): PanelResult[] {
-		try {
-			const raw: unknown = JSON.parse(readFileSync(path, "utf8"));
-			if (!isRecord(raw) || !Array.isArray(raw.recent)) return [];
-			return raw.recent.filter((r): r is PanelResult => isRecord(r) && typeof r.id === "string" && typeof r.ok === "boolean" && typeof r.at === "number").slice(-20);
-		} catch {
-			return [];
-		}
 	}
 
 	/**
 	 * The latest answers ride along in every write (`recent`), read back from the file each time: a reload runs the
 	 * retiring channel and its replacement side by side, and either one's answers must survive the other's next write.
 	 */
-	private publish(result: PanelResult): void {
-		const { recent: _, ...entry } = result as PanelResult & { recent?: unknown };
-		const recent = [...PanelRequests.previous(this.resultPath), entry].slice(-20);
-		writeJsonAtomic(this.resultPath, { ...entry, recent });
+	private publish({ recent: _, ...entry }: PanelResult & { recent?: unknown }): void {
+		const raw = readJson<unknown>(this.resultPath, undefined);
+		const previous: unknown[] = isRecord(raw) && Array.isArray(raw.recent) ? raw.recent : [];
+		const recent = previous.filter((r) => isRecord(r) && typeof r.id === "string" && typeof r.ok === "boolean" && typeof r.at === "number");
+		writeJsonAtomic(this.resultPath, { ...entry, recent: [...recent, entry].slice(-20) });
 	}
 
 	async stop(): Promise<void> {

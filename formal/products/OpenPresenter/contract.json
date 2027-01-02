@@ -1,0 +1,9 @@
+{
+  "sources": [
+    "integrations/streamdeck/src/connection.ts",
+    "integrations/streamdeck/src/api.ts",
+    "integrations/streamdeck/src/keys.ts"
+  ],
+  "model": "formal/products/OpenPresenter/contract.tla.ts",
+  "property": "DeckShowsWhatIsOnAir"
+}

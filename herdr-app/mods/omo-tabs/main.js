@@ -9,11 +9,24 @@ const PANELS = [
   ["changes", "Changes", "mods/changes/changes.svg"],
   ["git", "Git", "mods/workspace-chrome/git-branch.svg"],
   ["omo", "HUD", "mods/omo-tabs/list-checks.svg"],
-  ["quota", "Quota", "mods/omo-tabs/gauge.svg"],
   ["omo-agents", "Agents", "mods/omo-tabs/bot.svg"],
   ["runners", "Runners", "mods/omo-tabs/server.svg"],
   ["plugins", "Plugins", "mods/omo-tabs/puzzle.svg"],
 ];
+
+const TAB_WIDTH = 184, MIN_TAB_WIDTH = 152, JUMP_WIDTH = 46, GAP = 3;
+
+function tabRange(tabs, width, first) {
+  const active = Math.max(0, tabs.findIndex(tab => tab.active));
+  const overflow = tabs.length * (MIN_TAB_WIDTH + GAP) > width + GAP;
+  const room = width + GAP - (overflow ? 2 * (JUMP_WIDTH + GAP) : 0);
+  const count = Math.max(1, Math.floor(room / (MIN_TAB_WIDTH + GAP)));
+  const previous = tabs.findIndex(tab => tab.id === first);
+  const anchor = previous >= 0 && previous <= active && active < previous + count ? previous : Math.floor(active / count) * count;
+  const start = Math.min(anchor, Math.max(0, tabs.length - count));
+  const slot = Math.min(TAB_WIDTH, Math.max(0, room / Math.min(count, tabs.length || 1) - GAP));
+  return { start, end: Math.min(start + count, tabs.length), slot, overflow };
+}
 
 // An OmO session's `render` tool writes <data>/render/<terminal>/current.json. A view newer than the last one handled
 // opens an omo-render pane to the right of that terminal (once; later views reuse it), and focus goes back to
@@ -110,7 +123,10 @@ export default class Tabs extends View {
   init(_props, cx) {
     this.renderPanes = new RenderPanes(cx);
     this.pressed = null;
-    this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}");
+    const saved = parseJson(localStorage.getItem("panels"));
+    this.panels = saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
+    this.barWidth = 0;
+    this.tabWidth = 0;
     this.omoPanes = new Set();
     /** @type {{ key: string, ready: boolean } | null} */
     this.runnerProbe = null;
@@ -176,12 +192,12 @@ export default class Tabs extends View {
   }
 
   /** @param {import("gpui-kit").Context} cx */
-  revealOmo(space, shown, panel, body, cx) {
+  revealOmo(space, tabIds, live, panel, body, cx) {
     if (!space || !panel || this.pending) return;
     const isOmo = p => p.program?.key === "omo" || p.app === "omo";
     const isClaude = p => !isOmo(p) && (p.program?.key === "claude" || /^claude(-code)?$/.test(p.app ?? ""));
     const seenAs = p => isClaude(p) ? `${p.pane}|claude` : p.pane;
-    const fresh = panes().filter(p => (isOmo(p) || isClaude(p)) && shown.some(tab => tab.id === p.tab) && !this.omoPanes.has(seenAs(p)));
+    const fresh = live.filter(p => (isOmo(p) || isClaude(p)) && tabIds.has(p.tab) && !this.omoPanes.has(seenAs(p)));
     const runner = this.runnerPane(space, cx);
     if (runner) fresh.push(runner);
     if (fresh.length === 0) return;
@@ -228,34 +244,53 @@ export default class Tabs extends View {
     const t = theme();
     const space = spaces().find(p => p.active);
     const shown = space?.tabs ?? [];
+    const live = panes();
+    const programs = new Map();
+    for (const pane of live) {
+      if (!programs.has(pane.tab) || (pane.program?.agent && !programs.get(pane.tab)?.agent))
+        programs.set(pane.tab, pane.program);
+    }
+    const zoom = Number(settings().zoom) || 1;
+    const { start, end, slot, overflow } = tabRange(shown, this.tabWidth / zoom, this.firstTab);
+    this.firstTab = shown[start]?.id;
+    const tabName = tab => /^tb\d+$/.test(tab.name) ? programs.get(tab.id)?.name ?? "Terminal" : tab.name;
     const stop = (_e, cx) => cx.stop_propagation();
-    const button = (id, label, action) => div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
+    const button = (id, label, action) => div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))
       .on_mouse_down("left", stop).on_click(action).child(label);
-    const item = (c, i) => {
-      const program = panes().find(p => p.tab === c.id && p.program?.agent)?.program ?? panes().find(p => p.tab === c.id)?.program;
-      const name = /^tb\d+$/.test(c.name) ? program?.name ?? "Terminal" : c.name;
-      return h_flex().id(`tab-${c.id}`).h(29).px(10).gap(7).rounded(7).items_center().flex_none().text_size(12.8)
+    const item = c => {
+      const program = programs.get(c.id);
+      const name = tabName(c);
+      return h_flex().id(`tab-${c.id}`).h(29).w(slot).min_w(0).px(7).gap(5).rounded(7).items_center().text_size(12.8)
+        .tooltip(name)
         .border(1).border_color(c.active ? t.border : t.chrome).bg(c.active ? t.raised : t.chrome).text_color(c.active ? t.foreground : t.muted)
         .hover(s => s.bg(t.hover))
-        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
+        .on_mouse_down("left", (e, cx) => {
+          cx.stop_propagation();
+          this.pressed = c.id;
+          if (e.click_count === 2 && this.lastTab === c.id) run("tab.rename", { id: c.id });
+          this.lastTab = c.id;
+        })
         .on_mouse_up("left", () => {
           const from = this.pressed; this.pressed = null;
-          if (from !== null && from !== i) run("tab.move", { id: shown[from].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });
+          if (from !== null && from !== c.id && shown.some(tab => tab.id === from)) run("tab.move", { id: from, index: shown.indexOf(c) + 1 });
           else run("tab.select", { id: c.id });
         })
-        .on_mouse_down("right", () => openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }))
+        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
         .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)))
-        .child(div().max_w(170).truncate().child(c.zoomed ? `${name} Z` : name))
+        .child(div().flex_1().min_w(0).truncate().child(c.zoomed ? `${name} Z` : name))
         .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
         .when(c.status === "blocked" || c.status === "done", el => el.child(div().size(6).rounded(3).bg(t[c.status])))
-        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
+        .when(c.active, el => el.child(button(`close-${c.id}`, svg("mods/pane/close.svg").size(12), (e, cx) => {
+          cx.stop_propagation();
+          if (e.click_count === 1) run("tab.close", { id: c.id });
+        }).tooltip("Close tab")));
     };
     const root = layout(), sidebar = find(root, "sidebar"), w = window();
     const options = layoutOptions();
     this.syncSidebar(sidebar, options.sidebar_button ?? "rail");
     // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
     const lightsPadding = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && root?.traffic_lights
-      ? Math.max(10, (root.traffic_lights[0] + 64) / settings().zoom - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))
+      ? Math.max(10, (root.traffic_lights[0] + 64) / zoom - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))
       : 10;
     const panel = find(root, "panel"), body = find(root, "panel-body");
     const workspace = shared("workspace.panels");
@@ -265,7 +300,13 @@ export default class Tabs extends View {
     });
     const enabled = visible.map(([id]) => id);
     this.syncPanel(space, panel, body, enabled);
-    if (enabled.includes("omo")) this.revealOmo(space, shown, panel, body, cx);
+    if (enabled.includes("omo")) this.revealOmo(space, new Set(shown.map(tab => tab.id)), live, panel, body, cx);
+    const compact = this.barWidth / zoom < visible.length * 84 + lightsPadding + 48 + Math.max(1, shown.length) * (MIN_TAB_WIDTH + GAP);
+    const jump = (side, count, target) => h_flex().id(`tabs-${side}`).h(26).min_w(JUMP_WIDTH).px(5).flex_none()
+      .items_center().justify_center().rounded(6).text_size(12).text_color(t.foreground).bg(t.raised)
+      .hover(s => s.bg(t.hover)).active(s => s.bg(t.selected)).tooltip(`Show ${tabName(target)}`)
+      .on_mouse_down("left", stop).on_click(() => run("tab.select", { id: target.id }))
+      .child(side === "left" ? `‹ ${count}` : `${count} ›`);
     const panelButton = (id, label, icon) => {
       const on = panel && !panel.hidden && body?.active === id;
       return h_flex().id(`panel-${id}`).h(26).px(8).gap(5).flex_none().items_center().rounded(6)
@@ -274,17 +315,47 @@ export default class Tabs extends View {
         .on_click(() => {
           if (on) run("layout.hide", { id: "panel" });
           else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
-        }).child(svg(icon).size(14)).child(label);
+        }).tooltip(label).child(svg(icon).size(14)).when(!compact, el => el.child(label));
     };
-    return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
+    return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(GAP).items_center().bg(t.chrome).border_b(1).border_color(t.border)
+      .id("omo-tab-bar").on_size_change(({ width }, ctx) => {
+        this.barWidth = width;
+        ctx.notify();
+      })
       .on_mouse_up("left", () => { this.pressed = null; })
-      .on_scroll_wheel(e => { if (Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "tab.prev" : "tab.next"); })
+      .on_scroll_wheel(e => {
+        if (e.delta_lines) {
+          if (e.delta_lines.y) run(e.delta_lines.y > 0 ? "tab.prev" : "tab.next");
+          return;
+        }
+        const y = e.delta.y, now = Date.now();
+        if (!y) return;
+        if (!this.swipe || e.touch_phase === "started" || now - this.swipe.at > 250 || y * this.swipe.direction < 0)
+          this.swipe = { direction: Math.sign(y), distance: 0, threshold: 20, last: 0, at: now };
+        const swipe = this.swipe;
+        swipe.at = now;
+        swipe.distance += Math.abs(y);
+        if (swipe.distance < swipe.threshold || now - swipe.last < 100) return;
+        swipe.distance = 0;
+        swipe.threshold = 60;
+        swipe.last = now;
+        run(y > 0 ? "tab.prev" : "tab.next");
+      })
       .when(sidebar?.hidden, el => el.child(button("restore-sidebar", svg("mods/omo-chrome/sidebar.svg").size(15), () => {
         setShared("sidebar.collapsed", false);
         showSidebar();
       }).tooltip("Show sidebar")))
-      .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar().children(shown.map(item)))
-      .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
+      .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(GAP).overflow_hidden()
+        .on_size_change(({ width }, ctx) => {
+          this.firstTab = undefined;
+          this.tabWidth = width;
+          ctx.notify();
+        })
+        .when(overflow, el => el.child(start ? jump("left", start, shown[start - 1]) : div().w(JUMP_WIDTH).flex_none()))
+        .children(shown.slice(start, end).map(item))
+        .child(div().flex_1())
+        .when(end < shown.length, el => el.child(jump("right", shown.length - end, shown[end]))))
+      .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })).tooltip("New tab"))
       .children(visible.map(([id, label, icon]) => panelButton(id, label, icon)))
       .when(window()?.buttons, el => el.child(button("minimize", "−", () => run("window.minimize")))
         .child(button("maximize", "□", () => run("window.maximize")))

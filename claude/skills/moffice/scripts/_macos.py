@@ -13,7 +13,7 @@ from pathlib import Path
 
 from ._office import AppInfo, OfficeError, decode
 
-STAGE_ROOT = Path.home() / "Library" / "Group Containers" / "UBF8T346G9.Office" / "claude-mods-moffice"
+STAGE_ROOT = Path.home() / "Library" / "Group Containers" / "UBF8T346G9.Office" / "agent-mods-claude-moffice"
 OSASCRIPT = Path("/usr/bin/osascript")
 FILE_ERRORS: tuple[type[OSError], ...] = ()
 copy_in = shutil.copy2

@@ -1,0 +1,25 @@
+{
+  "formal/wave2/request.tla.ts": {
+    "runner": "cargo",
+    "manifest": "formal/wave2/rust/Cargo.toml",
+    "target": "request",
+    "test": "replays_trace"
+  },
+  "formal/wave2/view.tla.ts": {
+    "runner": "swift",
+    "package": "formal/wave2/swift",
+    "test": "ContractTests.ViewTests/testReplaysTrace"
+  },
+  "formal/wave2/stream.tla.ts": {
+    "runner": "cargo",
+    "manifest": "formal/wave2/rust/Cargo.toml",
+    "target": "stream",
+    "test": "replays_trace"
+  },
+  "formal/wave2/ipc.tla.ts": {
+    "runner": "cargo",
+    "manifest": "formal/wave2/rust/Cargo.toml",
+    "target": "ipc",
+    "test": "replays_trace"
+  }
+}

@@ -4,11 +4,34 @@
     "test/arranger-reads.test.mjs",
     "test/ui-herdr.test.ts"
   ],
+  "formal/apple.tla.ts": [
+    "skills/max-test/scripts/apple.mjs",
+    "skills/max-test/scripts/apple-safari.mjs",
+    "skills/max-test/test/apple.test.mjs",
+    "skills/max-test/test/apple-safari.test.mjs"
+  ],
+  "formal/sidebar-git.tla.ts": [
+    "herdr-app/mods/omo-spaces/main.js",
+    "test/herdr-sidebar-states.test.ts"
+  ],
+  "formal/panel-read.tla.ts": {
+    "sources": [
+      "herdr-app/mods/omo-session/remote.js",
+      "herdr-app/mods/omo-agents/main.js",
+      "herdr-app/mods/omo-plugins/main.js",
+      "herdr-app/mods/omo-bots/session.js"
+    ],
+    "replay": "test/herdr-panel-watch.test.ts"
+  },
   "formal/premise.tla.ts": [
     "src/modules/intelligence/premise.ts",
     "test/intelligence-premise.test.ts"
   ],
   "formal/tx-flow.tla.ts": [
+    "src/modules/intelligence/open-ends.ts",
+    "src/modules/intelligence/report.ts",
+    "src/modules/tx/follow-up.ts",
+    "test/turn-proof.test.mjs",
     "src/modules/tx/index.ts",
     "src/modules/tx/context.ts",
     "src/modules/tx/flow.ts",
@@ -17,6 +40,15 @@
     "src/modules/tx/routing.ts",
     "test/tx-flow.test.ts",
     "test/tx-router-flow.test.ts"
+  ],
+  "formal/swarm-routing.tla.ts": [
+    "src/modules/usage/task-routing.ts",
+    "src/modules/usage/swarm.ts",
+    "skills/swarm/scripts/quick.mjs",
+    "test/usage-task-execution.test.ts",
+    "test/usage-task-fixture.ts",
+    "test/swarm-routing.test.ts",
+    "test/usage-task-routing.test.ts"
   ],
   "formal/sync.tla.ts": [
     "src/modules/sync/cli.ts",
@@ -27,6 +59,49 @@
     "test/sync-hub.test.ts",
     "test/sync.test.ts"
   ],
+  "formal/delivery.tla.ts": {
+    "property": "IndependentDelivery",
+    "sources": [
+      "src/modules/runner/jobs.ts",
+      "src/modules/runner/delivery.ts",
+      "src/modules/runner/identity.ts",
+      "src/modules/runner/tree.cjs",
+      "src/modules/runner/cli.ts",
+      "skills/swarm/scripts/swarm.mjs",
+      "herdr-app/mods/omo-session/main.js"
+    ],
+    "replay": "test/runner-jobs.test.ts"
+  },
+  "formal/runner-receipt.tla.ts": {
+    "property": "RunnerReceipt",
+    "sources": [
+      "src/modules/runner/handoffs.ts",
+      "src/modules/runner/status-cache.ts",
+      "src/modules/runner/cli.ts",
+      "src/modules/runner/remote.ts",
+      "src/modules/dashboard/runner-requests.ts",
+      "src/modules/dashboard/roster.ts",
+      "src/modules/dashboard/notifications.ts",
+      "test/runner-status.test.mjs",
+      "test/dashboard-runners.test.ts"
+    ],
+    "replay": "test/dashboard-runners.test.ts"
+  },
+  "formal/runner-onboarding.tla.ts": {
+    "property": "FirstRunnerRegistration",
+    "sources": [
+      "src/modules/setup.ts",
+      "src/modules/runner/cli.ts",
+      "src/modules/runner/onboarding.ts",
+      "src/modules/runner/config.ts",
+      "src/modules/runner/setup.ts",
+      "claude/src/cli.ts",
+      "claude/src/runner.ts",
+      "claude/test/runner.test.ts",
+      "test/runner-onboarding.test.ts"
+    ],
+    "replay": "test/runner-onboarding.test.ts"
+  },
   "formal/runner.tla.ts": {
     "property": "RunnerPolicy",
     "sources": [
@@ -56,5 +131,131 @@
       "test/usage-pool.test.ts"
     ],
     "replay": "test/formal-subscription.test.ts"
+  },
+  "formal/wave1/async-generation.tla.ts": {
+    "property": "AsyncGeneration",
+    "sources": [
+      "scripts/formal.ts",
+      "src/modules/intelligence/formal-cache.ts",
+      "src/modules/intelligence/formal-inputs.ts",
+      "src/modules/intelligence/formal-process.ts",
+      "src/modules/intelligence/formal-slot.ts",
+      "src/modules/intelligence/formal-tools.ts",
+      "src/modules/intelligence/unified-tla.ts",
+      "src/modules/intelligence/formal-hook.ts",
+      "test/formal-impact.test.mjs",
+      "formal/wave1/replay.ts"
+    ],
+    "replay": "test/formal-wave1.test.ts"
+  },
+  "formal/wave1/sqlite-recovery.tla.ts": {
+    "property": "SqliteRecovery",
+    "sources": [
+      "src/modules/sync/hub.py",
+      "formal/wave1/replay.ts"
+    ],
+    "replay": "test/formal-wave1.test.ts"
+  },
+  "formal/wave1/ownership.tla.ts": {
+    "property": "AgentOwnership",
+    "sources": [
+      "src/modules/intelligence/formal.ts",
+      "formal/wave1/replay.ts"
+    ],
+    "replay": "test/formal-wave1.test.ts"
+  },
+  "formal/wave3/next-partial-success.tla.ts": {
+    "property": "PartialSuccess",
+    "sources": [
+      "formal/wave3/harness.ts",
+      "src/modules/intelligence/formal-trace.ts"
+    ],
+    "replay": "test/formal-wave3-next.test.ts"
+  },
+  "formal/wave3/extension-port.tla.ts": {
+    "property": "PortLifecycle",
+    "sources": [
+      "formal/wave3/harness.ts",
+      "src/modules/intelligence/formal-trace.ts"
+    ],
+    "replay": "test/formal-wave3-extension.test.ts"
+  },
+  "formal/wave3/tauri-ipc.tla.ts": {
+    "property": "LatestReplyAndDrain",
+    "sources": [
+      "formal/wave3/harness.ts",
+      "src/modules/intelligence/formal-trace.ts"
+    ],
+    "replay": "test/formal-wave3-tauri.test.ts"
+  },
+  "formal/wave3/esp-turn-queue.tla.ts": {
+    "property": "TerminalDelivery",
+    "sources": [
+      "formal/wave3/harness.ts",
+      "src/modules/intelligence/formal-trace.ts"
+    ],
+    "replay": "test/formal-wave3-esp.test.ts"
+  },
+  "formal/wave2/request.tla.ts": {
+    "property": "RequestSlot",
+    "sources": [
+      "test/formal-native.ts",
+      "formal/wave2/rust/src/request.rs",
+      "formal/wave2/rust/src/lib.rs",
+      "formal/wave2/rust/Cargo.toml",
+      "formal/wave2/rust/Cargo.lock",
+      "formal/wave2/rust/tests/request.rs",
+      "formal/wave2/rust/tests/common/mod.rs",
+      "formal/wave2/counterexamples.tsv",
+      "formal/wave2/swift/Sources/Contracts/RequestSlot.swift",
+      "formal/wave2/swift/Package.swift",
+      "formal/wave2/swift/Tests/ContractTests/RequestTests.swift",
+      "formal/wave2/swift/Tests/ContractTests/Schedules.swift",
+      "formal/replays.json"
+    ],
+    "replay": "test/formal-native-request.test.ts"
+  },
+  "formal/wave2/view.tla.ts": {
+    "property": "LatestLoad",
+    "sources": [
+      "test/formal-native.ts",
+      "formal/wave2/swift/Sources/Contracts/LatestLoad.swift",
+      "formal/wave2/swift/Package.swift",
+      "formal/wave2/swift/Tests/ContractTests/ViewTests.swift",
+      "formal/wave2/swift/Tests/ContractTests/Schedules.swift",
+      "formal/wave2/counterexamples.tsv",
+      "formal/replays.json"
+    ],
+    "replay": "test/formal-native-view.test.ts"
+  },
+  "formal/wave2/stream.tla.ts": {
+    "property": "DurableStream",
+    "sources": [
+      "test/formal-native.ts",
+      "formal/wave2/rust/src/stream.rs",
+      "formal/wave2/rust/src/lib.rs",
+      "formal/wave2/rust/Cargo.toml",
+      "formal/wave2/rust/Cargo.lock",
+      "formal/wave2/rust/tests/stream.rs",
+      "formal/wave2/rust/tests/common/mod.rs",
+      "formal/wave2/counterexamples.tsv",
+      "formal/replays.json"
+    ],
+    "replay": "test/formal-native-stream.test.ts"
+  },
+  "formal/wave2/ipc.tla.ts": {
+    "property": "IdempotentCall",
+    "sources": [
+      "test/formal-native.ts",
+      "formal/wave2/rust/src/ipc.rs",
+      "formal/wave2/rust/src/lib.rs",
+      "formal/wave2/rust/Cargo.toml",
+      "formal/wave2/rust/Cargo.lock",
+      "formal/wave2/rust/tests/ipc.rs",
+      "formal/wave2/rust/tests/common/mod.rs",
+      "formal/wave2/counterexamples.tsv",
+      "formal/replays.json"
+    ],
+    "replay": "test/formal-native-ipc.test.ts"
   }
 }

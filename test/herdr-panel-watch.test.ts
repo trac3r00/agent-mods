@@ -104,6 +104,22 @@ function host(options: { strandPaths?: boolean; props?: Record<string, unknown>;
 
 type Host = ReturnType<typeof host>;
 
+test("switching data folders in the same millisecond retires the earlier read", async () => {
+	const h = host();
+	const old = Promise.withResolvers<string>();
+	const read = h.load<(view: typeof viewState, file: string, on: null, cx: typeof h.cx) => unknown>(
+		"omo-agents/main.js", "panelSnapshot", { readTextFile: (file: string) => file.startsWith("/old/") ? old.promise : Promise.resolve('"current"') },
+	);
+	const viewState = { dir: "/old", cache: new Map<string, unknown>(), loading: new Map<string, unknown>(), stale: new Set<string>() };
+	read(viewState, "hud", null, h.cx);
+	viewState.dir = "/new";
+	viewState.loading.clear();
+	old.resolve('"retired"');
+	read(viewState, "hud", null, h.cx);
+	await flush();
+	expect(read(viewState, "hud", null, h.cx)).toBe("current");
+});
+
 test("remote reads use the file API, falling back only for oversized or unsupported reads", async () => {
 	const h = host();
 	const root = ".omo/agent/agent-mods/dashboard/hud";
@@ -351,6 +367,7 @@ const remotePanels = PANELS.filter(p => /^omo-(session|agents|plugins|quota)\//.
 test.each(remotePanels)("%s identifies a live iMac with no publisher and recovers when its dashboard appears", async (_file, panel) => {
 	const h = host();
 	const remote = { space: "imac/sp", tab: "imac/tab", pane: "imac/p5", terminal: "imac/t5", app: "omo", status: "working", cwd: "/Users/remote" };
+	h.stubs.machines = () => [{ name: "imac", layout: "ready" }];
 	let connected = false, published = false;
 	const reads: string[] = [];
 	const snapshot = (name: string) => JSON.stringify({
@@ -584,7 +601,11 @@ test("a collected runner yields to the next local OmO and its restored shell on 
 	const draw = async () => { view.pick(h.cx); await flush(); return view.pick(h.cx); };
 	await flush();
 	await draw();
-	expect((await draw()).job.state).toBe("completed");
+	expect((await draw()).job).toMatchObject({ state: "collected, not verified", exitCode: 0 });
+	h.drawn.length = 0;
+	view.render(h.cx);
+	expect(h.drawn).toContain("Collected, not verified");
+	expect(h.drawn).toContain("Exit 0");
 	h.pane.program = { key: "omo", shell: false };
 	h.pane.app = "omo";
 	h.pane.status = "working";

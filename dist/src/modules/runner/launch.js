@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { basename, dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { extensionDataDir, resolveAgentDir, scriptCommand } from "../../shared/paths.js";
-import { assertDispatchable, remoteOmo, sshTarget } from "./config.js";
-import { defaultExec, expandSessionPath } from "./remote.js";
+import { assertDispatchable, remoteOmo } from "./config.js";
+import { defaultExec, expandSessionPath, terminalArgv } from "./remote.js";
 import { jobDirectory, prepareJob } from "./jobs.js";
 import { quoteRemotePath } from "../../shared/shell.js";
 import { quote } from "./sync.js";
@@ -13,7 +13,7 @@ export async function listPanes(run = runnerHerdr) {
     const result = parseResult(await run(["pane", "list"]));
     return Array.isArray(result.panes) ? result.panes : [];
 }
-/** Home expansion belongs to the remote shell; the complete command is quoted again at the SSH boundary. */
+/** Home expansion belongs to the remote shell. */
 export function remoteCommand(runner, remoteDir, options = {}) {
     const omo = quoteRemotePath(remoteOmo(runner));
     const flags = options.rebind ? ` --rebind ${quoteRemotePath(options.rebind)}` : options.session ? ` --session ${quote(options.session)}` : "";
@@ -50,12 +50,13 @@ export function spaceForSession(spaces, panes, runner, session) {
 export async function openSpace(options) {
     assertDispatchable(options.runner);
     const handoffId = options.jobId ?? (options.spaces ? randomUUID() : undefined);
-    const remote = handoffId ? trackedRemoteCommand(options.remote, handoffId, options.remoteDir ?? "", options.sessionId) : options.remote;
+    const pipeline = options.jobId && options.remoteDir ? posix.join(options.remoteDir, "../..", "pipeline") : undefined;
+    const remote = handoffId ? trackedRemoteCommand(options.remote, handoffId, options.remoteDir ?? "", options.sessionId, pipeline) : options.remote;
     // Claim the job before publishing a PID: replaying a pane must not overwrite a live handoff.
     const guarded = options.jobId && options.remoteDir ? `mkdir ${quote(posix.join(options.remoteDir, "../..", "started"))} || exit 255; ${remote}` : remote;
-    const launch = `ssh -t ${quote(sshTarget(options.runner))} ${quote(`umask 077; ${guarded}`)}`;
+    const launch = terminalArgv(options.runner, `umask 077; ${guarded}`).map(quote).join(" ");
     const busy = options.jobId ? `${busyCommand(options.label)}; ` : "";
-    const command = options.collect ? `( ${busy}c=0; ${launch} || c=$?; if [ "$c" -eq 255 ]; then echo 'SSH uncertain; job retained' >&2; exit 255; fi; ${options.collect} || exit 1; exit "$c" )` : launch;
+    const command = options.collect ? `( ${busy}c=0; ${launch} || c=$?; if [ "$c" -eq 255 ] || [ "$c" -eq 124 ]; then echo 'hc uncertain; job retained' >&2; exit "$c"; fi; ${options.collect} || exit 1; exit "$c" )` : launch;
     const opened = await openTerminal({ cwd: options.cwd, label: options.label, command, ...(options.focus ? { focus: true } : {}), ...(options.script ? { script: options.script } : {}),
         oneShot: options.prompt !== undefined,
         labels: { app: "omo-runner", runner: options.runner.name, repo: basename(options.remoteDir ?? options.cwd), ...(options.jobId ? { job: options.jobId } : {}) } }, options.run, options.headless);
@@ -65,18 +66,20 @@ export async function openSpace(options) {
             ...(options.prompt ? { prompt: options.prompt } : {}), ...(options.sessionId ? { sessionId: options.sessionId } : {}), ...(handoffId ? { handoffId } : {}), paneId: opened.paneId, workspaceId: opened.workspaceId, openedAt: Date.now() });
     return { ...opened, label: options.label, runner: options.runner.name };
 }
-/** Exit status survives the SSH terminal and is read by the background host probe, never the UI tick. */
-export function trackedRemoteCommand(command, id, cwd, sessionId) {
+/** The probe reads the exit receipt after the terminal closes. Include the worker and tee
+ * statuses only for a complete pipeline record: one line, two decimal exit codes. */
+export function trackedRemoteCommand(command, id, cwd, sessionId, pipeline) {
     if (!/^[\w-]+$/.test(id))
         throw new Error("Invalid runner handoff id");
     const base = { id, cwd, ...(sessionId ? { sessionId } : {}) };
     const start = JSON.stringify({ ...base, state: "running" }).slice(0, -1);
     const end = JSON.stringify({ ...base, state: "ended" }).slice(0, -1);
-    // A closed pane or dropped SSH hangs the shell up; `:` (unlike '') is not inherited, so the command still gets
-    // the signal while this shell lives on to record its exit instead of leaving a dead "running" record behind.
+    const code = "0|[1-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-5]";
+    const statuses = pipeline ? `p=; if { IFS= read -r l && ! IFS= read -r x && [ -z "$x" ]; } 2>/dev/null < ${quote(pipeline)}; then ` +
+        `w=\${l%% *}; t=\${l#* }; if [ "$l" = "$w $t" ]; then case $w in ${code}) case $t in ${code}) p=",\\"pipeline\\":{\\"worker\\":$w,\\"tee\\":$t}";; esac;; esac; fi; fi; ` : "";
     return `trap : HUP INT TERM; umask 077; d="$HOME/.omo/agent/runner-handoffs"; mkdir -p "$d" || exit 1; f="$d/${id}.json"; ` +
         `printf '%s,"pid":%s,"updatedAt":%s}\\n' ${quote(start)} "$$" "$(($(date +%s)*1000))" > "$f.tmp" && mv "$f.tmp" "$f"; ` +
-        `( ${command} ); c=$?; printf '%s,"exitCode":%s,"updatedAt":%s}\\n' ${quote(end)} "$c" "$(($(date +%s)*1000))" > "$f.tmp" && mv "$f.tmp" "$f"; exit "$c"`;
+        `( ${command} ); c=$?; ${statuses}printf '%s%s,"exitCode":%s,"updatedAt":%s}\\n' ${quote(end)} "${pipeline ? "$p" : ""}" "$c" "$(($(date +%s)*1000))" > "$f.tmp" && mv "$f.tmp" "$f"; exit "$c"`;
 }
 export async function sendPrompt(paneId, prompt, run = runnerHerdr, waitMs = 180_000) {
     await run(["pane", "wait-output", "--match", "\u276f", "--timeout", String(waitMs), paneId]);

@@ -1,8 +1,9 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { posixShell, quoteRemotePath, shellQuote } from "../../shared/shell.ts";
-import { assertDispatchable, type RunnerEntry, remoteHome, remoteSrcDir, sshTarget } from "./config.ts";
-import { type Exec, defaultExec, ssh } from "./remote.ts";
+import { assertDispatchable, type RunnerEntry, remoteHome, remoteSrcDir } from "./config.ts";
+import { type Exec, defaultExec, runRemote } from "./remote.ts";
+import { transfers } from "./transfer.ts";
 
 export interface RepoInfo {
 	cwd: string;
@@ -49,31 +50,37 @@ export async function pushRepo(repo: string, runner: RunnerEntry, exec: Exec = d
 	const srcDir = quoteRemotePath(remoteSrcDir(runner));
 	const remoteDir = quoteRemotePath(r.remoteDir);
 	await must(
-		ssh(runner, `set -e; mkdir -p ${srcDir}; if [ ! -d ${remoteDir}/.git ]; then gh auth setup-git >/dev/null 2>&1 || true; git clone -q ${quote(r.origin)} ${remoteDir}; fi; cd ${remoteDir}; git remote set-url origin ${quote(r.origin)}; git fetch -q origin || true`, exec, { timeoutMs: 600_000 }),
+		runRemote(runner, `set -e; mkdir -p ${srcDir}; if [ ! -d ${remoteDir}/.git ]; then gh auth setup-git >/dev/null 2>&1 || true; git clone -q ${quote(r.origin)} ${remoteDir}; fi; cd ${remoteDir}; git remote set-url origin ${quote(r.origin)}; git fetch -q origin || true`, exec, { timeoutMs: 600_000 }),
 		"remote clone/fetch",
 	);
-	const have = (await ssh(runner, `cd ${remoteDir} && git cat-file -e ${quote(`${r.head}^{commit}`)} 2>/dev/null && echo yes || echo no`, exec)).stdout.trim();
+	const have = (await must(runRemote(runner, `cd ${remoteDir} && git cat-file -e ${quote(`${r.head}^{commit}`)} 2>/dev/null && echo yes || echo no`, exec), "check remote HEAD")).trim();
+	const { send } = transfers(runner, exec);
+	const cwd = `cd ${quote(r.cwd)};`;
 	let bundled = false;
 	if (have !== "yes") {
 		const range = r.upstream ? quote(`${r.upstream}..HEAD`) : "HEAD";
 		const receive = `set -e; b=$(mktemp); trap 'rm -f "$b"' EXIT; cat > "$b"; cd ${remoteDir}; git fetch -q "$b" HEAD`;
-		await must(bash(exec, `b=$(mktemp) && trap 'rm -f "$b"' EXIT && { git bundle create -q "$b" ${range} 2>/dev/null || git bundle create -q "$b" --all; } && ssh -o BatchMode=yes ${quote(sshTarget(runner))} ${quote(receive)} < "$b"`, { cwd: r.cwd, timeoutMs: 600_000 }), "git bundle");
+		await send({
+			label: "git bundle",
+			source: `${cwd} b=$(mktemp); trap 'rm -f "$b"' EXIT; git bundle create -q "$b" ${range} 2>/dev/null || git bundle create -q "$b" --all; cat "$b"`,
+			consume: receive,
+		});
 		bundled = true;
 	}
-	await must(ssh(runner, `cd ${remoteDir} && git checkout -q -f -B ${quote(r.branch)} ${r.head} && git clean -qfd -e .omo`, exec), "remote checkout");
-	const diff = (await must(bash(exec, "git diff --binary HEAD", { cwd: r.cwd }), "git diff")).toString();
-	if (diff.length > 0) await must(ssh(runner, `cd ${remoteDir} && git apply --whitespace=nowarn`, exec, { input: diff }), "apply diff");
-	await must(
-		bash(
-			exec,
-			`{ git ls-files --others --exclude-standard -z; if [ -d .omo ]; then printf '.omo\\0'; fi; } | COPYFILE_DISABLE=1 tar -czf - --null -T - 2>/dev/null | ssh -o BatchMode=yes ${quote(sshTarget(runner))} ${quote(`cd ${remoteDir} && tar -xzf - 2>/dev/null; find . -name '._*' -not -path './node_modules/*' -delete; true`)}`,
-			{ cwd: r.cwd, timeoutMs: 600_000 },
-		),
-		"copy untracked files",
-	);
-	await ssh(runner, `cd ${remoteDir} && export PATH=${quoteRemotePath(`${remoteHome(runner)}/.bun/bin`)}:$PATH && if [ -f bun.lock ] || [ -f bun.lockb ]; then bun install --frozen-lockfile >/dev/null 2>&1 || bun install >/dev/null 2>&1 || true; fi`, exec, { timeoutMs: 600_000 });
-	log(`pushed: HEAD${bundled ? " (bundled unpushed commits)" : ""}, tracked diff ${diff.length} bytes, untracked files, .omo/ state`);
-	return { ...r, diffBytes: diff.length, bundled };
+	await must(runRemote(runner, `cd ${remoteDir} && git checkout -q -f -B ${quote(r.branch)} ${r.head} && git clean -qfd -e .omo`, exec), "remote checkout");
+	const diffBytes = await send({
+		label: "apply diff",
+		source: `${cwd} git diff --binary HEAD`,
+		consume: `cd ${remoteDir}; git apply --allow-empty --whitespace=nowarn`,
+	});
+	await send({
+		label: "copy untracked files",
+		source: `${cwd} { git ls-files --others --exclude-standard -z && if [ -d .omo ]; then printf '.omo\\0'; fi; } | COPYFILE_DISABLE=1 tar -czf - --null -T -`,
+		consume: `cd ${remoteDir}; tar -xzf -; find . -name '._*' -not -path './node_modules/*' -delete`,
+	});
+	await runRemote(runner, `cd ${remoteDir} && export PATH=${quoteRemotePath(`${remoteHome(runner)}/.bun/bin`)}:$PATH && if [ -f bun.lock ] || [ -f bun.lockb ]; then bun install --frozen-lockfile >/dev/null 2>&1 || bun install >/dev/null 2>&1 || true; fi`, exec, { timeoutMs: 600_000 });
+	log(`pushed: HEAD${bundled ? " (bundled unpushed commits)" : ""}, tracked diff ${diffBytes} bytes, untracked files, .omo/ state`);
+	return { ...r, diffBytes, bundled };
 }
 
 export interface PullResult {
@@ -89,17 +96,30 @@ export async function pullRepo(repo: string, runner: RunnerEntry, stagingRoot: s
 	const stamp = now().toISOString().replace(/[:.]/g, "-");
 	const dir = join(stagingRoot, `${r.name}-${stamp}`);
 	mkdirSync(dir, { recursive: true });
-	const target = quote(sshTarget(runner));
+	const { receive } = transfers(runner, exec);
 	const remoteDir = quoteRemotePath(r.remoteDir);
-	await bash(exec, `ssh -o BatchMode=yes ${target} ${quote(`cd ${remoteDir} && [ -d .omo ] && tar -czf - .omo || true`)} | tar -xzf - -C ${quote(r.cwd)} 2>/dev/null || true`, { timeoutMs: 600_000 });
-	const patch = (await ssh(runner, `cd ${remoteDir} && git diff --binary ${r.head}`, exec)).stdout;
-	writeFileSync(join(dir, "changes.patch"), patch);
-	await bash(exec, `ssh -o BatchMode=yes ${target} ${quote(`cd ${remoteDir} && git ls-files --others --exclude-standard -z | tar -czf - --null -T -`)} > ${quote(join(dir, "untracked.tgz"))}`);
-	const log = (await ssh(runner, `cd ${remoteDir} && git log --oneline ${r.head}..HEAD`, exec)).stdout.trim();
-	writeFileSync(join(dir, "new-commits.txt"), `${log}\n`);
+	const save = (name: string, script: string) => receive({
+		label: `receive ${name}`,
+		source: `cd ${remoteDir}; ${script}`,
+		consume: `cat > ${quote(join(dir, name))}`,
+	});
+	await receive({
+		label: "receive .omo",
+		source: `cd ${remoteDir}; if [ -d .omo ]; then tar -czf - .omo; else tar -czf - -T /dev/null; fi`,
+		consume: `tar -xzf - -C ${quote(r.cwd)}`,
+	});
+	const patchBytes = await save("changes.patch", `git diff --binary ${r.head}`);
+	await save("untracked.tgz", "git ls-files --others --exclude-standard -z | tar -czf - --null -T -");
+	await save("new-commits.txt", `git log --oneline ${r.head}..HEAD`);
+	const newCommits = Number(await must(bash(exec, `wc -l < ${quote(join(dir, "new-commits.txt"))}`), "count commits"));
 	const sessionsDir = quoteRemotePath(`${remoteHome(runner)}/.omo/agent/sessions/${sessionKey(r.remoteDir)}`);
-	const listed = await bash(exec, `ssh -o BatchMode=yes ${target} ${quote(`[ -d ${sessionsDir} ] && cd ${sessionsDir} && tar -czf - . || true`)} | tar -xzf - -C ${quote(dir)} 2>/dev/null; ls ${quote(dir)} | grep -c '\\.jsonl$' || true`);
-	return { stagingDir: dir, patchBytes: patch.length, newCommits: log ? log.split("\n").length : 0, sessions: Number(listed.stdout.trim()) || 0 };
+	await receive({
+		label: "receive sessions",
+		source: `if [ -d ${sessionsDir} ]; then cd ${sessionsDir}; tar -czf - .; else tar -czf - -T /dev/null; fi`,
+		consume: `tar -xzf - -C ${quote(dir)}`,
+	});
+	const sessions = readdirSync(dir).filter(name => name.endsWith(".jsonl")).length;
+	return { stagingDir: dir, patchBytes, newCommits, sessions };
 }
 
 export function sessionKey(absoluteDir: string): string {

@@ -451,27 +451,116 @@ test("place keeps work here while this computer has room, else picks the runner 
   assert.equal(at({ cores: 10, load: 1, freePct: 10, working: 0 }, runners, "--exclude", "r2").at(-1), "PLACE runner r1");
   assert.equal(at({ cores: 10, load: 30, freePct: 50, working: 0 }, [runners[3]]).at(-1), "PLACE host (no runner has room)");
   assert.equal(at({ cores: 10, load: 30, freePct: 50, working: 0 }, []).at(-1), "PLACE host (no runners configured)");
+  const unknown = { ...runners[1], live: null, busy: 0 };
+  assert.equal(at({ cores: 10, load: 30, working: 0 }, [unknown, runners[0]]).at(-1), "PLACE runner r1");
+});
+
+test("place never recommends a host that launch rejects as a duplicate", (t) => {
+  const root = scratch(t);
+  const pool = join(root, "pool.json");
+  const data = join(root, "metrics.json");
+  const runners = [
+    { name: "a", host: ["alice", "Builder."].join("@"), ip: "192.0.2.1" },
+    { name: "b", host: ["bob", "builder"].join("@") },
+    { name: "c", ip: "192.0.2.1" },
+    { name: "free" },
+  ];
+  writeFileSync(pool, JSON.stringify({ runners }));
+  writeFileSync(data, JSON.stringify({ local: { cores: 2, load: 4, working: 1 },
+    runners: runners.map(({ name }, live) => ({ name, live, up: true, cores: 8, busy: 1, availMb: 4096 })) }));
+  const place = (...args) => JSON.parse(orch(["place", "--runners", pool, "--metrics", data, "--json", ...args]).out).choice;
+  assert.deepEqual(place("--exclude", "a"), { where: "runner", runner: "free" });
+  assert.deepEqual(place(), { where: "runner", runner: "free" });
+  assert.equal(place("--exclude", "free").where, "host");
+});
+
+posixTest("place rejects incomplete probe fields and accepts zero live sessions without CPU counters", t => {
+  const bin = scratch(t);
+  const pool = join(bin, "pool.json");
+  const names = ["blank", "shifted", "badcpu", "negative", "fallback", "sampled"];
+  writeFileSync(pool, JSON.stringify({ runners: names.map(name => ({ name })), heavy: { maxParallelLocal: 1 } }));
+  writeFileSync(join(bin, "hc"), `#!/bin/sh
+if [ "$1" = ls ]; then echo '{"terminals":[{"agent":"omo","status":"working","address":"test"}]}'; exit 0; fi
+case "$3" in
+  blank)    printf '8\\n1\\n4096\\n\\n0.5\\n';;
+  shifted)  printf '8\\n1\\n4096\\n0.25\\n';;
+  badcpu)   printf '8\\n1\\n4096\\n0\\nunknown\\n';;
+  negative) printf '8\\n1\\n4096\\n-1\\n0.5\\n';;
+  fallback) printf '8\\n2\\n2048\\n0\\n';;
+  sampled)  printf '8\\n12\\n4096\\n1\\n0.25\\n';;
+  *) exit 2;;
+esac
+`, { mode: 0o755 });
+  const result = orch(["place", "--json", "--runners", pool], { PATH: `${bin}:/usr/bin:/bin` });
+  assert.equal(result.code, 0, result.err);
+  const { runners, choice } = JSON.parse(result.out);
+  assert.deepEqual(runners.filter(r => r.up).map(r => [r.name, r.busy, r.live]), [["fallback", 2, 0], ["sampled", 0.25, 1]]);
+  assert.deepEqual(choice, { where: "runner", runner: "fallback" });
+});
+
+posixTest("place counts an interpreter worker but not the standalone daemon", t => {
+  const bin = scratch(t);
+  const pool = join(bin, "pool.json");
+  writeFileSync(pool, JSON.stringify({ runners: [{ name: "worker" }, { name: "idle" }], heavy: { maxParallelLocal: 1 } }));
+  writeFileSync(join(bin, "hc"), `#!/bin/sh
+if [ "$1" = ls ]; then echo '{"terminals":[{"agent":"omo","status":"working","address":"local"}]}'; exit 0; fi
+export MACHINE=$3
+while [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done
+shift
+test "$1" = sh && test "$2" = -c || exit 91
+exec sh -c 'nproc(){ echo 8; }
+  cut(){ echo 1; }
+  ps(){
+    if [ "$MACHINE" = worker ]; then echo "bun /opt/senpi/dist/bundle/cli.js --session-dir /work/sessions"
+    else echo "$HOME/.omo/binary-runtime/1/omo daemon"; fi
+  }
+  awk(){
+    case "$*" in
+      */proc/meminfo) echo 4096;;
+      */sys/fs/cgroup/cpu.stat) return 1;;
+      *) /usr/bin/awk "$@";;
+    esac
+  }
+'"$3"
+`, { mode: 0o755 });
+  const result = orch(["place", "--json", "--runners", pool], { PATH: `${bin}:/usr/bin:/bin` });
+  assert.equal(result.code, 0, result.err);
+  const { runners, choice } = JSON.parse(result.out);
+  assert.deepEqual(runners.map(r => r.live), [1, 0]);
+  assert.deepEqual(choice, { where: "runner", runner: "idle" });
 });
 
 posixTest("computeVia runners get no AI job: not probed, placed from metrics, or launched by pin", (t) => {
   const run = join(scratch(t), "demo");
   job(run, "a");
   const pool = join(run, "r.json");
-  writeFileSync(pool, JSON.stringify({ runners: [{ name: "desk", host: "desk", computeVia: "jump" }, { name: "r1" }] }));
+  writeFileSync(pool, JSON.stringify({ runners: [{ name: "desk", host: "desk", computeVia: "jump" }, { name: "r1", host: "alias" }, { name: "r2", hcVia: "relay" }] }));
   const bin = join(run, "bin");
   mkdirSync(bin);
   const log = join(run, "ssh.log");
   writeFileSync(join(bin, "ssh"), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${log}"\nexit 255\n`);
-  writeFileSync(join(bin, "hc"), "#!/bin/sh\necho '{}'\n");
+  writeFileSync(join(bin, "hc"), `#!/bin/sh
+case "$1" in
+  ls) echo '{}'; exit 0;;
+  exec) ;;
+  *) exit 1;;
+esac
+machine=$3
+while [ "$#" -gt 0 ] && [ "$1" != -- ]; do [ "$1" != -i ] || exit 2; shift; done
+shift
+case "$machine:$1:$FROM" in
+  relay:hc:) FROM=relay exec "$@";;
+  r1:sh:|r2:sh:relay) printf '8\\n2\\n4096\\n1\\n0.5\\n';;
+  *) echo "$machine" >> "${log}"; exit 3;;
+esac
+`);
   chmodSync(join(bin, "ssh"), 0o755);
   chmodSync(join(bin, "hc"), 0o755);
 
   const probed = orch(["place", "--json", "--runners", pool], { PATH: `${bin}:/usr/bin:/bin:/usr/sbin` });
   assert.equal(probed.code, 0, probed.err);
-  assert.deepEqual(JSON.parse(probed.out).runners.map((r) => r.name), ["r1"]);
-  const probes = readFileSync(log, "utf8");
-  assert.match(probes, / r1 /);
-  assert.doesNotMatch(probes, / desk /);
+  assert.deepEqual(JSON.parse(probed.out).runners.map((r) => [r.name, r.up, r.busy]), [["r1", true, 0.5], ["r2", true, 0.5]]);
+  assert.equal(existsSync(log), false, "no SSH, wrong hop, or compute probe");
 
   const metrics = join(run, "m.json");
   const idle = { up: true, cores: 32, busy: 0, availMb: 64000, live: 0 };
@@ -498,7 +587,7 @@ const git = (cwd, ...args) => {
 
 // A runner played by this computer: fake hc runs `exec --on <m> ... -- argv` here with HOME set to a scratch
 // "remote" home, and fake herdr-app records its calls. Real git does the shipping and the patch.
-function runnerWorld(t, { bare = false } = {}) {
+function runnerWorld(t, { bare = false, via = false } = {}) {
   const root = scratch(t);
   const repo = join(root, "repo");
   mkdirSync(join(repo, "src"), { recursive: true });
@@ -525,12 +614,20 @@ function runnerWorld(t, { bare = false } = {}) {
   const log = join(root, "calls.log");
   writeFileSync(join(bin, "hc"), `#!/bin/sh
 printf 'hc %s\\n' "$*" >> "${log}"
+if [ "$1" = exec ] && [ "$3" = relay ]; then
+  while [ "$1" != "--" ]; do [ "$1" != -i ] || export FORWARD=1; shift; done
+  shift
+  FROM=relay exec "$@"
+fi
+[ "$FROM" = "${via ? "relay" : ""}" ] || exit 7
+if [ "$1 $2" = "machine ls" ] && [ "$FROM" = relay ] && [ ! -f "${root}/missing" ]; then echo '{"machines":[{"name":"r1","state":"connected"}]}'; exit 0; fi
 if [ "$1 $2" = "machine ls" ]; then
   if [ -n "$RIVAL" ]; then rival="$RIVAL"; unset RIVAL; sh "$rival"; fi
   echo '{"machines":[]}'; exit 0
 fi
 if [ "$1 $2" = "machine add" ]; then exit 0; fi
 if [ "$1" = kill ]; then
+  [ ! -f "${root}/kill-error" ] || exit 1
   if [ -n "$LAST_WRITE" ]; then echo late > "$LAST_WRITE"; fi
   exit "\${HC_KILL_EXIT:-0}"
 fi
@@ -538,11 +635,24 @@ case "$*" in *'rm -rf --'*)
   if [ -n "$FAIL_DELETE" ]; then exit 8; fi
   if [ -n "$BREAK_TOKEN" ]; then mv "$BREAK_TOKEN" "$BREAK_TOKEN.saved" && mkdir "$BREAK_TOKEN" || exit 9; fi;;
 esac
-if [ "$1" = exec ]; then while [ "$1" != "--" ]; do shift; done; shift; HOME="${remoteHome}" exec "$@"; fi
+if [ "$1" = exec ] && [ "$3" = r1 ]; then
+  while [ "$1" != "--" ]; do [ "$1" != -i ] || input=1; shift; done
+  shift
+  if [ "$FROM" = relay ]; then [ "$FORWARD" = "$input" ] || exit 8; fi
+  export HOME="${remoteHome}"
+  if [ "$input" = 1 ]; then
+    if [ -f "${root}/short" ]; then head -c 1 | "$@"; exit $?; fi
+    head -c 8388608 | "$@"; exit $?
+  fi
+  if [ -f "${root}/cut" ]; then "$@" | head -c 5; exit 0; fi
+  exec "$@" </dev/null
+fi
 exit 9
 `);
   writeFileSync(join(bin, "herdr-app"), `#!/bin/sh
+[ "$FROM" = "${via ? "relay" : ""}" ] || exit 7
 printf 'herdr-app %s\\n' "$*" >> "${log}"
+[ ! -f "${root}/lost" ] || exit 1
 if [ "$2" = space.new ] && [ -n "$CHECK_START" ]; then
   cp "$CHECK_START" "$CHECK_START.saved" || exit 8
   if [ -n "$BLOCK_RECEIPT" ]; then mkdir "$CHECK_START.$PPID.tmp" || exit 9; fi
@@ -552,7 +662,7 @@ exit "\${HERDR_EXIT:-0}"
 `);
   chmodSync(join(bin, "hc"), 0o755);
   chmodSync(join(bin, "herdr-app"), 0o755);
-  writeFileSync(join(root, "runners.json"), JSON.stringify({ runners: [{ name: "r1", host: "r1-alias", user: "bop" }] }));
+  writeFileSync(join(root, "runners.json"), JSON.stringify({ runners: [{ name: "r1", host: "r1-alias", user: "bop", hcVia: via ? "relay" : undefined }] }));
   const env = { PATH: `${bin}:${process.env.PATH}`, HOME: root, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
   const runners = join(root, "runners.json");
   const callWith = (extra, ...args) => orch([...args, "--runners", runners], { ...env, ...extra });
@@ -565,6 +675,67 @@ exit "\${HERDR_EXIT:-0}"
   const claim = join(root, ".omo", "orchestrations", "claims", `@${createHash("sha256").update("r1").digest("hex")}.claim`);
   return { root, repo, run, otherRun, remote: join(remoteHome, "orch", "demo", "edit"), bin, log, runners, claim, mine, theirs, call, callWith };
 }
+
+posixTest("hcVia keeps transfers and recovery on the launch controller even after pool changes", (t) => {
+  const w = runnerWorld(t, { via: true });
+  const dir = join(w.run, "edit");
+  const launch = () => w.call("launch", "--run", w.run, "--job", "edit", "--where", "runner", "--to", "r1", "--cwd", w.repo);
+  const missing = join(w.root, "missing");
+  writeFileSync(missing, "");
+  assert.match(launch().err, /missing machine r1 on relay/);
+  assert.doesNotMatch(readFileSync(w.log, "utf8"), /machine add/);
+  rmSync(missing);
+  const short = join(w.root, "short");
+  writeFileSync(short, "");
+  assert.equal(launch().code, 4);
+  assert.equal(existsSync(w.remote), false);
+  assert.doesNotMatch(readFileSync(w.log, "utf8"), /space\.new|git init/);
+  rmSync(short);
+  const brief = Buffer.alloc(8 * 1024 * 1024 + 1, "abc");
+  writeFileSync(join(dir, "brief.md"), brief);
+  const started = launch();
+  assert.equal(started.code, 0, started.err);
+  assert.ok(readFileSync(join(w.remote, "brief.md")).equals(brief));
+  const claim = JSON.parse(readFileSync(join(dir, "launch.json"))).claim;
+  job(w.run, "other");
+  assert.equal(w.call("launch", "--run", w.run, "--job", "other", "--where", "runner", "--to", "r1", "--cwd", w.repo).code, 2);
+  writeFileSync(join(w.root, "runners.json"), "{}");
+  writeFileSync(join(w.remote, "report.md"), "STATUS: done\n");
+  writeFileSync(join(w.remote, "work", "src", "a.txt"), "via\n");
+  const collect = () => w.call("collect", "--run", w.run, "--job", "edit", "--apply", "--release");
+  const cut = join(w.root, "cut");
+  writeFileSync(cut, "");
+  const incomplete = w.call("status", "--run", w.run);
+  assert.match(incomplete.out, /edit\tpending/);
+  assert.match(incomplete.err, /incomplete hc output/);
+  assert.match(collect().err, /incomplete hc output/);
+  assert.equal(existsSync(join(dir, "changes.patch")), false);
+  rmSync(cut);
+  assert.match(w.call("status", "--run", w.run).out, /edit\tdone/);
+  const stop = join(w.root, "kill-error");
+  writeFileSync(stop, "");
+  assert.equal(collect().code, 4);
+  assert.ok(existsSync(w.remote));
+  assert.equal(readFileSync(join(w.repo, "src", "a.txt"), "utf8"), "one, edited locally\n");
+  rmSync(stop);
+  const result = collect();
+  assert.equal(result.code, 0, result.err);
+  assert.equal(readFileSync(join(w.repo, "src", "a.txt"), "utf8"), "via\n");
+  assert.equal(existsSync(w.remote), false);
+  assert.equal(readFileSync(w.log, "utf8").includes(claim), false);
+});
+
+posixTest("a lost relay launch receipt holds the claim and never replays space.new", (t) => {
+  const w = runnerWorld(t, { via: true });
+  writeFileSync(join(w.root, "lost"), "");
+  const launch = () => w.call("launch", "--run", w.run, "--job", "edit", "--where", "runner", "--to", "r1", "--cwd", w.repo);
+  assert.match(launch().err, /CLAIM_KEPT/);
+  assert.equal(launch().code, 2);
+  assert.equal(w.call("collect", "--run", w.run, "--job", "edit").code, 0);
+  assert.match(w.call("collect", "--run", w.run, "--job", "edit", "--release").err, /CLAIM_KEPT/);
+  assert.equal(readFileSync(w.log, "utf8").match(/^herdr-app do space.new /gm)?.length, 1);
+  assert.ok(existsSync(w.remote));
+});
 
 posixTest("orch.mjs ignores a GIT_DIR and GIT_WORK_TREE inherited from a git hook", (t) => {
   const w = runnerWorld(t);

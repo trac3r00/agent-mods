@@ -11,6 +11,8 @@ metadata:
 **Run only** (“테스트만 돌려”): use the project's test command as requested.
 If no suite is named, run the tests the change reaches first
 (`node <skill-dir>/../max-build/scripts/harness.mjs test`), then applicable full checks.
+For Apple platform coverage, use the [Apple matrix](apple.md) below unless
+the user restricted the run to a particular command.
 Report failures, skips and blockers and stop. No edits, snapshot updates
 or mutations. A failing test does not authorize a product fix.
 
@@ -19,6 +21,7 @@ by the result requested. Honor a named mode within the user's limits.
 
 | Requested result | Procedure |
 | --- | --- |
+| Test an Xcode scheme or check a page in Safari across Apple devices | Run the [Apple matrix](apple.md) with the project's scheme or URL and expected text. |
 | Fix or test a problem someone reported | [dogfood](dogfood/MODE.md): replay the report first, then vary what could have mattered. The default when a real report exists. |
 | Cover a specific behavior without a report | Follow the caller below. |
 | Which checks would have caught past failures? | [Guardrail coverage](bugs/references/guardrails.md): audit the bug inventory and replay evidence. No new tests or CI changes for a report. |

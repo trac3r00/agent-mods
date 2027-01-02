@@ -213,11 +213,11 @@ function cleanEnv(arm: Arm): Record<string, string> {
 		if (process.env[key]) env[key] = process.env[key]!;
 	}
 	env.AGENT_MODS_AUTO_REPAIR = "0";
-	env.OMO_MODS_DISABLE = disableList(arm);
+	env.AGENT_MODS_DISABLE = disableList(arm);
 	return env;
 }
 
-/** OMO_MODS_DISABLE only subtracts, so a user's modules.json could silently make an arm differ from its label. */
+/** AGENT_MODS_DISABLE only subtracts, so a user's modules.json could silently make an arm differ from its label. */
 export function assertArmModules(arm: Arm, dataDir = extensionDataDir(resolveAgentDir(cleanEnv(arm)))): void {
 	const loaded = enabledModules(MODULE_INFO.map((m) => m.id), readModulesConfig(dataDir), disableList(arm));
 	const missing = arm.modules.filter((id) => !loaded.has(id));

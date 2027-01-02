@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { runInNewContext } from "node:vm";
 import { panelSource } from "./herdr-panel-source.ts";
 
-type Runner = { name: string; host?: string; ip?: string; user?: string };
+type Runner = { name: string; host?: string; ip?: string; user?: string; hcVia?: string };
 type Status = { runner: Runner; up: boolean; checkedAt: number };
 type Machine = { name: string | null; layout: "loading" | "ready" | "unavailable" };
 type Host = { runners: Runner[]; statuses: Status[]; at: number; cacheAt: number; readingSince?: number | null };
@@ -12,7 +12,7 @@ type Panel = { paths: unknown; hosts: Map<string, Host>; targets(): (string | nu
 const runner = (name: string, ip: string, extra: Partial<Runner> = {}): Runner => ({ name, host: name, ip, user: "bop", ...extra });
 const status = (r: Runner, checkedAt = 1): Status => ({ runner: r, up: true, checkedAt });
 
-function load(opts: { machines?: Machine[]; files?: Record<string, string | null | "throw">; probe?: unknown } = {}) {
+function load(opts: { machines?: Machine[]; files?: Record<string, string | null | "throw">; probe?: unknown; remoteNow?: number } = {}) {
 	const reads: { on: string | null; path: string }[] = [];
 	const execs: { cmd: string; on?: string }[] = [];
 	let machines = opts.machines ?? [];
@@ -28,6 +28,7 @@ function load(opts: { machines?: Machine[]; files?: Record<string, string | null
 		readTextFile: async (path: string, o?: { on?: string }) => { reads.push({ on: o?.on ?? null, path }); const v = fileFor(o?.on ?? null, path); if (v === null) throw new Error("ENOENT"); return v; },
 		exec: async (cmd: string, args: string[], o: { on?: string }) => {
 			execs.push({ cmd, on: o.on });
+			if (cmd === "date") return { code: 0, stdout: String((opts.remoteNow ?? Date.now()) / 1000), stderr: "" };
 			if (cmd === "cat") { const v = fileFor(o.on ?? null, args[0]!); return v === null ? { code: 1, stderr: "no such file", stdout: "" } : { code: 0, stdout: v, stderr: "" }; }
 			return { code: 0, stdout: JSON.stringify(opts.probe ?? []), stderr: "" };
 		},
@@ -48,13 +49,13 @@ test("one container has two routes, without absorbing other clusters, SSH hosts 
 	const local = { on: null, h: { pveHost: "a", runners: [ct], statuses: [{ ...status(ct, 10), up: false }] } };
 	const remote = { on: "hub", h: { pveHost: "a", runners: [ct, { name: "mac" }, { name: "build" }], statuses: [status(ct, 5)] } };
 	const other = { on: "second", h: { ...local.h, pveHost: "b" } };
-	const rows = inventory([local, remote, other], "mac", () => true);
+	const rows = inventory([local, remote, other], "mac", () => true, 10);
 	expect(rows).toHaveLength(4);
 	expect(rows[0]).toMatchObject({ type: "Proxmox", routes: [{ on: null }, { on: "hub" }], status: { up: true } });
 	expect(rows[1].type).toBe("This computer");
 	expect(rows[2].type).toBe("SSH");
 	expect(rows[3].routes).toHaveLength(1);
-	const offline = inventory([local, remote], "mac", (on: string | null) => !on);
+	const offline = inventory([local, remote], "mac", (on: string | null) => !on, 10);
 	expect(offline[0].status.up).toBe(false);
 	expect(offline[0].routes[1].online).toBe(false);
 });
@@ -66,6 +67,7 @@ test("a status belongs to the runner at that address, not to any runner with the
 	const statuses = [status(old)];
 	expect(statusFor(statuses, old)).toBe(statuses[0]);
 	expect(statusFor(statuses, moved)).toBeUndefined();
+	expect(statusFor(statuses, { ...old, hcVia: "gateway" })).toBeUndefined();
 	expect(statusFor(statuses, runner("omo-runner-02", "10.10.0.181"))).toBeUndefined();
 });
 
@@ -127,6 +129,30 @@ test("a dropped link keeps the last inventory, a missing config empties it", asy
 	t.panel.read("bob-mini", t.cx);
 	await t.settle();
 	expect(t.panel.host("bob-mini").runners).toHaveLength(0);
+});
+
+test("remote age comes from the source clock, not first receipt or local clock skew", async () => {
+	const inventory = runInNewContext(`${panelSource("omo-runners/main.js")}\ninventory`, { View: class {} });
+	const r = runner("worker", "10.1.0.1");
+	const now = Date.now();
+	for (const [age, skew, fresh] of [[7_200_000, 0, false], [0, -600_000, true], [0, NaN, false]] as const) {
+		const at = now + (skew || 0) - age;
+		const t = load({ remoteNow: now + skew, files: {
+			"hub:config-omo-runner.json": JSON.stringify({ runners: [r] }),
+			"hub:runner/status.json": JSON.stringify({ at, statuses: [{ ...status(r, at), sessions: [{ live: true }] }] }),
+		} });
+		t.panel.read("hub", t.cx);
+		await t.settle();
+		const rows = () => inventory([{ on: "hub", h: t.panel.host("hub") }], "", () => true, Date.now());
+		expect(Boolean(rows()[0].status?.sessions[0].live)).toBe(fresh);
+		if (fresh) {
+			const checked = rows()[0].status.checkedAt;
+			t.panel.read("hub", t.cx);
+			await t.settle();
+			expect(rows()[0].status.checkedAt).toBe(checked);
+			expect(t.execs.filter(e => e.cmd === "date")).toHaveLength(1);
+		}
+	}
 });
 
 test("a remote cache stamped by a slow clock is still taken, and an older one never replaces a newer", async () => {
@@ -238,6 +264,23 @@ test("runners panel filters live/issues, searches, expands/collapses, copies SSH
 
 	expect(draw()).toContain("omo-runner-01");
 	expect(drawn.join("\n")).toContain("1/2 up · 1 down · 1 live");
+	const local = (panel.hosts as Map<string, { statuses: Record<string, unknown>[]; runners: Runner[] }>).get("")!;
+	const original = local.statuses;
+	const compute = { name: "build", computeVia: "gateway" };
+	local.runners.push(compute);
+	local.statuses = [{ ...original[0], checkedAt: now - 301_000 }, { ...original[1], sessions },
+		{ runner: compute, up: true, checkedAt: now, cores: 4, totalMb: 4096, sessions: [] }];
+	const mixed = draw();
+	expect(mixed).not.toContain("1 live");
+	expect(mixed).not.toContain("2 live");
+	expect(mixed).toContain("1/3 up · 1 down · 1 unchecked");
+	expect(mixed).toContain("COMPUTE");
+	expect(mixed).toContain("via gateway");
+	expect(mixed).not.toContain("omo missing");
+	expect(mixed).not.toContain("NaN");
+	expect(clicks.has("runner-filter-live")).toBe(false);
+	local.runners.pop();
+	local.statuses = original;
 
 	pane.program.key = "claude";
 	expect(draw()).toContain("Claude Code not checked · Refresh");
@@ -248,10 +291,12 @@ test("runners panel filters live/issues, searches, expands/collapses, copies SSH
 	for (const text of ["claude 2.1.358", "site", "Fix the login"]) expect(claude).toContain(text);
 	expect(claude).not.toContain("repo-0");
 	clicks.get("claude-open-c1")!(null, cx);
-	expect(ran).toEqual([["tab.new", { name: "Fix the login", argv: ["ssh", "-t", "omo-runner-01", expect.stringContaining("cd '/src/site' && exec claude --resume 'c1' --fork-session")] }]]);
+	expect(ran).toEqual([["tab.new", { name: "Fix the login", argv: ["hc", "run", "--on", "omo-runner-01", "--", "sh", "-c", expect.stringContaining("cd '/src/site' && exec claude --resume 'c1' --fork-session")] }]]);
 	connected.push({ name: "hub", layout: "ready" });
 	const hosts = panel.hosts as Map<string, unknown>;
-	hosts.set("hub", { runners: [r1], pveHost: "pve1", statuses: [{ ...host, checkedAt: now }] });
+	const remoteNow = now - 360_000;
+	const viaHub = { ...r1, hcVia: "gateway" };
+	hosts.set("hub", { runners: [viaHub], pveHost: "pve1", at: now, cacheAt: remoteNow, statuses: [{ ...host, runner: viaHub, checkedAt: remoteNow }] });
 	draw();
 	const pending: Promise<void>[] = [];
 	const remoteCx = { ...cx, spawn(fn: (context: unknown) => Promise<void>) { pending.push(fn(cx)); } };
@@ -259,7 +304,8 @@ test("runners panel filters live/issues, searches, expands/collapses, copies SSH
 	clicks.get([...clicks.keys()].find((key) => key.startsWith("claude-new-"))!)!(null, remoteCx);
 	await Promise.all(pending);
 	expect(launches).toHaveLength(2);
-	for (const args of launches) expect(args.slice(0, 3)).toEqual(["run", "--on", "hub"]);
+	for (const args of launches) expect(args.slice(0, -1)).toEqual(["run", "--on", "hub", "--bg", "--json", "--no-parent", "--no-notify", "--",
+		"hc", "run", "--on", "gateway", "--", "hc", "run", "--on", "omo-runner-01", "--", "sh", "-c"]);
 	expect(launches[0]?.at(-1)).toContain("--fork-session");
 	expect(launches[1]?.at(-1)).not.toContain("--resume");
 	expect(ran.at(-1)).toEqual(["terminal.keep", { terminal: "hub/t9", place: "tab" }]);

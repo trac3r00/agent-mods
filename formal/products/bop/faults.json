@@ -1,0 +1,30 @@
+[
+  {
+    "guard": "only an undecided occurrence is claimed again",
+    "file": "src/capability-records.ts",
+    "from": "DO UPDATE SET at = excluded.at WHERE state = 'reserved'",
+    "to": "DO UPDATE SET at = excluded.at WHERE state != 'sent'",
+    "breaks": "saidAtMostOnce",
+    "steps": [
+      "producerSpeaks",
+      "messengerPosts",
+      "serviceRestarts",
+      "producerSpeaks",
+      "messengerPosts"
+    ]
+  },
+  {
+    "guard": "a held message waits for the end of quiet hours",
+    "file": "src/capability-effects.ts",
+    "from": "if (deps.gate.quietUntil(verdict, now) !== undefined) return \"quiet\";",
+    "to": "",
+    "breaks": "quietHoursAreKept",
+    "steps": [
+      "quietHoursStart",
+      "producerSpeaks",
+      "quietHoursEnd",
+      "quietHoursStart",
+      "releasePass"
+    ]
+  }
+]

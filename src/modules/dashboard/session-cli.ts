@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { hostname } from "node:os";
+import { errorMessage } from "../../shared/data.ts";
 import { extensionDataDir, resolveAgentDir } from "../../shared/paths.ts";
 import { hcMachines } from "../../shared/process.ts";
 import { deliverHere, deliverViaRunner, parseSessionRef, resolveRoute, SEND_EXIT, sendToRef, type SendOutcome } from "./session-ref.ts";
@@ -68,6 +69,6 @@ export async function sessionCommand(argv: readonly string[]): Promise<number> {
 				return 1;
 		}
 	} catch (error) {
-		return report({ status: "refused", message: error instanceof Error ? error.message : String(error) }, json);
+		return report({ status: "refused", message: errorMessage(error) }, json);
 	}
 }

@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { errorMessage } from "../shared/data.ts";
 import { releasedFile } from "../shared/github.ts";
 import { extensionPackageRoot, installedStandaloneOmo, resolveAgentDir, type StandaloneOmo } from "../shared/paths.ts";
 import { STANDALONE_REPAIR, standaloneEngineVersion } from "./guard/standalone.ts";
@@ -57,7 +58,7 @@ export interface StatusReport {
 }
 
 function errorText(error: unknown): string {
-	return (error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "";
+	return errorMessage(error).split("\n")[0] ?? "";
 }
 
 export async function collectStatus(deps: StatusDeps): Promise<StatusReport> {

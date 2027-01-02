@@ -130,7 +130,7 @@ export function syncMemory(cwd: string, env = process.env, into = cwd, waitMs?: 
 	for (const target of [memory, join(memory, "MEMORY.md")]) {
 		if ([omoHome(env), repo].some((omo) => isInside(target, canonical(omo)))) throw new Error(`${target} leads into OMO's own files, so no memory was copied`);
 	}
-	return withLock(join(memory, ".claude-mods.lock"), () => copyNotes(repo, memory), waitMs);
+	return withLock(join(memory, ".agent-mods.lock"), () => copyNotes(repo, memory), waitMs);
 }
 
 function copyNotes(repo: string, memory: string): MemoryResult | undefined {
@@ -196,5 +196,5 @@ function takeOut(memory: string): boolean {
 /** Takes out the copied notes. A note edited or added in Claude stays. */
 export function removeMemory(memory: string): boolean {
 	if (!existsSync(join(memory, "omo"))) return false;
-	return withLock(join(memory, ".claude-mods.lock"), () => takeOut(memory));
+	return withLock(join(memory, ".agent-mods.lock"), () => takeOut(memory));
 }

@@ -1,10 +1,10 @@
 # Changelog
 
-All notable changes to omo-mods. The format follows
+All notable changes to agent-mods. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (pre-1.0: minor versions may change behaviour).
 
-From 0.9 omo-mods installs from GitHub with `install.sh`; it is no longer
+From 0.9 agent-mods installs from GitHub with `install.sh`; it is no longer
 published to npm (`"private": true`). Earlier releases went to the maintainer's
 private npm registry; the public npm package stopped at 0.3.0.
 
@@ -14,8 +14,13 @@ private npm registry; the public npm package stopped at 0.3.0.
 
 - **Orchestrations checks a job report before it can be accepted.** `review-ready.mjs` fails a job with a missing report, a
   missing or failed check, or anything left open. A report check line now reads `` `<command>` -> exit <code>; <output> ``.
+- **Optional remote workers.** First interactive installs can stay local
+  or register an existing SSH worker, including a Proxmox guest. OmO keeps
+  `/runner` off with no configured hosts. `runner setup wizard` is available
+  in each adapter; [configuration and recovery](docs/runners.md) explains
+  what is saved and which commands actually contact workers.
 - **Herdr.app: the Claude Code panels do what the OmO ones do.** Change model and effort; spawn, message, stop and watch agents;
-  start claude-mods teams, orchestrations and runner jobs; schedule a stop or pause; use skills, manage MCP servers and plugins; open
+  start agent-mods teams, orchestrations and runner jobs; schedule a stop or pause; use skills, manage MCP servers and plugins; open
   Claude on a runner; resume a session that ended. The effort shown is the one in use, also before the first reply.
 - `max-test` has test-first (red, green, refactor) and bounded proof procedures. `prove.mjs` checks a function against a
   rule declared beforehand on every input of a small finite domain; only that run is reported as proved.
@@ -37,12 +42,12 @@ private npm registry; the public npm package stopped at 0.3.0.
 - `max-test` looks your npm dependencies up in the [TLA-ts bug index](https://www.tla-ts.com/bugs.md) with
   `known-bugs.mjs`, and describes how to find, audit and prepare a report. It never submits one by itself.
 - `$init verify` writes a short `verify` skill for a project: build it, run it on throwaway data, try to break it, say what it
-  showed. omo-mods has its own in `.agents/skills/verify`. The idea is from
+  showed. agent-mods has its own in `.agents/skills/verify`. The idea is from
   [Boris Cherny's Claude Code tips](https://x.com/bcherny/status/2135821789733499201).
 - `$max-qa council` and `sol loop` have models from other providers review a change in rounds, an idea from
   [tstack](https://github.com/t3dotgg/tstack). A bug is fixed everywhere the change has it, from round 3 reviewers see only
   what changed since the last round, closed findings stay closed, and bugs that were there before the change do not block it.
-- Windows and Linux: `omo-mods slack|discord login` and `vaultwarden` keep logins (encrypted for your account on Windows, in
+- Windows and Linux: `agent-mods slack|discord login` and `vaultwarden` keep logins (encrypted for your account on Windows, in
   the keyring or a private file on Linux); `omo-open` file links, desktop notifications, the battery pause, session reopening
   in a new terminal, watcher and session scans, computer health, screenshots and Herdr's PDF and image previews work there
   too. `moffice` drives Microsoft Office on Windows. The README table names what stays macOS-only and why.
@@ -53,7 +58,7 @@ private npm registry; the public npm package stopped at 0.3.0.
 - `max-test` and `swarm` find Git's `sh` on Windows without it being on `Path`.
 - The pre-push hook checks the commits you push instead of whatever the folder holds, so an uncommitted fix no longer hides a
   broken commit. A failed rerun also withdraws the earlier pass.
-- `omo-mods upgrade` stops a program only when it is OmO: a file named `omo.js` in another project is left alone.
+- `agent-mods upgrade` stops a program only when it is OmO: a file named `omo.js` in another project is left alone.
 - Herdr's Quota panel finds Bun outside `~/.bun`, instead of saying "Cannot read subscription pins". `/bot status` asks a remote
   Linux or Windows machine for its app the way that system names it.
 - `vaultwarden` replaces a session file that others could read instead of writing the new key into it.
@@ -87,7 +92,7 @@ private npm registry; the public npm package stopped at 0.3.0.
   saves an alias from a local terminal. No passwords are stored.
 - `bun run unified-TLA` checks TLA-ts, React `.tla` and Python `.tla.py` models through one plan and report, shared by
   the CLI, local CI and the trusted edit hook. [Setup and limits](docs/intelligence.md#unified-tla-bounded-verification).
-- Remote jobs now use a dedicated `runner` policy: Luna Fast Medium, Sonnet Medium and DeepSeek Flash High. `omo-mods runner policy` shows the chain. Each job needs the three CPA models and a broker key reference on its worker.
+- Remote jobs now use a dedicated `runner` policy: Luna Fast Medium, Sonnet Medium and DeepSeek Flash High. `agent-mods runner policy` shows the chain. Each job needs the three CPA models and a broker key reference on its worker.
 - A report that admits something was not checked goes back to the agent once before the turn ends. It checks what your request
   or its own change depends on, or says what prevents it, and tests or removes reassurances it has no result for.
   [Details and limits](docs/intelligence.md#check-the-report-before-it-is-final).
@@ -97,18 +102,13 @@ private npm registry; the public npm package stopped at 0.3.0.
 
 ### Changed
 
-- **omo-mods is now agent-mods everywhere.** One command, `agent-mods`, runs both the OmO and Claude Code mods; the `omo-mods`
-  command is gone. Updating installs into `~/.omo/mods/agent-mods`, registers it, and moves `~/.omo/agent/omo-mods`,
-  `~/.local/state/omo-mods` and stored Slack and Discord tokens. A link stays at each old data path for sessions still running.
-  Settings are `AGENT_MODS_*` now. `OMO_MODS_DISABLE`, the `OMO_MODS_HOST_*` switches of the engine fixes and the
-  `omo-mods.usage/v1` snapshot schema keep working, because other programs read them.
 - Runner jobs now use Sonnet 5.6 Medium, then Luna Fast Medium, then Grok 4.7 Build Fast High. DeepSeek Flash is out of the chain.
   Each runner must list all three CPA models before you update, or its jobs stop as BLOCKED.
 - `harness.mjs test` stops its tests when it is killed or its terminal closes. Hanging tests used to keep running for days.
 - The TLA-ts checker is `tla@0.0.24`; run `bun run unified-TLA --update tla-ts`. That version runs an `async` export as one
   step and passes models with a race across `await`, so unified-TLA calls a clean search of such a model `inconclusive`.
 - Tested with OmO 5.1.188 (senpi 2026.12.23-4).
-- omo-mods supports Windows and Linux as well as macOS. The README lists
+- agent-mods supports Windows and Linux as well as macOS. The README lists
   [what to install first and what each platform can do](README.md#install).
 - **Intelligence v17** restores what replacing OmO 5.1.182's Opus 5.6 prompt had lost: the form of the handoff block the
   `todo` tool asks for, taken from the engine for each model, and rules against ending a turn with work left or
@@ -133,9 +133,9 @@ private npm registry; the public npm package stopped at 0.3.0.
   older npm or Bun install. Local CI says so when it ran on a different engine than `omo` does.
 - Status messages now reach herdr-core in the encoding it reads. A one-word message used to hide an OmO session's busy or
   blocked state in `hc`, Herdr.app and Doriterm, and other messages never appeared.
-- `omo-mods runner run` and `resume` use herdr-core whenever `hc` is installed, so jobs also start with no Herdr.app window
+- `agent-mods runner run` and `resume` use herdr-core whenever `hc` is installed, so jobs also start with no Herdr.app window
   open and show in Doriterm as busy. `hc ls --label runner=NAME` lists one runner's terminals. Finish runner work still
-  open in terminal herdr before updating: with `hc` installed, omo-mods no longer looks for it there.
+  open in terminal herdr before updating: with `hc` installed, agent-mods no longer looks for it there.
 - Usage scans no longer slow down on long session logs that mention `usage` outside assistant replies, and the
   dashboard clips plain ASCII lines faster under Node. Output and saved usage state are unchanged.
 - TX now asks its existing router whether to make changes, report findings or run a planner. Mentioning
@@ -168,38 +168,38 @@ private npm registry; the public npm package stopped at 0.3.0.
 - In a project with `.harness.json`, every `git push` and `gh pr create` in a command is checked, not only the first, and `--tags` and
   `--mirror` check the commits they send. A push command that is only quoted text or a comment no longer starts a check, and a
   refused edit names the right line.
-- `omo-mods upgrade` reports why an installation failed even when a paused background service cannot be restored either.
+- `agent-mods upgrade` reports why an installation failed even when a paused background service cannot be restored either.
   Before, only the restore problem was shown. Ctrl-C while those services are being restored no longer leaves some of them paused.
 - Orchestrations refuses duplicate worker aliases and lets you retry cleanup without losing a conflicting patch.
 - The repository is public: installing and updating need no GitHub sign-in, and an expired one no longer stops them. The
   licenses of the OmO and Senpi excerpts in the repair recipes are in `THIRD-PARTY-NOTICES.md`.
-- **Windows:** `install.ps1` installs and updates omo-mods from PowerShell without Git or Git Bash, and `omo-mods update` and
+- **Windows:** `install.ps1` installs and updates agent-mods from PowerShell without Git or Git Bash, and `agent-mods update` and
   `/mods update` use it. They used to stop at `uv_spawn 'sh'`. A copied folder without Git history can be updated too, and
-  `omo-mods status` checks GitHub for its newest version.
-- `omo-mods repair` leaves an older npm or Bun install alone when `omo` starts a standalone binary, and says that the binary
+  `agent-mods status` checks GitHub for its newest version.
+- `agent-mods repair` leaves an older npm or Bun install alone when `omo` starts a standalone binary, and says that the binary
   takes no repairs. It used to describe the old install, and `apply` acted on it.
 - The compaction hotfix recognizes matching engine code across senpi builds, including 2026.12.22-7 and 2026.12.23-4.
   Node checks the staged module's syntax without running the engine.
-- `/reload` on OmO 5.1.188 no longer reports that omo-mods left a timer open. That OmO loads the extensions again before it
+- `/reload` on OmO 5.1.188 no longer reports that agent-mods left a timer open. That OmO loads the extensions again before it
   closes the previous session, and the dashboard started its timer in between.
-- `omo-mods doctor --fleet` reads the engine of the OmO your own shell starts. With an older Bun install left beside a standalone
+- `agent-mods doctor --fleet` reads the engine of the OmO your own shell starts. With an older Bun install left beside a standalone
   OmO it could report the old one as outdated. For a standalone OmO that is behind it now advises `omo update`.
 - `doctor --fleet` now orders senpi builds by date and numeric serial: `2026.12.23-12` is newer than `2026.12.23-4`,
   and both are newer than `2026.12.23`. Package prerelease ordering is unchanged.
-- **Windows:** `omo-mods doctor --fleet` reads Windows machines, and a message to a Session Ref reaches a session on one. Both ran
+- **Windows:** `agent-mods doctor --fleet` reads Windows machines, and a message to a Session Ref reaches a session on one. Both ran
   `sh` there and reported a connected machine as offline.
-- **Windows:** `install.sh` runs in Git Bash and also writes `omo-mods.cmd` for PowerShell and cmd. `omo-mods update` and
+- **Windows:** `install.sh` runs in Git Bash and also writes `agent-mods.cmd` for PowerShell and cmd. `agent-mods update` and
   `/mods update` find Git Bash themselves and never use the WSL `bash` in `System32`.
 - **Windows:** `.harness.json` rules, the slop gate and model checks match `src/**` paths. Backslashes kept every rule from
   matching, so a `block` rule let the edit through. Pushes from the `powershell` tool are checked too.
 - **Windows:** a standalone OmO is recognised, subagent tabs start in Herdr's PowerShell terminals, and
-  `/omo-mods reload` finds them again.
+  `/agent-mods reload` finds them again.
 - **Windows:** saving an SSH alias, sending an approved messenger draft, importing a skill from `C:\...`, engine repairs,
   notification hooks, `doctor --fleet`, the Herdr skill's detector and `compute.mjs` with files in subfolders work. Each
   relied on a POSIX permission, path or program.
 - **Windows:** `runner push` and a pushed or launched project work from folders with spaces, `&` or a Git Bash `/c/...` path.
-  A launch stops when its folder does not exist, and `omo-mods upgrade` sees only OmO's own processes.
-- `omo-mods runner push` delivers unpushed commits, and repositories whose name has a space. The runner reported
+  A launch stops when its folder does not exist, and `agent-mods upgrade` sees only OmO's own processes.
+- `agent-mods runner push` delivers unpushed commits, and repositories whose name has a space. The runner reported
   `unable to read tree` because the commits were never fetched there.
 - **Linux:** opening the dashboard no longer ends OmO when `xdg-open` is missing. WSL uses the Windows browser.
 - **Linux:** runtime repairs apply to OmO installed with Bun, which hard-links every file to its cache. They were refused with
@@ -209,11 +209,11 @@ private npm registry; the public npm package stopped at 0.3.0.
 - OmO no longer ends with an uncaught error when a command such as `/timer` needs `hc` and it is not installed.
 - Daybreak models are available on a computer that has only the standalone OmO. The module stopped with
   `could not find the OmO engine for Daybreak`.
-- `/omo-mods reload` restarts agent tabs of a standalone OmO as tabs, not as new OmO sessions.
+- `/agent-mods reload` restarts agent tabs of a standalone OmO as tabs, not as new OmO sessions.
 - A checkout keeps LF line endings whatever Git's `core.autocrlf` says, so scripts run and bundled skills do not look edited.
 - A runner job no longer hangs at a `>` prompt when its Herdr terminal opens slowly. The terminal cut the long start command
-  at 1024 bytes; omo-mods now keeps the command in the job's folder and types a short one.
-- Runner jobs start on a standalone OmO again. It refused the plugin switches omo-mods passes (`session initialization
+  at 1024 bytes; agent-mods now keeps the command in the job's folder and types a short one.
+- Runner jobs start on a standalone OmO again. It refused the plugin switches agent-mods passes (`session initialization
   failed`); they now go only to an npm or Bun OmO, which needs them.
 - A ChatGPT login that OpenAI still allows is no longer read as used up because a window shows 100%, which could move a
   session to the paid API early.
@@ -239,19 +239,19 @@ private npm registry; the public npm package stopped at 0.3.0.
   results as untrusted for every model, so it has no list of trusted models.
 - On a standalone OmO, agent tabs, `/activity`, `/timer` and the runner switcher open their view again. They
   started a second OmO in the pane, as did collecting a finished runner job and Aside's OmO server.
-- `/mods health`, `omo-mods status` and `omo-mods doctor` check the standalone OmO that is running. They skipped
+- `/mods health`, `agent-mods status` and `agent-mods doctor` check the standalone OmO that is running. They skipped
   the engine checks or described an older Bun or npm install. [What is checked](README.md#troubleshooting).
 - The runner list counts sessions that run on a standalone OmO, and shows the version of the `omo` each runner launches.
 - Daybreak uses the providers of a running standalone OmO. It took them from an older npm or Bun install, or failed
   without one.
-- Herdr's OmO panel, `/usage`, `omo-mods usage` and the dashboard show the version of a standalone OmO. With an older Bun or npm
+- Herdr's OmO panel, `/usage`, `agent-mods usage` and the dashboard show the version of a standalone OmO. With an older Bun or npm
   install still present they showed that one, such as 5.1.164 while 5.1.184 was running.
 - Runner jobs now wait for commands longer than 60 seconds. OmO moved such a command to the background, so a one-shot job
   ended early with exit code 0 and its remaining steps undone. Check older jobs that ran long tests or builds.
 - A push that breaks a `block` rule in `.harness.json` is stopped on a computer without `node`, which a standalone OmO does
   not need. If the check cannot run in a project with that file, or cannot read one of the pushed branches, the push
   waits and the reason is shown. The project's own `bunfig.toml` and `.env` no longer affect the check.
-- `omo-mods upgrade` changes nothing when `omo` is a standalone OmO and points to `omo update`. It worked on an older
+- `agent-mods upgrade` changes nothing when `omo` is a standalone OmO and points to `omo update`. It worked on an older
   npm or Bun install instead.
 - The new-version notice asks a standalone OmO's own updater. It read npm, which can trail it by many releases.
 - TX sends a requested `ultrabrain` review to `deep` when OmO has no `ultrabrain`, instead of holding the edits.
@@ -321,7 +321,7 @@ private npm registry; the public npm package stopped at 0.3.0.
 - TX chooses one browser for the task. An explicit choice takes priority. Signed-in work never silently
   falls back to a headless browser, and isolated work stays off your profile.
 - `npm run release:tree -- <new-directory>` builds a clean runtime from committed source and checks the CLI version.
-- `omo-mods skills health [--json]` is a read-only check of your installed skills. It lists the active copy of a
+- `agent-mods skills health [--json]` is a read-only check of your installed skills. It lists the active copy of a
   skill and every shadowed one with their versions, and flags descriptions that route to a skill that is not
   installed (an old `herdr` pointing at the retired `session-finder`). Findings name the owner (native, bundled,
   edited bundled, yours) and the fix that owner can make; it exits 1 on a problem and never changes a file.
@@ -332,7 +332,7 @@ private npm registry; the public npm package stopped at 0.3.0.
   `$build-eval`, `tune` replaces `$hillclimb`, and an improvement goal runs
   both as needed. An offline evaluator checks frozen scoring inputs, split
   leakage, trial budgets and paired confidence intervals before accepting a change.
-- **TX keyword (`tx` module), a smarter ultrawork.** Write `TX` anywhere in a message and omo-mods reads it first
+- **TX keyword (`tx` module), a smarter ultrawork.** Write `TX` anywhere in a message and agent-mods reads it first
   and gives the agent a routing brief: the intent, up to three installed skills (loaded natively as `$skill` tokens),
   a delegation draft with OmO categories for standard and heavy work, and the MCP servers or tool groups to use. Guidance
   is sized to the task: fixed directives are 69 bytes for `quick`, 200 for `standard`, and 62 for `heavy`.
@@ -364,11 +364,11 @@ private npm registry; the public npm package stopped at 0.3.0.
   edited ones are kept and reported. Data: `docs/skill-merge-2026-12.md`.
 - **Install with `sh`.** `install.sh` is now POSIX `sh` and prefers Bun for the CLI, with Node.js 24+ as a fallback.
   Run `sh install.sh` from an authenticated checkout; options pass through with `sh -s --`.
-  `omo-mods update`, the setup bundle's `apply.sh` hint, the README and
+  `agent-mods update`, the setup bundle's `apply.sh` hint, the README and
   `docs/releasing.md` use the `sh` form. `| bash` keeps working.
-- **Leaner repair loading.** Session startup and `omo-mods repair` import only the reviewed recipe for the installed
+- **Leaner repair loading.** Session startup and `agent-mods repair` import only the reviewed recipe for the installed
   OmO build, plus the build an unfinished repair transaction names, instead of every recipe (about 790 KB less code
-  on a reviewed install; `omo-mods repair` on an unreviewed build loads none). Status, apply, recover and revert
+  on a reviewed install; `agent-mods repair` on an unreviewed build loads none). Status, apply, recover and revert
   results are unchanged.
 
 ### Fixed
@@ -382,10 +382,10 @@ private npm registry; the public npm package stopped at 0.3.0.
   prompts can proceed without changing saved history.
 - Seven Herdr panels now refresh on Windows whole-folder notifications, including extended-length paths.
 - **A broken `modules.json` no longer loads every module or gets overwritten.** A truncated, invalid or unreadable
-  file used to load the full set silently, and the next `/mods modules` change replaced it. omo-mods now warns at
+  file used to load the full set silently, and the next `/mods modules` change replaced it. agent-mods now warns at
   session start, loads the last working selection (or `lite` when there is none), and moves the broken file to
   `modules.json.broken-<time>` before the next save. A missing file still means the full default.
-- **`omo-mods update` on the private repository.** It downloaded `install.sh` anonymously and failed with
+- **`agent-mods update` on the private repository.** It downloaded `install.sh` anonymously and failed with
   `curl: (56) … 404`. It now fetches it through a signed-in `gh`, else with `GITHUB_TOKEN`, else anonymously, runs it
   only once the whole file has arrived, and says to run `gh auth login` when none works.
 - **Updating a development checkout.** `install.sh` now names the work tree on checkouts that keep `core.bare=true`
@@ -393,7 +393,7 @@ private npm registry; the public npm package stopped at 0.3.0.
   checkout has uncommitted changes.
 - **Usage:** a CLIProxyAPI login whose usage endpoint answers HTTP 429 is not asked again for 30 minutes (longer when
   `Retry-After` says so), and while a login cannot be read it keeps its last good reading, marked with the error.
-- **Herdr.app:** Right panels now follow the remote terminal shown over a local tab. OmO shows live status while its dashboard loads. If the remote session publishes no dashboard, OmO, Agents, Plugins and Quota explain what is missing and where to enable omo-mods.
+- **Herdr.app:** Right panels now follow the remote terminal shown over a local tab. OmO shows live status while its dashboard loads. If the remote session publishes no dashboard, OmO, Agents, Plugins and Quota explain what is missing and where to enable agent-mods.
 
 ## [0.10.1] - 2026-12-14
 
@@ -407,14 +407,14 @@ private npm registry; the public npm package stopped at 0.3.0.
   replies with no code fence. On an eleven-task live comparison with five Claude models the new prompts made no worse
   decision than OmO's own, kept the requested format, and used about 12% fewer tokens in less time
   (`docs/intelligence.md`).
-- `omo-mods doctor --fleet [--json]` compares every machine `hc` reaches: OmO engine version, the `omo` that
-  non-interactive and interactive login shells run, the `omo-mods` command on the PATH, the omo-mods checkout's
+- `agent-mods doctor --fleet [--json]` compares every machine `hc` reaches: OmO engine version, the `omo` that
+  non-interactive and interactive login shells run, the `agent-mods` command on the PATH, the agent-mods checkout's
   branch, commit and uncommitted changes, engine hotfixes and competing Herdr reporters. `doctor --host-facts
   --json` prints one machine's facts.
-- `omo-mods session send <omo://ref> <text|->` and the `session_send` tool deliver a message to the OmO session
+- `agent-mods session send <omo://ref> <text|->` and the `session_send` tool deliver a message to the OmO session
   a Session Ref names over the SSH/Herdr route the panel used (`hc exec --on <host>`, then `ssh` to a runner),
   with no OmO account relay sign-in. Results say `delivered`, `unresolved`, `unreachable`, `not_found`,
-  `not_running` or `refused`; `omo-mods session resolve <ref>` shows the route (#68).
+  `not_running` or `refused`; `agent-mods session resolve <ref>` shows the route (#68).
 - `master-prompt` skill (explicit, `$master-prompt [focus]`): runs gabriel's "the master prompt (fix any vibecoded
   project)" on an existing project. It reads every prompt you wrote about the project in every agent's sessions on
   this machine (Codex, Claude, OmO, Gemini, OpenClaw, Hermes and more; bots such as Bop through their own tools) and
@@ -425,14 +425,14 @@ private npm registry; the public npm package stopped at 0.3.0.
 
 ### Fixed
 
-- A local proxy left running by an older omo-mods (or started from another OmO runtime) is replaced when a session
+- A local proxy left running by an older agent-mods (or started from another OmO runtime) is replaced when a session
   finds that its build differs: proxy state now records the built proxy code (`build`). Proxies used to keep
   serving the code they started with until the machine restarted.
 - `omo`, `omo -r`, `omo -c` and `omo --session` open a session that OmO's multi-session host holds (one another
   session started by messaging it while its terminal was closed) as a normal OmO in that terminal again, with its
-  extensions, Herdr status and omo-mods panels, instead of the bare attach view. The new `host-session-reclaim`
+  extensions, Herdr status and agent-mods panels, instead of the bare attach view. The new `host-session-reclaim`
   engine hotfix waits for the session's current turn to end, has the host unload it and opens it here; when the host
-  refuses (another terminal is attached) it attaches as before. `OMO_MODS_HOST_ATTACH=1` keeps the attach.
+  refuses (another terminal is attached) it attaches as before. `AGENT_MODS_HOST_ATTACH=1` keeps the attach.
 
 ## [0.10.0] - 2026-12-13
 
@@ -513,7 +513,7 @@ private npm registry; the public npm package stopped at 0.3.0.
 - Herdr.app: install panels on Windows, find native executables and accept Windows folder events. Keep host-generated editor files intact. Coalesce duplicate panel updates and build model rows only while the picker is open.
 - Kept terminals: supply the resume command when the host leaves it to the extension. If the restored terminal is a shell, the OmO panel offers to open its saved conversation in a new tab. A deliberate quit clears the pointer.
 - The OmO panel reads disposable runner jobs from the launcher's status and collection records instead of waiting for a dashboard extension that these workers never load.
-- Terminal herdr: an OmO pane can be resumed again after Herdr restarts. omo-mods' reporter (which makes
+- Terminal herdr: an OmO pane can be resumed again after Herdr restarts. agent-mods' reporter (which makes
   OmO's built-in one stand down) now claims the pane with `resume_argv` (`omo --session <file>`) and reports the
   `app` token, and a quit clears that token before giving the pane back, as the built-in reporter does.
 - Herdr.app, Doriterm and headless `hc`: a blocked record names the kind its event gave (`permission`,
@@ -534,7 +534,7 @@ private npm registry; the public npm package stopped at 0.3.0.
   panel's "copied" mark now belongs to the value copied, so a new session's Session ID shows its label.
 - OmO 5.1.90: account priority, per-session accounts and included-before-paid work again, with no engine
   repair (the 5.1.51 repairs cannot be ported to the bundle-only engine). The engine ranks accounts by the
-  credential's own `order`, so omo-mods writes your priority (or autopilot's) there for both ChatGPT and
+  credential's own `order`, so agent-mods writes your priority (or autopilot's) there for both ChatGPT and
   Claude and sets no pin of its own: on this engine a pin moves every session at once. An automatic pin left
   by an older OmO is released; a pin you set stays, and setting a priority ends it. Without an order of your
   own, the account being drained stays first until it is spent, so a new reading no longer moves live
@@ -545,7 +545,7 @@ private npm registry; the public npm package stopped at 0.3.0.
   cannot be read, not only while another account has included quota. An old reading that showed its window
   spent counts until that window resets, and an unread account with usable credits waits behind accounts
   with proven included quota. Block deadlines are whole milliseconds, which OmO's pool state requires.
-- OmO 5.1.90 (senpi 2026.11.30-3): omo-mods loads again. The engine's public entry moved to
+- OmO 5.1.90 (senpi 2026.11.30-3): agent-mods loads again. The engine's public entry moved to
   `dist/bundle/index.js`; the entry is now read from the engine's `package.json` export map, so Daybreak,
   chat, aside and Claude token refresh find it. One module that fails to register no longer takes the
   others down (recorded under `/mods health`).
@@ -581,7 +581,7 @@ private npm registry; the public npm package stopped at 0.3.0.
 - `paid never` on OmO 2026.11.30+: a Codex login left with only paid credits counts as spent, so the session
   moves to the OpenAI API (subscription first still holds) instead of the pool probing that login and drawing
   credits.
-- `omo-mods status`/`doctor` no longer suggest `omo-mods upgrade reviewed` (a downgrade on newer OmO), and on
+- `agent-mods status`/`doctor` no longer suggest `agent-mods upgrade reviewed` (a downgrade on newer OmO), and on
   bundled engines report that account routing runs through OmO's own account order. The startup notice
   "Full account-routing repairs are not covered" no longer appears there; only a broken repair is reported.
 - Herdr.app panels pause their polling while macOS hides the window and catch up on the next tick after it
@@ -653,7 +653,7 @@ private npm registry; the public npm package stopped at 0.3.0.
 - Herdr.app no longer marks an OmO pane done while work it started is still running. OmO's built-in
   herdr extension also wrote its own OSC 7501 status (`ui.setProgramStatus`), reporting idle once a turn
   ended even with background sessions, open-ended monitors or a goal wait live; it landed after our
-  "working" report. The omo-mods reporter now mutes that second writer while it owns the pane.
+  "working" report. The agent-mods reporter now mutes that second writer while it owns the pane.
 - `appshot` 1.0.5: `APPSHOT_SCREENCAPTURE` / `APPSHOT_OSASCRIPT` override the macOS binaries (stand-in
   testing off macOS), and a missing `osascript` exits 2 with "macOS required" instead of a traceback.
 - `sys-health` 1.0.3 runs on Python 3.10 (the 3.11-only `NotRequired` import is type-checking only).
@@ -702,8 +702,8 @@ private npm registry; the public npm package stopped at 0.3.0.
   Bots: Bop, Hermes Agent, OpenClaw, Grok Build, Grok Bot and custom bots
   from `omo-bots.json`), and Plugins (skills with SKILL.md preview and
   add-to-prompt, MCP servers, prompts), beside Files and Changes and opened
-  from the tab bar. omo-mods installs them into `~/.config/herdr-app` at OmO
-  startup when Herdr.app is installed; `omo-mods herdr install` installs them
+  from the tab bar. agent-mods installs them into `~/.config/herdr-app` at OmO
+  startup when Herdr.app is installed; `agent-mods herdr install` installs them
   on demand. Switch with
   `herdr-app do layout.switch '{"name":"omo-main"}'`.
   Terminal herdr no longer gets dashboard panes. Subagent tabs remain in
@@ -740,7 +740,7 @@ private npm registry; the public npm package stopped at 0.3.0.
 
 - Independent OpenCode Go recovery gateway on port 44772 by default, routing
   all four supported Go API families while preserving native model metadata.
-- Herdr.app (herdr-core) support. omo-mods detects terminal herdr
+- Herdr.app (herdr-core) support. agent-mods detects terminal herdr
   (`HERDR_ENV` + `HERDR_PANE_ID`) or Herdr.app (`HC_TERMINAL_ID`), and runs the
   subagent tabs, explicit activity, runner and timer panes, sibling agents, space naming,
   `/parallel` and notifications through `herdr-app` and `hc`. Status reaches
@@ -757,14 +757,14 @@ private npm registry; the public npm package stopped at 0.3.0.
   same session file, so its whole history, cwd and goal come along. A thread
   the desktop still holds is released through native `omo daemon adopt`; one
   already open in a terminal is reported instead of opened twice.
-- `omo-mods hotfix status|apply|revert`: content-anchored engine hotfixes that
+- `agent-mods hotfix status|apply|revert`: content-anchored engine hotfixes that
   are re-applied by the next session after every OmO update.
 
 ### Added
 
 - Clickable file paths in Herdr.app: file paths in OmO's output (absolute,
   `~/` or relative to the session folder, with `:line:col`) become Cmd-click
-  links that open the file in the Files panel. `omo-mods herdr link-handler
+  links that open the file in the Files panel. `agent-mods herdr link-handler
   install|uninstall|status` manages the small `omo-open://` handler app;
   `/dashboard links on|off` turns the links off.
 - Herdr.app panels: a monitor tab per subagent (live thinking, tool calls,
@@ -788,11 +788,11 @@ private npm registry; the public npm package stopped at 0.3.0.
 - Module handlers keep their registration options, and the handoff and
   gpt-context prompt hooks are now declared preview-safe, so OmO no longer
   refuses `omo --print-prompt-sizes` or skips its session-start prompt-cache
-  prewarm when omo-mods is loaded.
+  prewarm when agent-mods is loaded.
 - Runner status scans now time out on the runner and share an in-flight lease and
   30-second result cache across dashboard processes. Dashboard views also exit
   after their own Herdr pane disappears, even while the owner session stays alive.
-- omo-mods failed to load in OmO sessions started from the compiled `omo` binary
+- agent-mods failed to load in OmO sessions started from the compiled `omo` binary
   (`ENOENT ... lstat '/$bunfs/root/omo'`): paths inside Bun's virtual
   filesystem are skipped when locating omo-ai and the engine.
 - The Changes panel kept the previous repository's worktrees and pull request
@@ -813,7 +813,7 @@ private npm registry; the public npm package stopped at 0.3.0.
   validated when called) in the installed engine and the runtime snapshot OmO
   actually runs. The first launch after an update still pays once, because
   OmO takes a fresh engine snapshot before extensions load.
-- omo-mods' own startup no longer adds up to one long block: each module's
+- agent-mods' own startup no longer adds up to one long block: each module's
   `session_start` handler yields to the event loop first, the Herdr workspace
   rename and the usage identity refresh run in the background, the informational
   model-catalog snapshot waits 2 s, bundled-skill sync reuses remembered tree
@@ -890,14 +890,14 @@ private npm registry; the public npm package stopped at 0.3.0.
   checks, plus native multi-key and prompt-cache setup guidance without a
   separate managed provider. Login menu, duplicate-key and account-naming
   enhancements are pending in a companion upstream senpi change, not shipped
-  by omo-mods.
+  by agent-mods.
 
 - `tv-detox` skill: guided Android TV / Google TV cleanup over adb
   and optional install of the upstream TV Detox home screen
   (github.com/Ansub/tv-detox, MIT) pinned to a reviewed commit.
-- `omo-mods doctor` provides read-only registration, runtime-repair and actual
+- `agent-mods doctor` provides read-only registration, runtime-repair and actual
   engine-contract diagnostics, including unreviewed OmO builds.
-- `omo-mods upgrade reviewed` selects the newest reviewed build offline;
+- `agent-mods upgrade reviewed` selects the newest reviewed build offline;
   `--allow-unreviewed` explicitly permits a manual stock-OmO upgrade without
   applying unsupported repairs.
 - `init-readme` skill: `$init-readme <repo>` writes a professional root
@@ -911,7 +911,7 @@ private npm registry; the public npm package stopped at 0.3.0.
   document/deck/data validation, design-system/canvas/prototype features,
   native todos and subagents, exports, and typed operation/evidence checkpoints
   for resuming without blindly submitting a duplicate turn.
-- **runner module** (`/runner`, `omo-mods runner`): heavy work on a pool of remote omo-runner
+- **runner module** (`/runner`, `agent-mods runner`): heavy work on a pool of remote omo-runner
   hosts described by `config-omo-runner.json`. `status` shows each runner's load, memory, omo
   version and live sessions with their workflow and last reply; `run`/`resume` sync a repo
   (unpushed commits, diff, untracked files, `.omo/`) and open a Herdr space running omo there;
@@ -941,8 +941,8 @@ private npm registry; the public npm package stopped at 0.3.0.
   refuses the peak window; it forwards both discounted windows.
 - Cursor Auto no longer appears as a quota, OpenGateway login no longer reports a false `$0`, and
   a 100% subscription names its reset, extra-usage state, and applicable reset-credit fraction.
-- `/mods update` downloads the omo-mods installer from GitHub with curl and
-  updates only omo-mods. Installer dependencies use public npm rather than a
+- `/mods update` downloads the agent-mods installer from GitHub with curl and
+  updates only agent-mods. Installer dependencies use public npm rather than a
   machine's private registry.
 
 - Go compaction through the local gateway gets a bounded 110-second startup
@@ -965,7 +965,7 @@ private npm registry; the public npm package stopped at 0.3.0.
 - **OmO 5.1.34 (engine 2026.10.16) typechecks and passes the suite.** The
   engine's `ExtensionMode` no longer lists `"app-server"`; the usage module
   now compares the mode as a string, so one source builds against old and new
-  engines. `omo-mods` has no reviewed repair recipe for this build, so it runs
+  engines. `agent-mods` has no reviewed repair recipe for this build, so it runs
   on extension-only steering (pins and blocks); the Usage pane shows the
   repair state.
 - **`npm run compat` no longer fails a build only because it has no reviewed
@@ -1080,10 +1080,10 @@ private npm registry; the public npm package stopped at 0.3.0.
 - Faster quit: the console no longer waits on open live-update connections, and
   usage history reads only the end of its file.
 - **Install with `install.sh` instead of npm.** It clones into
-  `~/.omo/mods/omo-mods`, links `omo-mods` into `~/.local/bin`, registers the
-  checkout with OmO and unregisters any other copy (`omo-mods setup --replace`;
+  `~/.omo/mods/agent-mods`, links `agent-mods` into `~/.local/bin`, registers the
+  checkout with OmO and unregisters any other copy (`agent-mods setup --replace`;
   files are kept). `/mods update` fast-forwards the checkout and reloads;
-  `omo-mods status` checks the checkout's upstream instead of npm.
+  `agent-mods status` checks the checkout's upstream instead of npm.
 
 - Removed runtime-repair recipes for OmO releases older than 5.1.24 (catalog
   keeps the newest two reviewed releases).
@@ -1095,7 +1095,7 @@ private npm registry; the public npm package stopped at 0.3.0.
   issue (with a `scripts/port-check.ts` trial port) instead of one issue per
   OmO release.
 - The startup notice for an OmO build without a reviewed repair is one short
-  line; `omo-mods upgrade` lists the supported builds.
+  line; `agent-mods upgrade` lists the supported builds.
 
 ### Added
 
@@ -1129,11 +1129,11 @@ private npm registry; the public npm package stopped at 0.3.0.
   the session and never re-uses a renumbered ref. It is pinned to the native
   skill it was written against and hands back to the native one when OmO
   changes it.
-- **Setup tab in the `/mods` console** (`/mods setup`, `omo-mods web setup`):
+- **Setup tab in the `/mods` console** (`/mods setup`, `agent-mods web setup`):
   default model, model presets, agent roles and category fallback chains from
   `~/.omo/omo.jsonc`, signed-in providers and their accounts (never tokens),
   custom providers, module switches, and the tailnet (`tailscale serve`) toggle.
-- **Setup export/import:** `omo-mods export-setup` / `import-setup` (and the
+- **Setup export/import:** `agent-mods export-setup` / `import-setup` (and the
   Setup tab) pack models, roles, settings, providers, MCP servers and custom
   skills into one `.tar.gz` with secrets redacted and an `apply.sh`;
   credentials only with `--with-credentials`, on this Mac. Import has a dry run,
@@ -1156,7 +1156,7 @@ private npm registry; the public npm package stopped at 0.3.0.
   files the report through a contract-checked `submit_report`, and can store
   fixes as diffs that are never applied. The Pro engine stays the default.
 - OmO 5.1.28 and 5.1.24 support: exact runtime repairs for Senpi 2026.10.10-10
-  and 2026.10.10-6; `omo-mods upgrade 5.1.28` is allowed. OmO 5.1.22, 5.1.23
+  and 2026.10.10-6; `agent-mods upgrade 5.1.28` is allowed. OmO 5.1.22, 5.1.23
   and 5.1.25-5.1.27 get no recipe; upgrade to 5.1.28. The 5.1.21 recipe is
   removed (the catalog keeps the newest two reviewed releases).
 - `/usage` says when the running engine is not repaired, so priority order and
@@ -1166,7 +1166,7 @@ private npm registry; the public npm package stopped at 0.3.0.
 - Runtime repairs come back by themselves after an OmO update: a session on an
   unrepaired engine starts one background job that waits until every OmO window
   is closed (it never closes one), then re-applies the reviewed repair; the next
-  session reports it. `OMO_MODS_AUTO_REPAIR=0` turns it off.
+  session reports it. `AGENT_MODS_AUTO_REPAIR=0` turns it off.
 - Bundled skills are installed in app-server and RPC sessions too (IDEs,
   companion apps), not only in the terminal UI.
 
@@ -1186,7 +1186,7 @@ private npm registry; the public npm package stopped at 0.3.0.
   which pool accounts are blocked) and, if so, releases the pin and goes back.
   Refusal pins are unchanged.
 - **Priority routing resumes when a manual pin disappears.** A pin set with
-  `/gpt-account` paused omo-mods' routing for that provider; when the pin was
+  `/gpt-account` paused agent-mods' routing for that provider; when the pin was
   cleared, or a re-login replaced the pinned account under a new name, the
   stale override kept routing paused for good. The override now follows the
   native pin and is dropped when nothing is pinned.
@@ -1224,7 +1224,7 @@ private npm registry; the public npm package stopped at 0.3.0.
 ### Added
 
 - OmO 5.1.6 support: runtime repairs for omo-ai 5.1.6 (engine senpi 2026.9.30);
-  `omo-mods upgrade 5.1.6` is allowed.
+  `agent-mods upgrade 5.1.6` is allowed.
 
 ## [0.8.0] - 2026-09-30
 
@@ -1243,7 +1243,7 @@ private npm registry; the public npm package stopped at 0.3.0.
   to OmO; the tab closes when the job ends. Eval cells and DAG runs open on a click, and `1`-`9`
   numbering runs on from the agents into the jobs.
 
-- `omo-mods upgrade --force`, or pressing `f` while the upgrade waits, closes every running
+- `agent-mods upgrade --force`, or pressing `f` while the upgrade waits, closes every running
   OmO process instead of waiting: SIGTERM, then SIGKILL after 10 seconds. A supervising
   LaunchAgent is paused and restored as without it, and a session resumed during the install is
   closed before the repair applies. It never closes the OmO session it runs in, and gives up after
@@ -1268,7 +1268,7 @@ private npm registry; the public npm package stopped at 0.3.0.
   without running its shutdown code (killed, crashed, its pane closed), every pane closes itself
   about 6 seconds after the session's process is gone, unless a resumed session took the pane over.
 
-- `omo-mods upgrade` no longer waits forever when a launchd job keeps an OmO background
+- `agent-mods upgrade` no longer waits forever when a launchd job keeps an OmO background
   service alive (OmOcat's `io.omocat.agent` restarted its OmO host as soon as the upgrade stopped
   it, and the waiting list kept showing the old PID). On macOS a user LaunchAgent that supervises a
   service is unloaded for the upgrade and loaded again afterwards, also when the upgrade fails or is
@@ -1282,7 +1282,7 @@ private npm registry; the public npm package stopped at 0.3.0.
 - OmO 5.1.4 support: runtime repairs for omo-ai 5.1.4 (engine senpi 2026.9.29-5). Pooled Codex
   accounts now compact through OmO's new remote-compaction request (the old route is retired
   upstream), and a repaired install runs in place, so the engine copy OmO 5.1.4 keeps per launch
-  cannot keep running the stock code. `omo-mods upgrade 5.1.4` is allowed.
+  cannot keep running the stock code. `agent-mods upgrade 5.1.4` is allowed.
 
 - Every subagent tab gets its own OmO Agents navigator beside the agent's work: row `0 ◀ OmO` (or
   key `0` / `o`) goes back to the session's tab, `1`-`9` or a click switch to another agent's tab,
@@ -1298,7 +1298,7 @@ private npm registry; the public npm package stopped at 0.3.0.
 - Typechecking and `compat` work when OmO installs the engine's dependencies beside it (5.1.4):
   `scripts/link-host.mjs` links them into `.host/deps/`.
 
-- `omo-mods repair` works when OmO installs senpi-ai beside the engine instead of inside it
+- `agent-mods repair` works when OmO installs senpi-ai beside the engine instead of inside it
   (5.1.4 reported `unsupported` with `ENOENT .../senpi/node_modules`), and it treats OmO processes
   running from OmO's per-launch engine copy as running.
 
@@ -1322,7 +1322,7 @@ private npm registry; the public npm package stopped at 0.3.0.
 
 - OmO 5.1.0 support: runtime repairs for omo-ai 5.1.0 (engine senpi 2026.9.28-7), ported onto
   upstream's new rejected-token retry and Claude stored-material retry; three edits that upstream
-  now covers natively were dropped. `omo-mods upgrade 5.1.0` is allowed.
+  now covers natively were dropped. `agent-mods upgrade 5.1.0` is allowed.
 - Web dashboard Usage: a provider with several accounts shows "X/Y usable" and a tap- or
   hover-to-open summary of each account's usage, by the same rule as the Herdr Quota pane.
 - Every release is published as a GitHub Release on the private repository, with its
@@ -1342,14 +1342,14 @@ private npm registry; the public npm package stopped at 0.3.0.
 
 ### Added
 
-- `omo-mods --version` (also `-v`, `version`).
-- `omo-mods status [--json] [--offline]`: this extension's version, whether this copy is
+- `agent-mods --version` (also `-v`, `version`).
+- `agent-mods status [--json] [--offline]`: this extension's version, whether this copy is
   registered with OmO (and any duplicate copy), whether a newer version is published on npm's
   configured registry, and the installed OmO with its tested and runtime-repair state. Exit 0 when
   everything is in order (an available update included), 1 when something needs attention.
 - `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, `docs/releasing.md`, `.editorconfig`, and a
   GitHub Actions workflow running the release checks on pull requests.
-- A publish guard: `npm publish` refuses the public npm registry unless `OMO_MODS_PUBLIC=1` is set.
+- A publish guard: `npm publish` refuses the public npm registry unless `AGENT_MODS_PUBLIC=1` is set.
 
 ### Fixed
 
@@ -1360,7 +1360,7 @@ private npm registry; the public npm package stopped at 0.3.0.
 
 ### Added
 
-- Runtime repairs for OmO 5.0.1 (engine senpi 2026.9.27); `omo-mods upgrade 5.0.1` is accepted.
+- Runtime repairs for OmO 5.0.1 (engine senpi 2026.9.27); `agent-mods upgrade 5.0.1` is accepted.
 - Dashboard: the bottom row is three Herdr panes (Todo | Session | Quota). Session and Quota size to
   their content, Todo takes the rest, and the row's height fits its tallest column.
 - Dashboard: a clock pane on top of the agent column (time with seconds, time zone, date, and the
@@ -1398,7 +1398,7 @@ private npm registry; the public npm package stopped at 0.3.0.
 - Bundled skills: `apple-home`, `apple-suite`, `apple-tv`, `appshot`, `finder`, `iphone-mirroring`,
   `macos-settings`, `moffice`, `phone-facetime`, `session-finder`, `spotify`, `sys-health`.
 - Runtime repairs for OmO 5.0.0 (engine senpi 2026.9.26).
-- `omo-mods upgrade` supports OmO's official bun global install as well as npm.
+- `agent-mods upgrade` supports OmO's official bun global install as well as npm.
 
 ## [0.3.0] - 2026-09-25
 
@@ -1415,18 +1415,18 @@ First published release (public npm).
 - Skill manager with bundled `browser-aside`, `herdr`, `pro-review`, messenger and `*-init` skills.
 - Slack and Discord messaging commands.
 - Aside browser handoff with a read-only MCP server.
-- Offline runtime repairs for OmO beta.88 and beta.90, and `omo-mods upgrade`.
+- Offline runtime repairs for OmO beta.88 and beta.90, and `agent-mods upgrade`.
 
-[Unreleased]: https://github.com/trac3r00/omo-mods/compare/v1.5.0...HEAD
-[1.5.0]: https://github.com/trac3r00/omo-mods/compare/v0.11.0...v1.5.0
-[0.11.0]: https://github.com/trac3r00/omo-mods/compare/v0.10.1...v0.11.0
-[0.10.1]: https://github.com/trac3r00/omo-mods/compare/v0.10.0...v0.10.1
-[0.10.0]: https://github.com/trac3r00/omo-mods/compare/v0.9.0...v0.10.0
-[0.8.1]: https://github.com/trac3r00/omo-mods/compare/v0.8.0...v0.8.1
-[0.8.0]: https://github.com/trac3r00/omo-mods/compare/v0.7.0...v0.8.0
-[0.7.0]: https://github.com/trac3r00/omo-mods/compare/v0.6.0...v0.7.0
-[0.6.0]: https://github.com/trac3r00/omo-mods/compare/v0.5.0...v0.6.0
-[0.5.0]: https://github.com/trac3r00/omo-mods/compare/v0.4.1...v0.5.0
-[0.4.1]: https://github.com/trac3r00/omo-mods/compare/v0.4.0...v0.4.1
-[0.4.0]: https://github.com/trac3r00/omo-mods/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/trac3r00/omo-mods/releases/tag/v0.3.0
+[Unreleased]: https://github.com/trac3r00/agent-mods/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/trac3r00/agent-mods/compare/v0.11.0...v1.5.0
+[0.11.0]: https://github.com/trac3r00/agent-mods/compare/v0.10.1...v0.11.0
+[0.10.1]: https://github.com/trac3r00/agent-mods/compare/v0.10.0...v0.10.1
+[0.10.0]: https://github.com/trac3r00/agent-mods/compare/v0.9.0...v0.10.0
+[0.8.1]: https://github.com/trac3r00/agent-mods/compare/v0.8.0...v0.8.1
+[0.8.0]: https://github.com/trac3r00/agent-mods/compare/v0.7.0...v0.8.0
+[0.7.0]: https://github.com/trac3r00/agent-mods/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/trac3r00/agent-mods/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/trac3r00/agent-mods/compare/v0.4.1...v0.5.0
+[0.4.1]: https://github.com/trac3r00/agent-mods/compare/v0.4.0...v0.4.1
+[0.4.0]: https://github.com/trac3r00/agent-mods/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/trac3r00/agent-mods/releases/tag/v0.3.0

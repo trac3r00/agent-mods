@@ -96,6 +96,15 @@ test("a remote ref runs agent-mods session deliver through hc exec with the text
 	const runner = await sendToRef("omo://imac/worker/session/s2", "x", { dataDir: dataDir(), localHost: "cms-mbp", machines: async () => [{ name: "imac" }], run, timeoutMs: 15_000 });
 	expect(runner.host).toBe("imac/worker");
 	expect(calls[1]?.argv.slice(-6)).toEqual(["--json", "--timeout", "15", "--runner", "worker", "s2"]);
+	const dir = dataDir();
+	writeJsonAtomic(join(dir, "config-omo-runner.json"), { runners: [{ name: "worker", hcVia: "gateway" }] });
+	const via = await sendToRef("omo://cms-mbp/worker/session/s2", text, { dataDir: dir, localHost: "cms-mbp", run });
+	expect(via.status).toBe("delivered");
+	const delivery = calls[2]!;
+	expect(delivery.argv.filter((_, i) => delivery.argv[i - 1] === "--on")).toEqual(["gateway", "worker"]);
+	expect(delivery.argv.filter(arg => arg === "-i")).toHaveLength(2);
+	expect(delivery.input).toBe(text);
+	expect(delivery.argv.join(" ")).not.toContain(text);
 });
 
 test("explains remote failures instead of a bare not_found", () => {
@@ -107,6 +116,8 @@ test("explains remote failures instead of a bare not_found", () => {
 		.toMatchObject({ status: "refused", message: expect.stringContaining("too old") });
 	expect(remoteOutcome("imac", { code: 5, stdout: '{"status":"not_running","message":"gone","pane":"t1"}', stderr: "" }))
 		.toMatchObject({ status: "not_running", host: "imac" });
+	expect(remoteOutcome("imac", { code: 1, stdout: '{"status":"constructor","message":"bad"}', stderr: "" }).status).toBe("unreachable");
+	expect(remoteOutcome("imac", { code: 1, stdout: '{"status":"refused","queued":true,"message":"bad"}', stderr: "" }).status).toBe("unreachable");
 });
 
 test("a Job Ref and an unknown host never fall back to the account relay", async () => {

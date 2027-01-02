@@ -2,7 +2,7 @@ import type { ExtensionContext } from "@code-yeongyu/senpi";
 import { randomUUID } from "node:crypto";
 import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isRecord } from "../../shared/data.ts";
+import { errorMessage, isRecord } from "../../shared/data.ts";
 
 export type McpConfig =
 	| { type: "stdio"; command: string; args?: string[]; env?: Record<string, string> }
@@ -36,7 +36,9 @@ export function parseMcpRequest(raw: Record<string, unknown>): McpRequest {
 	return { action: "mcp", op: "add", name: raw.name, config: parsed };
 }
 
-export interface McpOutcome { id: string; ok: boolean; error?: string }
+export type McpOutcome =
+	| { readonly id: string; readonly ok: true; readonly error?: never }
+	| { readonly id: string; readonly ok: false; readonly error: string };
 
 /**
  * MCP changes the panel asked for during a turn, latest per server (`id` is the panel request it answers).
@@ -67,16 +69,16 @@ export class McpQueue {
 				reload = await apply(request, index);
 				applied.push(id);
 			} catch (error) {
-				outcomes.push({ id, ok: false, error: error instanceof Error ? error.message : String(error) });
+				outcomes.push({ id, ok: false, error: errorMessage(error) });
 			}
 		}
 		if (!reload) return outcomes;
 		try {
 			await reload();
-			return [...applied.map((id) => ({ id, ok: true })), ...outcomes];
+			return [...applied.map((id): McpOutcome => ({ id, ok: true })), ...outcomes];
 		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
-			return [...applied.map((id) => ({ id, ok: false, error: message })), ...outcomes];
+			const message = errorMessage(error);
+			return [...applied.map((id): McpOutcome => ({ id, ok: false, error: message })), ...outcomes];
 		}
 	}
 }

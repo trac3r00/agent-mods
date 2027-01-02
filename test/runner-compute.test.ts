@@ -83,9 +83,14 @@ test("AI dispatch and sync reject a compute host before any effect", async () =>
 
 test("automatic placement never probes or selects a compute host", async () => {
 	const { calls, exec } = recorder({ code: 255, stdout: "", stderr: "down" });
+	expect((await cli(["setup", "add", "r1", "host=ssh-only", "hcVia=gateway"], exec)).code).toBe(0);
+	expect((await cli(["setup", "add", "r1", "hcVia=r1"], exec)).code).not.toBe(0);
+	expect((await cli(["setup", "add", "r1", "hcVia=x", "computeVia=y"], exec)).code).not.toBe(0);
 	const result = await cli(["push", dataDir], exec);
 	expect(result.text).toContain("no runner reachable (r1)");
-	expect(calls.map((argv) => argv[0])).toEqual(["ssh"]);
+	expect(calls).toHaveLength(1);
+	expect(calls[0]?.slice(0, 4)).toEqual(["hc", "exec", "--on", "gateway"]);
+	expect(calls[0]?.slice(calls[0].indexOf("--") + 1, calls[0].indexOf("--") + 5)).toEqual(["hc", "exec", "--on", "r1"]);
 });
 
 test("status probes a compute host through compute.mjs with the active config", async () => {

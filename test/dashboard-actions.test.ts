@@ -92,7 +92,7 @@ test("every answer to a queued MCP change stays readable by request id, includin
 		const replaced = queue.add({ action: "mcp", op: "remove", name: "a" }, "second");
 		expect(replaced).toBe("first");
 		channel.report({ id: replaced as string, ok: false, error: "replaced by a newer change to a" });
-		for (const outcome of [{ id: "second", ok: true }, { id: "third", ok: true }, { id: "fourth", ok: false, error: "Unknown MCP server" }]) channel.report(outcome);
+		for (const outcome of [{ id: "second", ok: true }, { id: "third", ok: true }, { id: "fourth", ok: false, error: "Unknown MCP server" }] as const) channel.report(outcome);
 		const written = JSON.parse(readFileSync(join(root, "dashboard/requests/p.result.json"), "utf8"));
 		expect(written).toMatchObject({ id: "fourth", ok: false });
 		// The panel looks a request id up in `recent` too, so the earlier answers are not lost to the last write.

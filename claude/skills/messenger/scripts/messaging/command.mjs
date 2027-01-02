@@ -48,7 +48,7 @@ export function render(value, json) {
 /** On stderr, so stdout keeps its shape for --json readers. */
 async function noticeOmoToken(service, io) {
 	const copy = await io.keychain.omoCopyCommand(service);
-	if (copy) io.notice(`No ${service} token is stored for claude-mods, but agent-mods has one. It was not copied. The user can copy it by running this in their own terminal:\n${copy}`);
+	if (copy) io.notice(`No ${service} token is stored for the Claude adapter, but the OmO adapter has one. It was not copied. The user can copy it by running this in their own terminal:\n${copy}`);
 }
 export async function messagingCommand(service, argv, io = runtime()) {
 	let secret;

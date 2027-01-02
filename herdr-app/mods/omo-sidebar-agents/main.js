@@ -21,13 +21,12 @@ import {
   layout,
   layoutOptions,
   exec,
-  appHome,
   home,
   readTextFile,
   setBadge,
   checking,
 } from "herdr";
-import { remoteText } from "./remote.js";
+import { panelDir, parsePanelJson, remoteText, safe } from "./remote.js";
 import { keepWatching } from "./watch.js";
 
 // Polling stops while macOS hides the window (another Space, minimized, covered); the next tick after it shows again catches up.
@@ -78,17 +77,6 @@ function isActivateKey(e) {
   return !Object.values(e?.modifiers ?? {}).some(Boolean) && ["enter", "space", " "].includes(e?.key);
 }
 
-// paths.json names the data folder; a read Herdr never answers gives up after LOAD_MS and keeps the usual folder.
-async function dataDir(cx) {
-  const fallback = `${home()}/.omo/agent/agent-mods`;
-  const raw = await Promise.race([readTextFile(`${appHome()}/mods/omo-sidebar-agents/paths.json`).catch(() => null), cx.sleep(LOAD_MS).then(() => null)]);
-  try {
-    return JSON.parse(raw ?? "{}").dataDir || fallback;
-  } catch {
-    return fallback;
-  }
-}
-
 // One read of a "terminal|machine" key into `cache` (newest read wins; `loading` holds its start): a read never answered
 // is tried again after LOAD_MS, and one that found what is already shown redraws nothing.
 function readKey(cache, stale, loading, key, load, cx) {
@@ -97,7 +85,7 @@ function readKey(cache, stale, loading, key, load, cx) {
     const started = Date.now();
     loading.set(key, started);
     cx.spawn(async (cx) => {
-      const doc = parseJson(await load());
+      const doc = parsePanelJson(await load());
       if (loading.get(key) !== started) return;
       loading.delete(key);
       const same = cache.has(key) && JSON.stringify(cache.get(key)) === JSON.stringify(doc);
@@ -108,19 +96,10 @@ function readKey(cache, stale, loading, key, load, cx) {
   return cache.get(key);
 }
 
-const safe = (address) => address.replace(/[^\w.-]/g, "_");
-const parseJson = (raw) => {
-  try {
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-};
-
 /** @param {string} key */
 function readPreference(key) {
   try {
-    return parseJson(localStorage.getItem(key));
+    return parsePanelJson(localStorage.getItem(key));
   } catch {
     return null;
   }
@@ -417,7 +396,7 @@ export default class Agents extends View {
     }
 
     cx.spawn(async (cx) => {
-      const dir = await dataDir(cx);
+      const dir = await panelDir(cx, "omo-sidebar-agents");
       if (dir !== this.dir) {
         this.dir = dir;
         for (const store of [this.rosterCache, this.rosterLoading, this.hudCache, this.hudLoading]) store.clear();
@@ -511,10 +490,13 @@ export default class Agents extends View {
   }
 
   // A file under the data folder: here, or on that machine (relative to its home) through herdr-core; null when absent.
-  readData(rel, on) {
-    return on
-      ? remoteText(`.omo/agent/agent-mods/${rel}`, on).catch(() => null)
-      : readTextFile(`${this.dir}/${rel}`).catch(() => null);
+  async readData(rel, on) {
+    try {
+      return await (on ? remoteText(`.omo/agent/agent-mods/${rel}`, on) : readTextFile(`${this.dir}/${rel}`));
+    } catch (error) {
+      if (typeof error?.message === "string" || typeof error === "string") return null;
+      throw error;
+    }
   }
 
   // Right-click on an agent or sub-agent row: what the Spaces list offers for its space, plus the agent's own actions.

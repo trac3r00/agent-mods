@@ -1,5 +1,28 @@
 # Pool setup
 
+## First run or `$orchestrations setup`
+
+1. Read `agent-mods runner setup show` locally. Do not paste private paths or
+   broker settings into chat. If it fails, report the file problem and stop.
+   Existing hosts? Keep them. Only change a host on an explicit request.
+   An empty list means disabled, even when the default provider says `pve`.
+2. Use `request_user_input` (`AskUserQuestion` or `ask_user_question` on
+   other hosts). Ask in the user's language: “Where should jobs run?”
+   Offer **This computer only (Recommended)**, **Existing SSH worker** and
+   **Existing Proxmox guest**. If the tool is unavailable, ask in chat.
+   On local, skip, cancellation or no answer, write nothing and stop.
+3. For a remote choice ask for the trusted worker's SSH alias, not the PVE
+   management host, IP, login, token or key. Explain the local file change.
+   Only for an authorized registration with a validated, shell-quoted alias,
+   run `agent-mods runner setup connect ssh ALIAS` or
+   `agent-mods runner setup connect pve ALIAS`. Never reset a file to retry.
+   If a file already exists, review it with the user before using `setup add`.
+4. Report registration, not reachability. Explain `/mods reload` and, only
+   for a disabled profile, `/mods modules on runner` before reload. Offer
+   `agent-mods runner setup check` as a separate network action. Stop here.
+
+## Advanced pool changes
+
 Use only for a requested setup or host change. Inspect `agent-mods runner setup show`
 and the [example config](../config-omo-runner.example.json). Confirm the provider,
 target and resources before provisioning. Reuse existing hosts where possible.

@@ -1,0 +1,26 @@
+[
+  {
+    "guard": "the lease deadline",
+    "file": "src/storage/attempts.ts",
+    "from": "\t\t\t!(Date.parse(attempt.lease_expires_at) > clock()) ||\n",
+    "to": "",
+    "breaks": "onlyTheLeaseHolderIsHeard",
+    "steps": [
+      "firstClaims",
+      "halfLeasePasses",
+      "halfLeasePasses",
+      "firstHeartbeat"
+    ]
+  },
+  {
+    "guard": "no takeover of a live lease",
+    "file": "src/storage/attempts.ts",
+    "from": "if (!attemptAuthorityLost(db, previous, clock())) throw new AttemptError(409);",
+    "to": "",
+    "breaks": "onlyTheLeaseHolderIsHeard",
+    "steps": [
+      "firstClaims",
+      "secondClaims"
+    ]
+  }
+]

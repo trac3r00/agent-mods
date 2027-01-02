@@ -378,7 +378,7 @@ void test("a busy session or memory does not hold up the start of Claude Code or
 	const other = new OmoLog(box.project, "01a2aa39-3333-7e33-a040-f792aa0e59e9");
 	other.user("other");
 	other.save(box);
-	for (const lock of [join(dirname(claudePath), `.${SESSION_ID}.claude-mods.lock`), join(memoryDir(box.project, box.env), ".claude-mods.lock")]) box.write(lock.slice(box.root.length + 1), String(process.pid));
+	for (const lock of [join(dirname(claudePath), `.${SESSION_ID}.agent-mods.lock`), join(memoryDir(box.project, box.env), ".agent-mods.lock")]) box.write(lock.slice(box.root.length + 1), String(process.pid));
 	const began = Date.now();
 	const output = onSessionStart({ source: "startup", cwd: box.project }, box.env);
 	assert.ok(Date.now() - began < 6_000);

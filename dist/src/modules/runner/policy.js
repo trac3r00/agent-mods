@@ -18,9 +18,10 @@ var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExte
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { extensionPackageRoot } from "../../shared/paths.js";
+let policy;
 export function runnerPolicy() {
     const file = join(extensionPackageRoot(), "skills", "orchestrations", "scripts", "runner-policy.mjs");
-    return import(__rewriteRelativeImportExtension(pathToFileURL(file).href));
+    return policy ??= import(__rewriteRelativeImportExtension(pathToFileURL(file).href));
 }
 export async function describeRunnerPolicy() {
     const { runnerScope, runnerInstructions } = await runnerPolicy();

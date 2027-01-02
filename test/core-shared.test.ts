@@ -273,8 +273,9 @@ test("/mods modules list reports what each module is doing now, not only what th
 	const startOnly = ["handoff", "slop", "notify", "artifacts", "daybreak", "tx", "guard"];
 	const writeConfig = (on: string[]) => writeFileSync(configPath, JSON.stringify({ profile: "full", enabled: [], disabled: MODULES.map(({ id }) => id).filter((id) => !on.includes(id)) }));
 	writeConfig(startOnly);
-	const saved = { agent: process.env.OMO_CODING_AGENT_DIR, disable: process.env.OMO_MODS_DISABLE };
+	const saved = { agent: process.env.OMO_CODING_AGENT_DIR, disable: process.env.AGENT_MODS_DISABLE, legacy: process.env.OMO_MODS_DISABLE };
 	process.env.OMO_CODING_AGENT_DIR = agentDir;
+	delete process.env.AGENT_MODS_DISABLE;
 	delete process.env.OMO_MODS_DISABLE;
 	const loaders = MODULE_LOADERS as Record<string, unknown>;
 	const original = Object.fromEntries(["slop", "notify", "artifacts", "daybreak", "tx", "guard"].map((id) => [id, loaders[id]]));
@@ -325,7 +326,7 @@ test("/mods modules list reports what each module is doing now, not only what th
 		expect(notices[0]?.text).toContain("reload to apply");
 	} finally {
 		for (const [id, loader] of Object.entries(original)) loaders[id] = loader;
-		for (const [key, value] of [["OMO_CODING_AGENT_DIR", saved.agent], ["OMO_MODS_DISABLE", saved.disable]] as const) {
+		for (const [key, value] of [["OMO_CODING_AGENT_DIR", saved.agent], ["AGENT_MODS_DISABLE", saved.disable], ["OMO_MODS_DISABLE", saved.legacy]] as const) {
 			if (value === undefined) delete process.env[key];
 			else process.env[key] = value;
 		}

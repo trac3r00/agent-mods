@@ -9,7 +9,7 @@ const decisions = {
 	claim: "unverified",
 	stray: "held",
 	first: "same-worker",
-	second: "new-stronger-worker",
+	second: "lead",
 	blocked: "lead",
 	model: "fell-back",
 	final: "needs-combined-check",

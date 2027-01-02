@@ -2,7 +2,7 @@
 name: max-build
 description: "Build and verify products from kickoff through deployment. Use for project setup, features or service rollout. Not for QA alone (max-qa)."
 metadata:
-  version: "2.17.0"
+  version: "2.18.0"
   status: "unbenchmarked"
 ---
 
@@ -83,7 +83,7 @@ Revisit as evidence changes.
 | Maintenance prompts, retention, slop or comments | [maintenance.md](references/maintenance.md) |
 | Prompt examples, context reset, feature trace or coordination brief | field-notes.md |
 | Competing designs or a doubtful premise | intent.md §2 (First principles) |
-| Design trade-off or irreversible choice; product spanning screens | judgment.md; finished-product.md |
+| Design trade-off, learning prototype, irreversible choice or multi-screen product | judgment.md; finished-product.md |
 | UI layout and interaction; TUI, debugging, refactoring, data, Git or loops | ui-probe.md; embedded-playbooks.md |
 | Parser, codec, validator, protocol or state machine | oracles.md |
 | CLI, API, release, config, docs or asynchronous result | qa-gates.md |
@@ -140,8 +140,9 @@ Preserve others' edits and identify concurrent changes under Open.
 
 ## Phase 2: Trace the operation
 
-Before the first edit run `harness.mjs existing "<request in English>"` and
-`harness.mjs map <files>`: extend, replace or delete what already does the job.
+Before editing run `harness.mjs start "REQUEST"` and `harness.mjs map <files>`.
+Verify leads. Show existing behavior (`--observed`); ask only for an unclear
+delta (`--gap`). Extend the owner, not a second control.
 Follow one real input through the entry point, caller, state owner and
 consumer. Find where it first differs from the contract. Check the tests,
 history and a working sibling before copying a local pattern. A workaround
@@ -205,6 +206,13 @@ wording. For a typo only, check the old spelling is gone and the new text
 still means what was intended.
 
 ## Phase 5: Observe the result
+
+Trusted Git feature builds: `harness.mjs finish --observed "route: result"`.
+`--suggest` is a proposal only.
+
+For Xcode test schemes or requested Safari device coverage, run the
+`$max-test` Apple matrix on a Mac. Use the project's supported
+destinations unless the user named them. Report unsupported ones separately.
 
 If changing the order of retries, cancellation, routing or concurrent writes
 could change the outcome, follow [bounded verification](references/qa-testing-ci.md#bounded-verification)

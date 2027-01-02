@@ -23,21 +23,35 @@ afterEach(() => {
 
 test("overlapping refreshes and duplicate runners share a bounded remote scan", async () => {
 	const gate = Promise.withResolvers<{ code: number; stdout: string; stderr: string }>();
+	const started = Promise.withResolvers<void>();
 	const calls: { argv: string[]; timeout?: number }[] = [];
 	const exec: Exec = (argv, options) => {
 		calls.push({ argv, timeout: options?.timeoutMs });
+		started.resolve();
 		return gate.promise;
 	};
 	const first = probeAll([{ name: "r1" }, { name: "r1" }], exec);
 	const second = probeAll([{ name: "r1" }], exec);
+	await started.promise;
 	expect(calls).toHaveLength(1);
+	expect(calls[0]?.argv.slice(0, 4)).toEqual(["hc", "exec", "--on", "r1"]);
 	expect(calls[0]?.argv.at(-1)).toStartWith("timeout -k 5s 45s ");
 	expect(calls[0]?.timeout).toBe(55_000);
 	gate.resolve({ code: 0, stdout: '{"sessions":[]}', stderr: "" });
 	expect((await first).every((status) => status.up)).toBe(true);
-	await second;
+	expect((await second)[0]?.up).toBe(true);
+	expect(calls).toHaveLength(1);
 	await probeRunner({ name: "r1" }, exec);
 	expect(calls).toHaveLength(2);
+	const fleet = Array.from({ length: 20 }, (_, i) => ({ name: `worker-${i}`, hcVia: "gateway" }));
+	let running = 0;
+	const statuses = await probeAll(fleet, async () => {
+		const overloaded = ++running > 16;
+		await Promise.resolve();
+		running--;
+		return overloaded ? { code: 5, stdout: "", stderr: "16 execs are running already" } : gate.promise;
+	});
+	expect(statuses.filter(s => s.up).map(s => s.runner)).toEqual(fleet);
 });
 
 test("a crashed probe reports its error, not bun's source frame", async () => {
@@ -83,7 +97,7 @@ posixTest("the probe lists Claude Code sessions whose process still runs, with C
 posixTest("a runner's version is asked from the omo it launches", async () => {
 	const home = temporary();
 	const omo = join(home, "my tools", "omo");
-	for (const [path, version] of [[omo, "omo 5.1.184"], [join(home, ".bun/bin/omo"), "omo 5.1.164"], [join(home, ".local/bin/omo"), "omo 5.1.184"]] as const) {
+	for (const [path, version] of [[omo, "omo 5.1.184"], [join(home, ".bun/bin/omo"), "omo 5.1.164"], [join(home, ".local/bin/omo"), "omo 5.1.209"]] as const) {
 		mkdirSync(dirname(path), { recursive: true });
 		writeFileSync(path, `#!/bin/sh\necho "${version}"\n`, { mode: 0o755 });
 	}
@@ -93,7 +107,7 @@ posixTest("a runner's version is asked from the omo it launches", async () => {
 		return { code: child.exitCode ?? 1, stdout: child.stdout.toString(), stderr: child.stderr.toString() };
 	};
 	expect(await probeRunner({ name: "own", omo }, local)).toMatchObject({ up: true, omoVersion: "omo 5.1.184" });
-	expect(await probeRunner({ name: "own" }, local)).toMatchObject({ up: true, omoVersion: "omo 5.1.164" });
+	expect(await probeRunner({ name: "own" }, local)).toMatchObject({ up: true, omoVersion: "omo 5.1.209" });
 	const missing = await probeRunner({ name: "own", omo: "~/retired/omo" }, local);
 	expect([missing.up, missing.omoVersion]).toEqual([true, undefined]);
 	expect(statusLines([missing])[0]).toContain("omo not found");

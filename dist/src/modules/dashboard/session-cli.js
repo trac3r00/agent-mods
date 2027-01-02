@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { hostname } from "node:os";
+import { errorMessage } from "../../shared/data.js";
 import { extensionDataDir, resolveAgentDir } from "../../shared/paths.js";
 import { hcMachines } from "../../shared/process.js";
 import { deliverHere, deliverViaRunner, parseSessionRef, resolveRoute, SEND_EXIT, sendToRef } from "./session-ref.js";
@@ -75,6 +76,6 @@ export async function sessionCommand(argv) {
         }
     }
     catch (error) {
-        return report({ status: "refused", message: error instanceof Error ? error.message : String(error) }, json);
+        return report({ status: "refused", message: errorMessage(error) }, json);
     }
 }

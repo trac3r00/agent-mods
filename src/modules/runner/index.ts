@@ -3,7 +3,7 @@ import type { ExtensionAPI } from "@code-yeongyu/senpi";
 import type { Hub } from "../../hub/hub.ts";
 import { Herdr, inHerdr, ManagedPane, ownPaneId, type PaneSize } from "../../shared/herdr.ts";
 import { extensionDataDir, extensionPackageRoot, resolveAgentDir, scriptCommand } from "../../shared/paths.ts";
-import { configPath, readRunnerConfig } from "./config.ts";
+import { configPath, readRunnerConfig, RUNNER_DISABLED } from "./config.ts";
 import { probeAll } from "./remote.ts";
 import { statusLines } from "./cli.ts";
 import { describeRunnerPolicy } from "./policy.ts";
@@ -29,14 +29,16 @@ export default function runnerModule(pi: ExtensionAPI, _hub: Hub): void {
 					ctx.ui.notify(await describeRunnerPolicy(), "info");
 					return;
 				}
-				if (sub === "status") {
+				if (sub !== "close") {
 					const config = readRunnerConfig(configPath(dataDir));
 					if (config.runners.length === 0) {
-						ctx.ui.notify(`No runners configured (${configPath(dataDir)}); see the omo-runner skill`, "warning");
+						ctx.ui.notify(RUNNER_DISABLED, "warning");
 						return;
 					}
-					ctx.ui.notify(statusLines(await probeAll(config.runners, undefined, undefined, configPath(dataDir))).join("\n"), "info");
-					return;
+					if (sub === "status") {
+						ctx.ui.notify(statusLines(await probeAll(config.runners, undefined, undefined, configPath(dataDir))).join("\n"), "info");
+						return;
+					}
 				}
 				if (!inHerdr()) {
 					ctx.ui.notify("The runner switcher is a Herdr pane; run `agent-mods runner status` outside Herdr", "warning");

@@ -79,6 +79,12 @@ Record before any change:
   record the counting command (`git ls-files <paths> | wc -l`, the dependency
   list) and its number.
 
+For a code cut, also record the branch count over the same paths. Use the
+project's static checker if it counts branches, or list the decision sites
+by hand for a small scope (each `if`, non-default `case` and ternary).
+Keep the same definition and include moved code. If you can't count reliably,
+say so. `loc` measures lines, not branches; neither number proves simplicity.
+
 ## 3. Lock behavior before changing anything
 
 1. Write the behavior inventory: public entry points, exports, CLI flags, config
@@ -129,6 +135,21 @@ Faster:
 
 Smaller:
 
+For code, try [Gabriel's simplification exercise](https://x.com/gabriel1/status/2129588890600423774):
+could the same behavior take a half to a quarter of the branches and lines?
+This is a design question, not a second pass threshold. Ask what distinct
+caller, invariant or failure each major abstraction protects. Trace a real
+input through the layers. Collapse a pass-through or repeated decision before
+compressing syntax. Keep independent validation, cancellation and recovery.
+
+For example, if callers repeatedly reconcile `loading`, `data` and `error`,
+check whether those states really exclude one another. If so, try a strictly
+typed discriminated union and exhaustive handling. If a refresh can fail
+while showing stale data, preserve and test that combination. Never make it
+disappear with a cast. Check the project's type rules and lint guidance for
+recurring generated-code mistakes; try an applicable rule on the bad case
+and a legitimate neighbor, without changing project policy.
+
 1. List deletion candidates with evidence: exports with no importer, branches no
    test or entry point reaches, duplicated paths, hand-rolled code a platform
    builtin replaces, unused dependencies and config.
@@ -154,6 +175,9 @@ Not checked:      <anything not run>
 ```
 
 - Report a partial result as its own number; never round it up to the target.
+- For a code cut, show branches and non-blank lines before and after separately,
+  with the counting method. Name the decision removed or explain why it stayed.
+  A shorter spelling of the same decisions is only a line-count win.
 - A generated-input comparison that finds no difference is "no difference in N
   cases, seed S", not a proof of equal behavior.
 

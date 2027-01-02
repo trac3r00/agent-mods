@@ -1,13 +1,14 @@
 import { posix } from "node:path";
 import { isRecord } from "../../shared/data.js";
 import { requestBody, visibleText } from "../tx/context.js";
+import { mask } from "../tx/detect.js";
 import { acceptanceProfile } from "../tx/delivery.js";
-import { purpose, questionTool, restrictedVerification } from "../tx/flow.js";
+import { purpose, questionTool, restrictedVerification, waiting } from "../tx/flow.js";
 const RUN = /^(?:bash|eval|powershell|bash_output|run_tests|test)$/;
 const EDIT = /^(?:apply_patch|edit|write)$/;
 const PR_RECEIPT = /\/pull\/(\d+)\b|\bPR\s*#(\d+)\b/gi;
 const PASS = /\b(?:tests? (?:all )?passed|test suite passed)\b|(?:^|[.!]\s+)all tests pass[.!]?$|테스트(?:가|는)?\s*(?:\d+\s*개\s*)?(?:모두\s*|전부\s*)?통과(?:했|함|됐|입니다|[.!]|$)/im;
-const PASSED_COUNT = /\b(\d+)\s+(?:tests?\s+)?pass(?:ed)?\b|\bpass\s+(\d+)\b|테스트\s*(\d+)\s*개\s*(?:모두\s*)?통과/i;
+const PASSED_COUNT = /\b(\d+)[ \t]+(?:tests?[ \t]+)?pass(?:ed)?\b|\bpass[ \t]+(\d+)\b|테스트[ \t]*(\d+)[ \t]*개[ \t]*(?:모두[ \t]*)?통과/i;
 const FAILED = /\b[1-9]\d*\s+(?:tests?\s+)?(?:fail(?:ed|ures?)?|errors?)\b|\b(?:fail|errors?)\s+[1-9]\d*\b|\btests? failed\b|테스트\s*실패/i;
 const NONZERO = /\b(?:exited with code|exit(?:[ _]code)?[:=]?)\s*-?[1-9]\d*\b/i;
 const CREATED = /(?:\b(?:created|added|wrote)\s+(?:the file\s+)?`([^`\n]+)`|`([^`\n]+)`(?:을|를)?\s*(?:생성|작성|추가)(?:했|함|완료))/gi;
@@ -27,12 +28,17 @@ function receipts(text) {
     return [...text.matchAll(PR_RECEIPT)].map(m => m[1] ?? m[2]);
 }
 const fileKey = (path) => posix.normalize(path.replaceAll("\\", "/"));
+const LINT_PASS = /\b(?:lint(?:ing)? (?:passed|clean|ok)|0 warnings? and 0 errors?|no (?:es)?lint (?:warnings or )?errors?)\b|린트\s*통과/i;
+const LINT_FAIL = /\b(?:lint(?:ing)? failed|[1-9]\d* warnings? and \d+ errors?|\d+ warnings? and [1-9]\d* errors?)\b|린트\s*실패/i;
+const UNFINISHED = /\b(?:not (?:yet )?(?:implemented|finished|completed)|still (?:missing|todo)|partially implemented)\b|미구현|미완료|(?:구현|완료|수정)하지\s*(?:않았|못했)|일부만\s*(?:구현|완료)/i;
 function evidence(turn) {
     const calls = new Map();
     const files = new Set();
     const prs = new Set();
     let tests;
     let edited = false;
+    let lint = false;
+    let outstanding = false;
     let acceptance;
     let required;
     let contract;
@@ -49,6 +55,11 @@ function evidence(turn) {
         if (message.role !== "toolResult")
             continue;
         const { toolName, isError } = message;
+        if (toolName === "todo" && !isError) {
+            const progress = /^(\d+)\/(\d+) DONE\b/m.exec(visibleText(message.content));
+            if (progress)
+                outstanding = Number(progress[1]) < Number(progress[2]);
+        }
         if (!RUN.test(toolName) && !EDIT.test(toolName) && !/(?:open|create)_pull_request/i.test(toolName))
             continue;
         const text = visibleText(message.content);
@@ -69,6 +80,8 @@ function evidence(turn) {
                     acceptance = required;
             }
         }
+        if (RUN.test(toolName) && (LINT_PASS.test(text) || LINT_FAIL.test(text) || (isError && /lint/i.test(text))))
+            lint = !failed && !LINT_FAIL.test(text);
         if (RUN.test(toolName) && (PASSED_COUNT.test(text) || PASS.test(text) || FAILED.test(text) || (isError && /test/i.test(text))))
             tests = failed || FAILED.test(text) || count(text) === "0" ? undefined : text;
         if (failed)
@@ -76,6 +89,7 @@ function evidence(turn) {
         if (EDIT.test(toolName)) {
             edited = true;
             acceptance = undefined;
+            lint = false;
             tests = undefined;
             const path = calls.get(message.toolCallId);
             if (path)
@@ -95,10 +109,28 @@ function evidence(turn) {
             }
         }
     }
-    return { files, prs, tests, edited, required, acceptance };
+    return { files, prs, tests, edited, lint, outstanding, required, acceptance };
 }
-function waiting(text) {
-    return /승인|권한|차단|불가|중단|막혔|대기|(?:진행|실행)\s*중|\b(?:blocked|pending|running|waiting|permission|approval|uncertain|in progress|cancelled|canceled)\b/i.test(text);
+function requestedChecks(request) {
+    const clauses = request.split(/[,.!?;\n。！？]+|\bbut\b|\band (?=do not|don't|never|skip)\b/i)
+        .filter(s => !LIMIT.test(s) && !/빼고|없이|생략|\b(?:skip|no)\b/i.test(s));
+    const skipLint = /\b(?:skip|no|without|don't|do not|never)\s+(?:run\s+)?(?:the\s+)?lint\b|린트(?:는|를|도)?\s*(?:금지|없이|빼고|생략|하지\s*마|돌리지\s*마)/i.test(request);
+    return {
+        tests: !restrictedVerification(request) && clauses.some(s => /\b(?:run|execute|and|then|also)\s+(?:the |all |unit )*tests?\b|테스트(?:도|까지|를|는)?\s*(?:해|실행|돌려|진행|수행)/i.test(s)),
+        lint: !skipLint && clauses.some(s => /\b(?:run|and|then|also)\s+(?:(?:npm|bun) run )?lint\b|린트(?:와|랑|도|까지|를|는)?\s*(?:해|실행|돌려|진행|수행|테스트)/i.test(s)),
+    };
+}
+function creationTargets(body) {
+    const targets = [];
+    for (const line of body.split("\n")) {
+        const list = /^(?:please\s+)?(?:create|write|add) (?:files? )?(`[^`]+`(?:\s*(?:,\s*(?:and\s+)?|and\s+)`[^`]+`)*)/i.exec(line.trim())?.[1];
+        if (!list)
+            continue;
+        for (const [, path] of list.matchAll(/`([\w./-]+\.[\w-]+)`/g))
+            if (path)
+                targets.push(fileKey(path));
+    }
+    return targets;
 }
 function handoffWaiting(text) {
     if (!waiting(text))
@@ -114,7 +146,8 @@ export function reviewReport(turn, raw, report, active) {
     const prose = report.replace(/(```|~~~)[\s\S]*?\1|^\s*[|>].*$/gm, "")
         .split(/(?<=[.!?])\s+|\n/).filter(line => !/다고\s*가정|에\s*따르면|\baccording to (?:the )?user\b/i.test(line)).join("\n");
     const text = prose.replace(/`[^`\n]*`/g, "");
-    const request = requestBody(raw).replace(/(```|~~~)[\s\S]*?\1|`[^`\n]*`|^\s*>.*$/gm, "");
+    const body = requestBody(raw).replace(/(```|~~~)[\s\S]*?\1|^\s*>.*$/gm, "");
+    const request = mask(body).trim();
     const question = questionTool(active);
     const tail = text.trim().split("\n").at(-1) ?? "";
     const tools = turn.filter(m => m.role === "toolResult");
@@ -126,27 +159,47 @@ export function reviewReport(turn, raw, report, active) {
     const wantsPR = request.split(/[.!?;\n。！？]+/).some(clause => REQUEST_PR.test(clause) && !LIMIT.test(clause));
     const deferred = /원하시면|다음으로|이제|if you (?:want|like)|next,? I/i.test(text) && /테스트|검증|\b(?:tests?|verify)\b/i.test(text);
     const routed = /<tx-mode [^>]*\bflow="(\w+)"/.exec(raw)?.[1];
-    const stop = /\b(?:do not|don['’]t|never|no)\s+(?:auto(?:matically)?[ -]?)?(?:continue|retry|retries|continuation|resume)\b|(?:계속|재시도|이어\s*서?\s*진행)(?:은|을|는)?\s*(?:하지\s*(?:마|말)|금지|없이)|여기서\s*멈춰/i.test(request);
-    const handoff = !stop && !choice && !/[?？]$/.test(tail) && !/\b(?:unable|cannot|can't)\b/i.test(text)
-        && (!routed || routed === "deliver" || routed === "resume") && purpose(request) === "deliver"
-        && !restrictedVerification(request) && !handoffWaiting(text);
-    if (!handoff && !choice && !claims.length && !wantsPR && !deferred && !PASS.test(text) && !OPENED.test(text))
+    const flow = purpose(request);
+    const delivery = flow === "deliver" && (!routed || routed === "deliver" || routed === "resume");
+    const checkOnly = (!routed || routed === "deliver") && /^(?:please )?(?:run |execute |린트|테스트)|(?:구현|수정|개선)하고\s*(?:린트|테스트)/i.test(request) && flow === "answer";
+    const canCheck = !choice && !/[?？]$/.test(tail) && !/\b(?:unable|cannot|can't)\b/i.test(text);
+    const audit = (delivery || checkOnly) && canCheck && !waiting(text);
+    const handoff = delivery && canCheck && !restrictedVerification(request) && !handoffWaiting(text);
+    if (!audit && !handoff && !choice && !claims.length && !wantsPR && !deferred && !PASS.test(text) && !OPENED.test(text))
         return;
-    const { tests, files, prs, edited, required, acceptance } = evidence(turn);
+    const { tests, files, prs, edited, lint, outstanding, required, acceptance } = evidence(turn);
+    const gaps = [];
+    if (handoff) {
+        const build = /<tx-mode [^>]*route="[^"]*\bmax-build\b|<skill-instruction name="max-build"|^(?:\$|\/skill:)max-build\b/.test(raw);
+        const profile = (build && acceptanceProfile(request)) || required;
+        if (profile && acceptance !== profile)
+            gaps.push(`operator handoff (${profile}): use max-build references/delivery.md, close missing paths and run the trusted scope check after the last edit`);
+    }
+    if (audit) {
+        const needed = requestedChecks(request);
+        if (needed.tests && !tests)
+            gaps.push("tests");
+        if (needed.lint && !lint)
+            gaps.push("lint");
+        if (delivery && creationTargets(body).some(path => !files.has(path)))
+            gaps.push("requested file creation");
+        if (delivery && outstanding)
+            gaps.push("open todo items");
+        if (delivery && UNFINISHED.test(text))
+            gaps.push("unfinished implementation");
+        if (delivery && !edited && tools.every(m => /^(read|grep|glob|todo)$/.test(m.toolName)) &&
+            /^(?:done|fixed|implemented|완료(?:했습니다)?|수정했습니다)[.!]?$/i.test(text.trim()))
+            gaps.push("delivery evidence");
+    }
     const issues = [];
-    if (PASS.test(text) && (!tests || (count(text) && count(text) !== count(tests))))
+    const claimedCount = count(text.replace(/\s+/g, " "));
+    if (PASS.test(text) && (!tests || (claimedCount && claimedCount !== count(tests))))
         issues.push("test result or count");
     if (claims.some(path => path && !files.has(fileKey(path))))
         issues.push("file creation");
     if (OPENED.test(text) && (!prs.size || receipts(text).some(id => id && !prs.has(id))))
         issues.push("PR creation or number");
     const advice = [];
-    if (handoff) {
-        const build = /<tx-mode [^>]*route="[^"]*\bmax-build\b|<skill-instruction name="max-build"|^(?:\$|\/skill:)max-build\b/.test(raw);
-        const profile = (build && acceptanceProfile(request)) || required;
-        if (profile && acceptance !== profile)
-            advice.push(`Missing operator handoff (${profile}): use max-build references/delivery.md, close missing authorized paths and run the trusted scope check after the last edit. Report blocked if required proof is unavailable.`);
-    }
     if (issues.length)
         advice.push(`Missing matching evidence: ${issues.join(", ")}. Check the actual result or retract the claim. Never recreate an artifact to justify a report.`);
     if (choice)
@@ -157,6 +210,6 @@ export function reviewReport(turn, raw, report, active) {
         if (edited && deferred && !tests && !restrictedVerification(request))
             advice.push("Do the outstanding authorized verification now or state the blocker.");
     }
-    if (advice.length)
-        return `${advice.join("\n")}\nRespect all limits. No new permission. Never replay uncertain actions.`;
+    if (advice.length || gaps.length)
+        return { gaps, advice: advice.join("\n") };
 }

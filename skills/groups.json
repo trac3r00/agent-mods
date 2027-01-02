@@ -11,12 +11,12 @@
 	},
 	"productivity": {
 		"label": "Productivity",
-		"summary": "Mac apps, Office files, chat, notes, saved logins and plain-language explanations.",
-		"skills": ["eli5", "mac-apps", "messenger", "moffice", "notes", "vaultwarden"]
+		"summary": "Mac apps, Office files, chat, notes, saved logins, audience-specific explanations and mental models.",
+		"skills": ["eli10", "mac-apps", "messenger", "moffice", "notes", "vaultwarden"]
 	},
 	"specialized": {
 		"label": "Specialized",
-		"summary": "Explicit-only workflows: evaluations, hillclimbing and Claude artifacts.",
-		"skills": ["claude-design", "max-eval"]
+		"summary": "Explicit-only workflows: evaluations, hillclimbing, skill refreshes and Claude artifacts.",
+		"skills": ["claude-design", "max-eval", "skill-refresh"]
 	}
 }

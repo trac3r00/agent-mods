@@ -483,7 +483,7 @@ if (process.platform === "win32") {
   const signedIn = Number(spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "[Diagnostics.Process]::GetCurrentProcess().SessionId"], { encoding: "utf8" }).stdout) !== 0;
 
   test("Windows lists and captures its own window for real", { skip: !signedIn && "an SSH or service session has no desktop" }, async (t) => {
-    const title = `claude-mods-appshot-test-${process.pid}`;
+    const title = `agent-mods-appshot-test-${process.pid}`;
     const form = `Add-Type -AssemblyName System.Windows.Forms;$f=New-Object Windows.Forms.Form;$f.Text='${title}';$f.Width=400;$f.Height=300;$f.Add_Shown({[Console]::Out.WriteLine('ready')});[Windows.Forms.Application]::Run($f)`;
     const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", form], { stdio: ["ignore", "pipe", "inherit"] });
     try {

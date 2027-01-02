@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { errorMessage } from "../shared/data.js";
 import { releasedFile } from "../shared/github.js";
 import { extensionPackageRoot, installedStandaloneOmo, resolveAgentDir } from "../shared/paths.js";
 import { STANDALONE_REPAIR, standaloneEngineVersion } from "./guard/standalone.js";
@@ -30,7 +31,7 @@ export function compareVersions(a, b) {
     return x.pre === y.pre ? 0 : x.pre ? -1 : 1;
 }
 function errorText(error) {
-    return (error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "";
+    return errorMessage(error).split("\n")[0] ?? "";
 }
 export async function collectStatus(deps) {
     const pkg = manifest(deps.root);

@@ -81,7 +81,8 @@ const RULES: readonly Rule[] = [
 	{ pattern: /herdr|pane|패널|탭/i, skill: "herdr" },
 	{ pattern: /runner|러너|orchestrat|위임/i, skill: "orchestrations" },
 	{ pattern: /recap|reorient|\bcatch\sme\sup\b|어디까지|맥락\s*복구/i, skill: "reorient" },
-	{ pattern: /eli5|쉽게\s*설명|초등학생/i, skill: "eli5" },
+	{ pattern: /\beli10\b|쉽게\s*설명|(?:초등학생|비개발자|눈높이|팀장님).{0,40}설명|\bexplain\b.{0,80}\b(?:to|for|like)\b.{0,32}\b(?:child|kid|manager|team|year[- ]old|non-?technical)\b/i, skill: "eli10" },
+	{ pattern: /추론\s*거리|중간\s*과정이?\s*이해가?\s*안|판단\s*기준부터|멘탈\s*모델.{0,20}(?:설명|알려|정리|만들어)|\b(?:build|give me|explain) (?:a |the )?mental model\b/i, skill: "eli10" },
 	{ pattern: /build|implement|migrat|refactor|만들어|구현|추가해|고쳐|마이그레이션|리팩터|설계|fix|bug|버그|feature|기능/i, skill: "max-build" },
 ];
 

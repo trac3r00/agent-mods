@@ -1,13 +1,8 @@
 import { homedir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
 import type { CheckOptions, CheckResult } from "./formal.ts";
-
-export interface Execution {
-	readonly code: string | number | undefined;
-	readonly stdout: string;
-	readonly stderr: string;
-	readonly failure?: string;
-}
+import type { Execution } from "./formal-process.ts";
+import { traceSteps } from "./formal-trace.ts";
 
 export interface PythonExpectation {
 	readonly property: string;
@@ -106,7 +101,7 @@ function evidence(run: Execution, file: string, expected: PythonExpectation) {
 	const [generated = 0, distinct = 0, queued = 0] = numbers;
 	if (!distinct || generated < distinct || queued > distinct) return;
 	if (run.code === 12 && counterexample(report, names, expected, parsed.asyncActions)) {
-		return { status: "violation", detail: report.join("\n").slice(0, 4000) } as const;
+		return { status: "violation", detail: report.join("\n").slice(0, 4000), steps: traceSteps(report.join("\n")) } as const;
 	}
 	if (run.code === 0 && report.length === 1 && report[0] === "Model checking completed. No error has been found."
 		&& !queued && distinct > 1 && Number(depth) > 0 && Number(depth) <= distinct) {

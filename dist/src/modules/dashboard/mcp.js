@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isRecord } from "../../shared/data.js";
+import { errorMessage, isRecord } from "../../shared/data.js";
 function stringMap(raw) {
     if (!isRecord(raw) || Object.values(raw).some((value) => typeof value !== "string"))
         throw new Error("MCP environment and headers must contain string values");
@@ -74,7 +74,7 @@ export class McpQueue {
                 applied.push(id);
             }
             catch (error) {
-                outcomes.push({ id, ok: false, error: error instanceof Error ? error.message : String(error) });
+                outcomes.push({ id, ok: false, error: errorMessage(error) });
             }
         }
         if (!reload)
@@ -84,7 +84,7 @@ export class McpQueue {
             return [...applied.map((id) => ({ id, ok: true })), ...outcomes];
         }
         catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
+            const message = errorMessage(error);
             return [...applied.map((id) => ({ id, ok: false, error: message })), ...outcomes];
         }
     }

@@ -4,7 +4,7 @@ import { classifyFailure, compilePattern } from "./classify.js";
 import { CODEX_PROVIDER, ROUTED_PROVIDERS } from "./pool.js";
 import { shortProvider } from "./runtime.js";
 import { statusLine } from "./view.js";
-const SUBCOMMANDS = ["refresh", "web", "paid", "steering", "routing", "account", "pin", "auto", "priority", "status", "cap", "snapshot", "errors"];
+const SUBCOMMANDS = ["refresh", "web", "paid", "steering", "routing", "account", "pin", "auto", "priority", "status", "outcomes", "cap", "snapshot", "errors"];
 export function parseCap(words, current) {
     const [period, amount] = words;
     if (period === "off")
@@ -62,6 +62,20 @@ async function runSubcommand(sub, rest, ctx, rt, run, hub) {
             {
                 return ctx.ui.notify(rt.renderPlain(), "info");
             }
+        case "outcomes": {
+            const { deliveryReport } = await import("./delivery.js");
+            const { extensionDataDir } = await import("../../shared/paths.js");
+            const { summary: s } = deliveryReport(extensionDataDir(store.agentDir), ctx.cwd);
+            if (!s.assigned)
+                return ctx.ui.notify("No runner delivery records for this project.", "info");
+            const price = s.reportedUsdPerAcceptance;
+            return ctx.ui.notify([
+                `Runner: ${s.accepted}/${s.assigned} accepted at least once · ${s.firstPass} first pass · ${s.open} open · ${s.attempts} attempts`,
+                `Time to acceptance: median ${s.medianMs ?? "—"} ms · p95 ${s.p95Ms ?? "—"} ms`,
+                `Per acceptance: ${s.tokensPerAcceptance ?? "—"} tokens · reported ${price === null ? "cost unknown" : `$${price.toFixed(4)}`} · ${s.unknownCostAttempts} unpriced`,
+                `${s.corrections} corrections · ${s.leadRewrites} lead rewrites · ${s.unreported} unreported · ${s.reopened} reopened · ${s.immature} under 7 days`,
+            ].join("\n"), "info");
+        }
         case "refresh":
             await run("refresh-console", {});
             return ctx.ui.notify(statusLine(rt.dashboard()) ?? "usage refreshed", "info");
@@ -176,7 +190,7 @@ async function runSubcommand(sub, rest, ctx, rt, run, hub) {
 export function registerUsageCommand(pi, rt, run, hub) {
     pi.registerCommand("usage", {
         description: "Quota, usage and account routing dashboard (agent-mods)",
-        argumentHint: "[refresh|web|paid <last-resort|never>|steering <on|off>|routing <priority|native>|account [provider]|pin <account>|auto|priority <a,b,c>|status|cap <daily|monthly> <usd>|cap off|snapshot]",
+        argumentHint: "[refresh|web|paid <last-resort|never>|steering <on|off>|routing <priority|native>|account [provider]|pin <account>|auto|priority <a,b,c>|status|outcomes|cap <daily|monthly> <usd>|cap off|snapshot]",
         getArgumentCompletions: (prefix) => SUBCOMMANDS.filter((command) => command.startsWith(prefix.trim())).map((command) => ({ value: command, label: command })),
         handler: async (args, ctx) => {
             rt.init(ctx);

@@ -8,7 +8,8 @@ import { extensionDataDir, extensionPackageRoot } from "../../shared/paths.js";
 import { browserInventory, isBrowserWork, probeBrowsers } from "./browser.js";
 import { continuation, goAhead, priorTx, sessionHistory } from "./context.js";
 import { deliveryRoute } from "./delivery.js";
-import { correction, namedReview, questionTool, reportsProblem, resolveFlow, restrictedVerification, typedPlanner } from "./flow.js";
+import { registerFollowThrough } from "./follow-up.js";
+import { namedReview, questionTool, reportsProblem, resolveFlow, restrictedVerification, typedPlanner } from "./flow.js";
 import { detectTx, explicitSkills } from "./detect.js";
 import { dictionaryForRequest, dictionaryPrompt, localDictionary, parseDictionary } from "./dictionary.js";
 import { withTxHighlight } from "./highlight.js";
@@ -18,7 +19,7 @@ import { categoriesFrom, connectorsFrom, routeRequest } from "./routing.js";
 export { categoriesFrom, connectorsFrom, routeRequest };
 const CLASSIFY_TIMEOUT_MS = 10_000;
 /** Small-model names as whole id parts, so "gemini" never reads as "mini". */
-const FAST = /(?:^|[-_/.])(?:haiku|flash|mini|nano|lite|small|spark)(?=$|[-_/.\d])/i;
+const FAST = /(?:^|[-_/.])(?:luna-fast|haiku|flash|mini|nano|lite|small|spark)(?=$|[-_/.\d])/i;
 /** Marks the editor factory TX installed, so a second session_start wraps the original editor, not TX's own. */
 const OURS = Symbol("tx.editor"), WRAPS = Symbol("tx.wraps");
 function readConfig(agentDir) {
@@ -162,24 +163,14 @@ async function loadScan() {
 }
 export default function txModule(pi, _hub, classify, scanner = loadScan, rewriter, probe = probeBrowsers, existing = findExisting) {
     let restore;
-    let pending;
     pi.on("before_provider_request", event => compactTxSkills(event.payload));
-    pi.on("agent_before_settle", (event, ctx) => {
-        if (!pending || pending.session !== ctx.sessionManager.getSessionId() || ctx.signal?.aborted)
-            return;
-        const result = correction(event, pending.policy);
-        if (result)
-            pending = undefined;
-        return result;
-    });
-    pi.on("agent_settled", () => { pending = undefined; });
-    pi.on("session_abort", () => { pending = undefined; });
+    const followThrough = registerFollowThrough(pi);
     pi.on("input", async (event, ctx) => {
         if (event.source !== "interactive" && event.source !== "rpc")
             return { action: "continue" };
         if (event.attribution === "agent")
             return { action: "continue" };
-        pending = undefined;
+        followThrough.clear();
         if (event.text.startsWith("/"))
             return { action: "continue" };
         const match = detectTx(event.text);
@@ -255,8 +246,7 @@ export default function txModule(pi, _hub, classify, scanner = loadScan, rewrite
                 pi.setThinkingLevel(level);
             }
         }
-        if (policy.flow !== "answer" && policy.flow !== "plan" && !policy.review && ctx.sessionManager?.getSessionId)
-            pending = { session: ctx.sessionManager.getSessionId(), policy };
+        followThrough.arm(ctx, policy);
         ctx.ui.notify(resume ? "TX → resume" : `TX → ${label(route)}`, "info");
         return { action: "transform", text: composeMessage(request, route, explicit, policy), images: event.images };
     });

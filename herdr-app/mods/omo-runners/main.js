@@ -1,13 +1,8 @@
-// Runners: every omo-runner host configured on this machine or on a connected one (a Herdr machine), whether it
-// answers, its load, memory and OmO version, and the sessions running there (click a host for them). Reads each
-// machine's <data>/config-omo-runner.json and the status cache <data>/runner/status.json that `agent-mods runner status`
-// and the runner handoff watch write; while the panel is shown it re-reads them and probes again (that command) once
-// the cache is older than AUTO_MS, and Refresh probes at once.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { appHome, exec, hc, home, layout, machines, readTextFile, run, settings, theme, window } from "herdr";
-import { remoteText } from "./remote.js";
+import { parsePanelJson, remoteText } from "./remote.js";
 import { claudeFocus } from "./claude.js";
 
 const DATA_REL = ".omo/agent/agent-mods";
@@ -21,7 +16,6 @@ const SESSIONS_SHOWN = 8;
 const SPINNER = "mods/workspace-chrome/spinner.svg";
 
 const windowHidden = () => window()?.visible === false;
-const parseJson = (raw) => { try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -34,16 +28,14 @@ function find(node, id) {
 
 async function paths() {
   const raw = await readTextFile(`${appHome()}/mods/omo-runners/paths.json`).catch(() => null);
-  return { dataDir: `${home()}/.omo/agent/agent-mods`, ...parseJson(raw) };
+  return { dataDir: `${home()}/.omo/agent/agent-mods`, ...parsePanelJson(raw) };
 }
 
-// How the CLI reaches a runner (src/modules/runner/config.ts sshTarget). A runner is that name at that target: two
-// machines (or two sites with the same private range) can both have an "omo-runner-01" that are different hosts.
 const sshTarget = (r) => {
   const host = r?.host ?? r?.ip ?? r?.name;
   return r?.user && !r.host ? `${r.user}@${host}` : host;
 };
-const sameRunner = (a, b) => typeof a?.name === "string" && a.name === b?.name && sshTarget(a) === sshTarget(b);
+const sameRunner = (a, b) => typeof a?.name === "string" && a.name === b?.name && sshTarget(a) === sshTarget(b) && a.computeVia === b.computeVia && a.hcVia === b.hcVia;
 // A status from the cache counts only for the runner it was taken from; one left by a host the config has since
 // pointed elsewhere is not that runner's status.
 const statusFor = (statuses, runner) => statuses.find((s) => sameRunner(s?.runner, runner));
@@ -59,20 +51,27 @@ function configured(config) {
 const shortName = (name) => String(name ?? "").toLowerCase().split(".")[0];
 
 // Routes describe how a host was reached, not what kind of machine it is.
-function inventory(groups, localName, ready) {
+function inventory(groups, localName, ready, now = Date.now()) {
   const rows = new Map();
   for (const { on, h } of groups) for (const r of h.runners) {
-    const status = statusFor(h.statuses, r);
+    const raw = statusFor(h.statuses, r);
+    const status = on && h.at && h.cacheAt && Number.isFinite(raw?.checkedAt)
+      ? { ...raw, checkedAt: h.at - Math.max(0, h.cacheAt - raw.checkedAt) } : raw;
     const target = sshTarget(r).split("@").pop().toLowerCase().replace(/\.local$/, "");
     const local = localName && target === localName && (!status?.hostname || shortName(status.hostname) === localName);
-    const type = Number.isInteger(r.vmid) ? "Proxmox" : local ? "This computer" : "SSH";
+    const type = r.computeVia ? "Compute" : Number.isInteger(r.vmid) ? "Proxmox" : local ? "This computer" : "SSH";
     // Never merge on an alias or a private IP alone. Unrelated clusters can reuse CT numbers.
     const key = JSON.stringify([type, r.name, sshTarget(r), r.ip, r.vmid, h.pveHost,
       local || (r.ip && Number.isInteger(r.vmid)) ? null : on]);
     if (!rows.has(key)) rows.set(key, { key, type, r, routes: [], status: null });
     const row = rows.get(key);
     const online = ready(on);
-    row.routes.push({ on, online, status });
+    const expired = status && (!Number.isFinite(status.checkedAt) || now - status.checkedAt > STALE_MS);
+    row.routes.push({ on, online, status: expired ? null : status });
+    if (expired) {
+      if (online) row.expired = true;
+      continue;
+    }
     if (online && status && (!row.status || (status.up && !row.status.up) ||
       (status.up === row.status.up && status.checkedAt > row.status.checkedAt))) row.status = status;
   }
@@ -84,14 +83,32 @@ function inventory(groups, localName, ready) {
 async function readData(on, dataDir, rel) {
   try {
     const raw = on ? await remoteText(`${DATA_REL}/${rel}`, on) : await readTextFile(`${dataDir}/${rel}`).catch(() => null);
-    return parseJson(raw);
+    return parsePanelJson(raw);
   } catch {
     return undefined;
   }
 }
 
-// The CLI probes every configured runner over ssh, rewrites the status cache and prints the statuses; it exits 1 when
-// any runner is down, so the printed JSON decides.
+async function localCacheTime(on, stamp) {
+  if (!on) return stamp;
+  const options = { on, timeout: 3000 };
+  const started = Date.now();
+  try {
+    let result;
+    try {
+      result = await exec("date", ["+%s"], options);
+    } catch (error) {
+      if (!/cannot start date\b|spawn date ENOENT/i.test(String(error))) return null;
+      result = await exec("bun.exe", ["-e", "console.log(Date.now()/1000)"], options);
+    }
+    const remoteNow = Number(result.stdout) * 1000;
+    if (result.code !== 0 || !Number.isFinite(remoteNow) || remoteNow <= 0 || stamp > remoteNow + 1000) return null;
+    return started - Math.max(0, remoteNow - stamp);
+  } catch {
+    return null;
+  }
+}
+
 async function probe(on, p) {
   let r;
   if (on) {
@@ -106,7 +123,7 @@ async function probe(on, p) {
   } else {
     r = await exec(p.bunPath, [p.cliPath, "runner", "status", "--json"], { timeout: PROBE_MS });
   }
-  const statuses = parseJson(r.stdout);
+  const statuses = parsePanelJson(r.stdout);
   if (!Array.isArray(statuses)) throw new Error(r.stderr.trim().split("\n").pop() || `agent-mods runner status exited ${r.code}`);
   return statuses;
 }
@@ -198,8 +215,11 @@ export default class Runners extends View {
         const [config, cache] = await Promise.all([readData(on, this.paths.dataDir, "config-omo-runner.json"), readData(on, this.paths.dataDir, "runner/status.json")]);
         if (config !== undefined) { h.runners = configured(config); h.pveHost = config?.pveHost; }
         // Freshness is judged on the machine's own stamps, never against this clock.
-        if (Array.isArray(cache?.statuses) && typeof cache.at === "number" && cache.at >= h.cacheAt) {
-          if (cache.at !== h.cacheAt || !h.at) h.at = on ? Date.now() : cache.at;
+        if (Array.isArray(cache?.statuses) && Number.isFinite(cache.at) && cache.at >= h.cacheAt) {
+          const at = cache.at === h.cacheAt && h.at ? h.at : await localCacheTime(on, cache.at);
+          if (h.readingSince !== since || cache.at < h.cacheAt) return;
+          if (at === null) return;
+          h.at = at;
           h.statuses = cache.statuses;
           h.cacheAt = cache.at;
         }
@@ -257,13 +277,13 @@ export default class Runners extends View {
     const mono = (typeof settings === "function" ? settings()?.font_family : null) ?? "JetBrains Mono";
     const now = Date.now();
     const claude = Boolean(claudeFocus());
-    const sessionsOf = (s) => (claude ? s?.claude?.sessions : s?.sessions) ?? [];
+    const sessionsOf = (s) => s?.up && !s.error && !s.runner.computeVia ? (claude ? s.claude?.sessions : s.sessions) ?? [] : [];
     const groups = this.targets().map((on) => ({ on, h: this.host(on) })).filter(({ h }) => h.runners.length > 0);
-    const entries = inventory(groups, this.localName, on => this.ready(on));
+    const entries = inventory(groups, this.localName, on => this.ready(on), now);
     const all = entries.map(row => row.status);
     const up = all.filter((s) => s?.up).length, down = all.filter((s) => s && !s.up).length;
     const totalLive = entries.reduce((n, row) => n + sessionsOf(row.status).filter((s) => s.live).length, 0);
-    const hasIssue = (row) => Boolean((row.status && !row.status.up) || row.status?.error || sessionsOf(row.status).some((s) => Boolean(s.error)));
+    const hasIssue = (row) => Boolean((row.status ? !row.status.up : row.expired) || row.status?.error || sessionsOf(row.status).some((s) => Boolean(s.error)));
     const hasLive = (row) => sessionsOf(row.status).some((s) => s.live);
     const liveHosts = entries.filter(hasLive).length;
     const issueHosts = entries.filter(hasIssue).length;
@@ -304,7 +324,7 @@ export default class Runners extends View {
     const q = (this.query ?? "").trim().toLowerCase();
     const matchesQuery = (row) => {
       if (!q) return true;
-      const fields = [row.r.name, row.r.host, row.r.ip, row.status?.hostname, row.type,
+      const fields = [row.r.name, row.r.host, row.r.ip, row.r.computeVia, row.status?.hostname, row.type,
         ...row.routes.map((rt) => rt.on ?? "local"),
         ...sessionsOf(row.status).flatMap((s) => [repo(s.cwd), s.title, s.workflow, s.error])];
       return fields.some((v) => String(v ?? "").toLowerCase().includes(q));
@@ -342,13 +362,14 @@ export default class Runners extends View {
       .child(div().text_size(11.5).text_color(t.muted).child(text));
 
     const openClaude = (r, s, cx) => {
-      const argv = ["ssh", "-t", sshTarget(r), claudeCommand(s)];
+      const hop = name => ["hc", "run", "--on", name, "--"];
+      const argv = [...(r.hcVia ? hop(r.hcVia) : []), ...hop(r.name), "sh", "-c", claudeCommand(s)];
       if (!r.on) return run("tab.new", { name: s ? s.title || repo(s.cwd) : `Claude · ${r.name}`, argv });
       this.launchError = null;
       cx.notify();
       cx.spawn(async (cx) => {
         try {
-          const result = await hc(["run", "--on", r.on, "--bg", "--json", "--no-parent", "--no-notify", ...argv]);
+          const result = await hc(["run", "--on", r.on, "--bg", "--json", "--no-parent", "--no-notify", "--", ...argv]);
           if (result.code !== 0) throw new Error(result.stderr.trim() || "Could not open Claude");
           const id = JSON.parse(result.stdout).address;
           if (!id) throw new Error("No terminal address returned");
@@ -373,17 +394,18 @@ export default class Runners extends View {
       .when(Boolean(s.error), (el) => el.child(div().pl(18).truncate().text_size(11.5).text_color(t.ansi1).child(s.error)))
       .when(!s.error && Boolean(s.last), (el) => el.child(div().pl(18).truncate().text_size(11.5).text_color(t.dim).child(s.last)));
 
-    const hostCard = ({ key, r, status: s, routes }) => {
+    const hostCard = ({ key, r, status: s, routes, expired }) => {
       const open = this.open.has(key);
       const route = routes.find((rt) => rt.online && rt.status === s);
-      const launch = route ? { ...r, on: route.on } : null;
+      const launch = route && s ? { ...s.runner, on: route.on } : null;
       const color = !s ? t.dim : s.up && !s.error ? t.ansi2 : t.ansi1;
       const matchesSession = (x) => Boolean(q) && [repo(x.cwd), x.title, x.workflow, x.error].some((v) => String(v ?? "").toLowerCase().includes(q));
       const sessions = sessionsOf(s).slice().sort((a, b) => Number(matchesSession(b)) - Number(matchesSession(a)) || Number(Boolean(b.live)) - Number(Boolean(a.live)) || (b.lastAt ?? 0) - (a.lastAt ?? 0));
       const live = sessions.filter((x) => x.live).length;
       const sessionErrs = sessions.filter((x) => Boolean(x.error)).length;
-      const stale = s && now - s.checkedAt > STALE_MS;
-      const mem = s?.up && s.totalMb ? (s.totalMb - (s.availMb ?? 0)) / s.totalMb : null;
+      const free = Number.isFinite(s?.availMb) && s.availMb >= 0 ? s.availMb : null;
+      const mem = s?.up && s.totalMb > 0 && free !== null ? (s.totalMb - free) / s.totalMb : null;
+      const load = Number.isFinite(s?.load1) && s.load1 >= 0 ? s.load1 : null;
       const target = sshTarget(r);
       const sshCopied = this.copied === `${key}\nssh ${target}`;
       const showRoutes = routes.length > 1 || routes.some((rt) => rt.on !== null || !rt.online || rt.status?.up === false);
@@ -392,6 +414,7 @@ export default class Runners extends View {
       const hostProbing = readyRoutes.some((rt) => this.busy(this.host(rt.on).probingSince, PROBE_MS + LOAD_MS));
       const ver = !s?.up ? null : claude ? s.claude?.version : omoVersion(s.omoVersion);
       const unknown = claude && !s?.claude;
+      const checkedSessions = s?.up && !s.error && !r.computeVia && !unknown && Array.isArray(claude ? s.claude.sessions : s.sessions);
       const showAll = this.expandedSessions.has(key);
       const shownSessions = showAll ? sessions : sessions.slice(0, SESSIONS_SHOWN);
       const routePills = routes.map((route) => div().px(5).py(1).rounded(4).bg(t.raised).text_size(10.5)
@@ -405,35 +428,37 @@ export default class Runners extends View {
           .child(div().size(8).flex_none().rounded(4).bg(color))
           .child(div().flex_1().min_w(0).truncate().text_size(13.5).font_semibold().text_color(s?.up ? t.foreground : t.muted).child(r.name))
           .when(live > 0, (el) => el.child(chip(`${live} live`, t.working)))
+          .when(checkedSessions && live === 0, el => el.child(div().flex_none().text_size(11.5).text_color(t.muted).child("0 live")))
           .when(sessionErrs > 0, (el) => el.child(chip(`${sessionErrs} err`, t.ansi1)))
           .when(Boolean(s && !s.up), (el) => el.child(chip("down", t.ansi1)))
-          .when(Boolean(s), (el) => el.child(div().flex_none().text_size(11).text_color(stale ? t.ansi3 : t.dim).child(ago(now - s.checkedAt)))))
+          .when(Boolean(s), (el) => el.child(div().flex_none().text_size(11).text_color(t.muted).child(ago(now - s.checkedAt)))))
         .when(Boolean(s?.up), (el) => el.child(v_flex().px(10).pl(33).pb(8).gap(5)
           .child(h_flex().gap(10).items_center().flex_wrap()
-            .child(stat("load", s.cores ? s.load1 / s.cores : null, `${s.load1?.toFixed(1) ?? "?"}/${s.cores ?? "?"}`))
-            .child(stat("mem", mem, s.availMb !== undefined ? `${(s.availMb / 1024).toFixed(0)} GB free` : "?")))
+            .child(stat("load", s.cores && load !== null ? load / s.cores : null, `${load?.toFixed(1) ?? "?"}/${s.cores ?? "?"}`))
+            .child(stat("mem", mem, free === null ? "?" : free < 1024 ? `${free} MiB free` : `${+(free / 1024).toFixed(1)} GiB free`)))
           .child(h_flex().gap(5).items_center().flex_wrap()
-            .child(div().text_size(11).text_color(ver || unknown ? t.dim : t.ansi3)
-              .child(ver ? `${claude ? "claude" : "omo"} ${ver}` : unknown ? "Claude Code not checked · Refresh" : claude ? "claude missing" : "omo missing"))
+            .child(div().text_size(11).text_color(r.computeVia || ver || unknown ? t.muted : t.ansi3)
+              .child(r.computeVia ? `via ${r.computeVia}` : s.error ? "Probe incomplete" : ver ? `${claude ? "claude" : "omo"} ${ver}` : unknown ? "Claude Code not checked · Refresh" : claude ? "claude missing" : "omo missing"))
             .when(Boolean(s.hostname && shortName(s.hostname) !== shortName(r.name)), (el) => el.child(div().text_size(11).text_color(t.dim).child(`· ${s.hostname}`)))
             .when(showRoutes, (el) => el.children(routePills)))
           .when(Boolean(s.error), (el) => el.child(div().text_size(12).text_color(t.ansi1).child(s.error)))))
         .when(!s || !s.up, (el) => el.child(v_flex().px(10).pl(33).pb(8).gap(6)
           .when(showRoutes, (el) => el.child(h_flex().gap(5).flex_wrap().children(routePills)))
           .when(Boolean(s?.error), (el) => el.child(div().text_size(12).text_color(t.ansi1).child(s.error)))
-          .when(!s, (el) => el.child(div().text_size(12).text_color(t.dim).child("Not checked yet")))
+          .when(!s, (el) => el.child(div().text_size(12).text_color(t.muted).child(expired ? "Check expired · Refresh" : "Not checked yet")))
           .when(!open && readyRoutes.length > 0, (el) => el.child(h_flex().gap(6).items_center()
             .child(miniBtn(`check-${key}`, hostProbing ? "Checking…" : s && !s.up ? "Retry check" : "Check now", checkHost, s && !s.up ? "primary" : undefined))
-            .when(Boolean(target), (el) => el.child(miniBtn(`copy-down-${key}`, sshCopied ? "Copied ✓" : "Copy SSH", (_e, cx) => this.copySsh(key, target, cx))))))))
+            .when(Boolean(target) && !r.computeVia, (el) => el.child(miniBtn(`copy-down-${key}`, sshCopied ? "Copied ✓" : "Copy SSH", (_e, cx) => this.copySsh(key, target, cx))))))))
         .when(open, (el) => el.child(v_flex().px(10).pb(9).pt(7).gap(4).border_t(1).border_color(t.border)
           .child(h_flex().pl(8).pb(3).gap(6).items_center().flex_wrap()
             .child(div().flex_1().min_w(0).truncate().font_family(mono).text_size(11.5).text_color(t.dim)
               .child([target, Number.isInteger(r.vmid) ? `CT ${r.vmid}` : null].filter(Boolean).join(" · ")))
-            .when(Boolean(target), (el) => el.child(miniBtn(`copy-ssh-${key}`, sshCopied ? "Copied ✓" : "Copy SSH", (_e, cx) => this.copySsh(key, target, cx))))
+            .when(Boolean(target) && !r.computeVia, (el) => el.child(miniBtn(`copy-ssh-${key}`, sshCopied ? "Copied ✓" : "Copy SSH", (_e, cx) => this.copySsh(key, target, cx))))
             .when(readyRoutes.length > 0, (el) => el.child(miniBtn(s?.up ? `recheck-${key}` : `check-${key}`, hostProbing ? "Checking…" : s?.up ? "Check" : s ? "Retry check" : "Check now", checkHost, s && !s.up ? "primary" : undefined))))
-          .when(!s?.up, (el) => el.child(div().pl(8).py(3).text_size(12).text_color(t.dim).child("Sessions appear once this host responds.")))
-          .when(Boolean(s?.up), (el) => el
-            .when(sessions.length === 0, (el) => el.child(div().pl(8).py(3).text_size(12).text_color(t.dim).child(unknown ? "Refresh to look for Claude Code here. A connected machine needs the current agent-mods for that." : `No ${claude ? "open Claude Code" : "OmO"} sessions on this host`)))
+          .when(Boolean(r.computeVia), el => el.child(div().pl(8).py(3).text_size(12).text_color(t.muted).child(`Compute only via ${r.computeVia}`)))
+          .when(!r.computeVia && (!s?.up || s.error), (el) => el.child(div().pl(8).py(3).text_size(12).text_color(t.muted).child("Session status unavailable. Check again.")))
+          .when(Boolean(s?.up && !s.error && !r.computeVia), (el) => el
+            .when(sessions.length === 0, (el) => el.child(div().pl(8).py(3).text_size(12).text_color(t.muted).child(!checkedSessions ? "Session status unavailable. Check again." : `No ${claude ? "open Claude Code" : "OmO"} sessions on this host`)))
             .children(shownSessions.map((s) => sessionRow(s, launch)))
             .when(claude && Boolean(ver) && Boolean(launch), (el) => el.child(h_flex().pl(8).pt(4).child(miniBtn(`claude-new-${key}`, "New Claude here", (_e, cx) => openClaude(launch, null, cx)))))
             .when(sessions.length > SESSIONS_SHOWN, (el) => el.child(h_flex().pl(8).pt(3)
@@ -461,7 +486,7 @@ export default class Runners extends View {
       .child(div().flex_1())
       .when(visibleKeys.length > 0, (el) => el.child(miniBtn("toggle-all", allOpen ? "Collapse" : "Expand", (_e, cx) => this.toggleAll(visibleKeys, cx))));
 
-    const grouped = ["This computer", "Proxmox", "SSH"]
+    const grouped = ["This computer", "Proxmox", "SSH", "Compute"]
       .map((type) => filtered.filter((row) => row.type === type).slice().sort((a, b) => rank(a) - rank(b) || a.r.name.localeCompare(b.r.name)))
       .filter((rows) => rows.length > 0);
 

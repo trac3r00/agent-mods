@@ -10,7 +10,7 @@ const COMBINED = /\b(?:and|then)\b|만들고|하고|(?:구현|추가|수정|변�
 const PERFORMANCE = /최적화|성능\s*개선|속도\s*개선|\b(?:optimi[zs]e|make .+ faster|reduce latency)\b/i;
 const BUILD = /만들어|구현\s*(?:해|ㄱㄱ)|개발해|\b(?:build|implement|create)\b/i;
 const LIBRARY_DOCS = /\b(?:latest|current|official|versioned)\s+(?:[\w.-]+\s+){0,2}(?:docs|documentation)\b|(?:최신|공식)\s*(?:라이브러리|프레임워크|sdk|api)\s*문서/i;
-const SPECIALIST = new Set(["finish-pr", "init", "moffice", "messenger", "notes", "mac-apps", "reorient", "eli5"]);
+const SPECIALIST = new Set(["finish-pr", "init", "moffice", "messenger", "notes", "mac-apps", "reorient"]);
 const PROTOTYPE = /\b(?:prototype|demo|mockup|spike|proof of concept|poc)\b|시안|프로토타입|데모|목업|예제만|샘플만/gi;
 const PRODUCT = /\b(?:app|application|service|platform|website|product|project|cli|library)$/i;
 const FEATURE = /\b(?:feature|workflow|endpoint|api|dashboard|integration|export|import|pagination|view)$/i;
@@ -41,7 +41,7 @@ export function acceptanceProfile(request) {
     }
     return feature ? "feature" : undefined;
 }
-function refused(text, name, at = text.toLowerCase().indexOf(name)) {
+export function refused(text, name, at = text.toLowerCase().indexOf(name)) {
     const after = text.slice(at + name.length, at + name.length + 22);
     return at >= 0 && (BEFORE.test(text.slice(Math.max(0, at - 40), at)) || AFTER.test(after) || /^\s*(?:은|는|을|를)?\s*(?:말고|대신|빼고|제외)/.test(after));
 }
@@ -57,6 +57,7 @@ export function deliveryRoute(route, { request, catalog, policy }) {
     const surfaces = [...text.matchAll(UI)];
     const ui = surfaces.some(m => !refused(text, m[0], m.index));
     const permitted = (name) => available.has(name) && !refused(text, name)
+        && !(flow === "deliver" && name === "eli10")
         && !(policy.verification && (name === "max-test" || name === "max-qa"))
         && !(!ui && surfaces.length && (name === "frontend" || name === "visual-qa"));
     const profile = flow === "deliver" && permitted("max-build") ? acceptanceProfile(text) : undefined;

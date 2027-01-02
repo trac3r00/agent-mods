@@ -1,0 +1,8 @@
+{
+  "sources": [
+    "src/api/core/two_factor/mod.rs",
+    "src/db/models/two_factor_incomplete.rs"
+  ],
+  "model": "formal/products/vw/contract.tla.ts",
+  "property": "UnfinishedLoginNotice"
+}

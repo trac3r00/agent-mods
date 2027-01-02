@@ -1,9 +1,4 @@
 #!/usr/bin/env bun
-// Checks this package against an OmO release before we publish:
-//   bun scripts/compat.ts [latest|installed|<omo-ai version>]
-// Installs the candidate into a throwaway folder (never the real install), points
-// .host/senpi at it, runs typecheck + tests + seam probes + API diff, then restores
-// the link. A pass records the engine build in package.json (agentMods.testedWith).
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

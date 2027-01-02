@@ -1,0 +1,35 @@
+[
+  {
+    "guard": "the three second wait",
+    "file": "src/inject/inject.js",
+    "from": "const DELAY_MS = 3000;",
+    "to": "const DELAY_MS = 0;",
+    "breaks": "reviewTakesThreeSeconds",
+    "steps": [
+      "submitForm",
+      "secondPasses",
+      "pressUpdate"
+    ]
+  },
+  {
+    "guard": "the review of page saves",
+    "file": "src/inject/inject.js",
+    "from": "Date.now() > confirmedUntil)",
+    "to": "Date.now() < 0)",
+    "breaks": "everySaveWasReviewedOrFollowsAReview",
+    "steps": [
+      "pageSaves"
+    ]
+  },
+  {
+    "guard": "Cancel sends nothing",
+    "file": "src/inject/inject.js",
+    "from": "cancel.addEventListener(\"click\", () => done(false));",
+    "to": "cancel.addEventListener(\"click\", () => done(true));",
+    "breaks": "everySaveWasReviewedOrFollowsAReview",
+    "steps": [
+      "submitForm",
+      "pressCancel"
+    ]
+  }
+]

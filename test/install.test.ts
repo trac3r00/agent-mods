@@ -30,6 +30,7 @@ describe.skipIf(!windows)("agent-mods update from PowerShell", () => {
 		release = join(base, "release");
 		files(release, {
 			"package.json": manifest("agent-mods", "1.9.0"),
+			"agent-mods.mjs": readFileSync(join(root, "agent-mods.mjs"), "utf8"),
 			"dist/bin/agent-mods.js": 'console.log("cli ran:", process.argv.slice(2).join(" "));\n',
 			"bench/보고서.md": "not needed to run",
 		});
@@ -100,8 +101,8 @@ describe.skipIf(!windows)("agent-mods update from PowerShell", () => {
 			expect({ code: r.code, version: t.version(t.dir), bench: existsSync(join(t.dir, "bench")) }).toEqual({ code: 0, version: "2.0.0", bench: false });
 			expect(t.beside()).toEqual(before === "copy" ? ["agent-mods.previous"] : []);
 			if (before === "copy") expect(readFileSync(join(`${t.dir}.previous`, "src/mine.ts"), "utf8")).toBe("my edit");
-			const command = Bun.spawnSync(["cmd.exe", "/d", "/c", join(t.home, "bin", "agent-mods.cmd"), "status"], { env: { ...process.env, USERPROFILE: t.home } });
-			expect(command.stdout.toString()).toBe("cli ran: status\n");
+			const command = Bun.spawnSync(["cmd.exe", "/d", "/c", join(t.home, "bin", "agent-mods.cmd"), "status", "--offline"], { env: { ...process.env, USERPROFILE: t.home } });
+			expect(command.stdout.toString()).toBe("cli ran: status --offline\n");
 		}, 60_000);
 	}
 

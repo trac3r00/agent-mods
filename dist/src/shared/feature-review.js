@@ -1,0 +1,1 @@
+export const featureReview = "For feature requests, verify the existing user path first. A name match isn't proof. If it already works, show where and ask what should differ only if unclear. Reproduce reported gaps; extend one owner instead of adding a duplicate control. Check real success and failure paths. Keep useful extras separate as proposals, never authorization.";

@@ -107,9 +107,11 @@ export function formatDuration(ms) {
     const days = Math.floor(hours / 24);
     return `${days}d ${hours % 24}h`;
 }
+export function errorMessage(error) {
+    return error instanceof Error ? error.message : String(error);
+}
 export function errorText(error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return redactSecrets(message).slice(0, 200);
+    return redactSecrets(errorMessage(error)).slice(0, 200);
 }
 export function redactSecrets(message) {
     return message

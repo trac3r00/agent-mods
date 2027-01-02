@@ -1,5 +1,15 @@
 import { readFileSync } from "node:fs";
 
+export async function probeFleet(runners, probe) {
+  const pending = runners.entries();
+  const results = [];
+  const worker = async () => {
+    for (const [index, runner] of pending) results[index] = await probe(runner);
+  };
+  await Promise.all(Array.from({ length: Math.min(8, runners.length) }, worker));
+  return results;
+}
+
 const chain = [
   { id: "claude-sonnet-5-6", effort: "medium" },
   { id: "gpt-6-luna-fast", effort: "medium" },

@@ -33,7 +33,7 @@ model call is needed.
    - A missing reply id means the command never finished, not that it passed.
    - Bad input -> one `notify` with `notifyType` `error`, and the session keeps answering.
    - The same command twice in a row -> the same result, and no `left handles open` in `$T/err`.
-   - `OMO_MODS_DISABLE=<module id>` in front of `omo` (`iso env OMO_MODS_DISABLE=review omo ...`) -> its commands are gone and the others stay.
+   - `AGENT_MODS_DISABLE=<module id>` in front of `omo` (`iso env AGENT_MODS_DISABLE=review omo ...`) -> its commands are gone and the others stay.
 
 4. Screen: start `iso omo --no-session --no-skills -e "$PWD/src/index.ts"` in a background terminal. Open your
    panel, press Escape halfway, open it again, and repeat at 40 columns. Text must not overlap or spill. Leave with `/quit`.

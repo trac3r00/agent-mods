@@ -68,9 +68,7 @@ if [ "$UNINSTALL" = 1 ]; then
 		[ "$WINDOWS" = 0 ] || registered=$(cygpath -w "$registered")
 		omo remove "$registered" || true
 	fi
-	rm -f "$BIN_DIR/agent-mods"
-	[ "$WINDOWS" = 0 ] || rm -f "$BIN_DIR/agent-mods.cmd"
-	say "unregistered $DIR from OmO and removed $BIN_DIR/agent-mods."
+	say "unregistered $DIR from OmO. The shared agent-mods launcher is kept."
 	say "The checkout and your data (~/.omo/agent/agent-mods) are kept; delete them by hand if you want them gone."
 	exit 0
 fi
@@ -124,7 +122,8 @@ else
 	clone
 fi
 
-[ -f "$DIR/dist/bin/agent-mods.js" ] || die "$DIR has no built CLI (dist/bin/agent-mods.js); is $REF an agent-mods release branch?"
+DIR=$(cd "$DIR" && pwd -P)
+[ -x "$DIR/agent-mods" ] && [ -f "$DIR/agent-mods.mjs" ] && [ -f "$DIR/dist/bin/agent-mods.js" ] || die "$DIR has no built agent-mods launcher; is $REF an agent-mods release branch?"
 
 if command -v bun >/dev/null 2>&1; then
 	(cd "$DIR" && bun install --production --frozen-lockfile --registry https://registry.npmjs.org/ >/dev/null) || (cd "$DIR" && bun install --production --registry https://registry.npmjs.org/ >/dev/null)
@@ -135,28 +134,38 @@ else
 fi
 
 mkdir -p "$BIN_DIR"
-if [ -L "$BIN_DIR/agent-mods" ]; then
-	case "$(readlink "$BIN_DIR/agent-mods")" in
-		"$(cd "$DIR" && pwd -P)/agent-mods"|*/omo-mods/agent-mods) rm "$BIN_DIR/agent-mods" ;;
-		*) die "refusing to overwrite a linked launcher" ;;
-	esac
+launcher=$BIN_DIR/agent-mods
+if [ "${AGENT_MODS_BUNDLED:-}" != 1 ]; then
+	if [ -L "$launcher" ]; then
+		case "$(readlink "$launcher")" in
+			"$DIR/agent-mods") ;;
+			*/omo-mods/agent-mods) rm "$launcher" ;;
+			*) die "refusing to overwrite $launcher" ;;
+		esac
+	fi
+	if [ "$WINDOWS" = 0 ]; then
+		if [ ! -L "$launcher" ]; then
+			[ ! -e "$launcher" ] || die "refusing to overwrite $launcher"
+			ln -s "$DIR/agent-mods" "$launcher"
+		fi
+	elif [ ! -L "$launcher" ]; then
+		shell_quote() {
+			printf "'"
+			printf '%s' "$1" | sed "s/'/'\\\\''/g"
+			printf "'"
+		}
+		if [ -e "$launcher" ]; then
+			grep -Fq "$(shell_quote "$DIR/agent-mods.mjs")" "$launcher" || die "refusing to overwrite $launcher"
+		fi
+		{
+			printf '#!/bin/sh\nexec '
+			shell_quote "$RUNTIME"
+			printf ' '
+			shell_quote "$DIR/agent-mods.mjs"
+			printf ' "$@"\n'
+		} > "$launcher"
+	fi
 fi
-shell_quote() {
-	printf "'"
-	printf '%s' "$1" | sed "s/'/'\\\\''/g"
-	printf "'"
-}
-[ "$WINDOWS" = 1 ] || ln -s "$(cd "$DIR" && pwd -P)/agent-mods" "$BIN_DIR/agent-mods"
-[ "$WINDOWS" = 0 ] || {
-	printf '#!/bin/sh\nexec '
-	shell_quote "$RUNTIME"
-	printf ' '
-	shell_quote "$DIR/agent-mods.mjs"
-	printf ' "$@"\n'
-} > "$BIN_DIR/agent-mods"
-for old in omo-mods omo-mods.cmd; do # the command's name before the rename
-	if grep -q 'dist[/\\]bin[/\\]omo-mods\.js' "$BIN_DIR/$old" 2>/dev/null; then rm "$BIN_DIR/$old"; fi
-done
 if [ "$WINDOWS" = 1 ]; then
 	home=$(cygpath -w "$USERPROFILE")
 	ascii_when_possible() { # slop-ok: cmd.exe reads batch files in the console code page, which cannot spell every user name
@@ -168,7 +177,9 @@ if [ "$WINDOWS" = 1 ]; then
 	}
 	printf '@"%s" "%s" %%*\r\n' "$(ascii_when_possible "$RUNTIME")" "$(ascii_when_possible "$DIR/agent-mods.mjs")" > "$BIN_DIR/agent-mods.cmd"
 fi
-
+for old in omo-mods omo-mods.cmd; do # the command's name before the rename
+	if grep -q 'dist[/\\]bin[/\\]omo-mods\.js' "$BIN_DIR/$old" 2>/dev/null; then rm "$BIN_DIR/$old"; fi
+done
 "$RUNTIME" "$DIR/dist/bin/agent-mods.js" setup --replace
 
 case ":$PATH:" in

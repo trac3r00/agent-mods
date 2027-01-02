@@ -9,7 +9,7 @@ function fixture(t, suggestion) {
 	const dir = mkdtempSync(join(tmpdir(), "tx-operator-"));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	const handlers = new Map();
-	const skills = ["init", "max-build", "max-qa", "max-test", "finish-pr", "programming", "ulw-plan", "messenger", "moffice"];
+	const skills = ["init", "max-build", "max-qa", "max-test", "finish-pr", "programming", "ulw-plan", "messenger", "moffice", "eli10"];
 	tx({
 		on: (name, handler) => handlers.set(name, handler),
 		getCommands: () => skills.map(name => ({ name: `skill:${name}`, source: "skill" })),
@@ -24,6 +24,30 @@ function fixture(t, suggestion) {
 		return { skills: route.skills.map(s => s.name), text: result.text };
 	};
 }
+
+test("TX explains for a reader without treating a mental model as a build", async t => {
+	const send = fixture(t);
+	for (const request of ["재시도를 초등학생 눈높이로 설명해 줘", "Explain a retry to my manager", "Help me build a mental model of the cache", "캐시의 멘탈 모델을 만들어 줘"]) {
+		const result = await send(request);
+		assert.deepEqual(result.skills, ["eli10"], request);
+		assert.ok(result.text.startsWith(`$eli10 ${request}`));
+		assert.match(result.text, /<tx-mode [^>]*flow="answer"/);
+		assert.doesNotMatch(result.text, /--delivery /);
+	}
+	assert.deepEqual((await send("Write a progress report for my manager")).skills, []);
+});
+
+test("a request to implement keeps the build owner even when explanation is mentioned", async t => {
+	for (const suggestion of [undefined, "eli10"]) {
+		const send = fixture(t, suggestion);
+		for (const request of ["쉽게 설명하지 말고 바로 구현해", "Fix the cache bug and explain it to my manager"]) {
+			const result = await send(request);
+			assert.equal(result.skills[0], "max-build", request);
+			assert.ok(result.text.includes(request));
+		}
+		assert.deepEqual((await send("$eli10 Explain the cache fix")).skills, ["eli10"]);
+	}
+});
 
 for (const suggestion of [undefined, "finish-pr"]) {
 	test(`a product with handoff details keeps the build owner (${suggestion ?? "rules"})`, async t => {

@@ -4,17 +4,18 @@ import { join } from "node:path";
 import { readTimer, requireTimerOwner, timerPath, writeTimer } from "../control/timer.js";
 import { isRecord, readJson, writeJsonAtomic } from "../../shared/data.js";
 import { dashboardDir, writeSnapshot } from "./config.js";
+import { isPanelRequestId } from "./panel-input.js";
 const safe = (id) => id.replace(/[^\w.-]/g, "_");
 const ledgerPath = (scope) => join(scope.dataDir, "control", "automations", `${safe(scope.sessionId)}.json`);
 function ledger(raw) {
     return Array.isArray(raw) ? raw.filter((item) => isRecord(item) && typeof item.id === "string" && ["stop", "pause", "handoff", "timer", "schedule"].includes(String(item.kind)) && typeof item.createdAt === "number" && ["waiting", "fired", "cancelled"].includes(String(item.state))) : [];
 }
 export function parseAutomationRequest(raw) {
-    if (raw.op === "cancel" && typeof raw.automationId === "string" && /^[\w:.-]{1,200}$/.test(raw.automationId))
-        return { action: "automation", op: "cancel", automationId: raw.automationId };
-    // `id` is both the request correlation and the requested automation id in the panel protocol.
-    if (raw.op === "cancel" && typeof raw.id === "string" && /^[\w:.-]{1,200}$/.test(raw.id))
-        return { action: "automation", op: "cancel", automationId: raw.id };
+    if (raw.op === "cancel") {
+        const automationId = [raw.automationId, raw.id].find(isPanelRequestId);
+        if (automationId)
+            return { action: "automation", op: "cancel", automationId };
+    }
     if (raw.op !== "add" || (raw.kind !== "stop" && raw.kind !== "pause" && raw.kind !== "handoff") || typeof raw.minutes !== "number" || !Number.isFinite(raw.minutes) || raw.minutes <= 0 || raw.minutes > 366 * 24 * 60)
         throw new Error("Automation needs stop, pause or handoff and positive minutes (at most 366 days)");
     if (raw.label !== undefined && (typeof raw.label !== "string" || !raw.label.trim() || raw.label.length > 200))

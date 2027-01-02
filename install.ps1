@@ -4,7 +4,7 @@
 #   .\install.ps1 [-Ref BRANCH|TAG] [-Dir PATH] [-Repo OWNER/NAME|URL|PATH] [-Uninstall]
 # Environment: AGENT_MODS_REPO, AGENT_MODS_REF, AGENT_MODS_DIR, AGENT_MODS_BIN_DIR (same meaning as the flags).
 # ASCII only: Windows PowerShell reads a script without a byte order mark in the local code page.
-param([string]$Ref = $env:AGENT_MODS_REF, [string]$Dir = $env:AGENT_MODS_DIR, [string]$Repo = $env:AGENT_MODS_REPO, [switch]$Uninstall)
+param([string]$Ref = $env:AGENT_MODS_REF, [string]$Dir = $env:AGENT_MODS_DIR, [string]$Repo = $env:AGENT_MODS_REPO, [switch]$Uninstall, [switch]$ClaudeOnly)
 
 & {
 	$ErrorActionPreference = 'Stop'
@@ -123,13 +123,21 @@ param([string]$Ref = $env:AGENT_MODS_REF, [string]$Dir = $env:AGENT_MODS_DIR, [s
 	}
 
 	function Write-Commands {
-		Remove-OldCommands
 		$cli = "$Dir\agent-mods.mjs"
+		if (-not (Test-Path -LiteralPath $cli -PathType Leaf)) { throw "Missing shared launcher: $cli" }
 		$home_ = $env:USERPROFILE.TrimEnd('\') + '\'
 		# cmd.exe reads batch files in the console code page, which cannot spell every user name.
 		$portable = { param($path) if ($path.StartsWith($home_, 'OrdinalIgnoreCase')) { '%USERPROFILE%\' + $path.Substring($home_.Length) } else { $path } }
 		$quoted = { param($path) "'" + $path.Replace('\', '/').Replace("'", "'\''") + "'" }
 		[void][IO.Directory]::CreateDirectory($binDir)
+		foreach ($path in "$binDir\agent-mods.cmd", "$binDir\agent-mods") {
+			if (-not (Test-Path -LiteralPath $path)) { continue }
+			$item = Get-Item -LiteralPath $path -Force
+			if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "Refusing to replace $path" }
+			$body = [IO.File]::ReadAllText($path)
+			if (-not ($body.Contains("`"$(& $portable $cli)`"") -or $body.Contains((& $quoted $cli)))) { throw "Refusing to replace $path from another checkout" }
+		}
+		if (-not $ClaudeOnly) { Remove-OldCommands }
 		[IO.File]::WriteAllText("$binDir\agent-mods.cmd", "@`"$(& $portable $runtime)`" `"$(& $portable $cli)`" %*`r`n")
 		[IO.File]::WriteAllText("$binDir\agent-mods", "#!/bin/sh`nexec $(& $quoted $runtime) $(& $quoted $cli) `"`$@`"`n")
 	}
@@ -137,6 +145,18 @@ param([string]$Ref = $env:AGENT_MODS_REF, [string]$Dir = $env:AGENT_MODS_DIR, [s
 	try {
 		$Dir = Resolve-Full $Dir
 		$binDir = Resolve-Full $binDir
+		if ($ClaudeOnly) {
+			if (-not $PSScriptRoot -or $Uninstall) { throw 'Run install.ps1 -ClaudeOnly from a checkout' }
+			$Dir = $PSScriptRoot
+			$entry = "$Dir\claude\src\cli.ts"
+			if (-not (Test-Path -LiteralPath $entry) -or -not (Find-Program claude)) { throw 'Claude Code and the bundled Claude adapter are required' }
+			$runtime = Find-Program bun
+			if (-not $runtime) { $runtime = Find-Program node }
+			if (-not $runtime) { throw 'Bun or Node.js 22.18+ is required' }
+			Write-Commands
+			Invoke-Native 'Claude adapter setup failed' { & $runtime $entry install }
+			return
+		}
 		$git = Find-Program git
 		$bun = Find-Program bun
 		$omo = Find-Program omo
@@ -144,9 +164,8 @@ param([string]$Ref = $env:AGENT_MODS_REF, [string]$Dir = $env:AGENT_MODS_DIR, [s
 
 		if ($Uninstall) {
 			if (Test-Path -LiteralPath $Dir) { & $omo remove $Dir }
-			foreach ($command in "$binDir\agent-mods.cmd", "$binDir\agent-mods") { if (Test-Path -LiteralPath $command) { [IO.File]::Delete($command) } }
 			Remove-OldCommands
-			Say "unregistered $Dir from OmO and removed $binDir\agent-mods.cmd."
+			Say "unregistered $Dir from OmO. The shared agent-mods launcher is kept."
 			Say 'The folder and your data (~\.omo\agent\agent-mods) are kept; delete them by hand if you want them gone.'
 			return
 		}

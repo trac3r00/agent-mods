@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 export const CONFIG_FILE = "config-omo-runner.json";
@@ -17,11 +17,42 @@ export function readRunnerConfig(path) {
     const parsed = JSON.parse(readFileSync(path, "utf8"));
     return normalize(parsed, path);
 }
+export const RUNNER_DISABLED = "Runners disabled: no hosts configured. Run `agent-mods runner setup wizard` or use `/skill:orchestrations setup`.";
+export function runnerUnavailable(dataDir) {
+    const path = configPath(dataDir);
+    try {
+        return readRunnerConfig(path).runners.length ? undefined : RUNNER_DISABLED;
+    }
+    catch (error) {
+        if (!(error instanceof Error))
+            throw error;
+        return `Runners disabled: cannot load ${path}. Check the file with agent-mods runner setup show.`;
+    }
+}
 export function writeRunnerConfig(path, config) {
     mkdirSync(dirname(path), { recursive: true });
     const tmp = `${path}.tmp`;
     writeFileSync(tmp, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
     renameSync(tmp, path);
+}
+export function createRunnerConfig(path, config) {
+    const dir = dirname(path);
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const scratch = mkdtempSync(join(dir, ".runner-"));
+    try {
+        const staged = join(scratch, CONFIG_FILE);
+        writeRunnerConfig(staged, config);
+        linkSync(staged, path);
+        return true;
+    }
+    catch (error) {
+        if (error instanceof Error && "code" in error && error.code === "EEXIST")
+            return false;
+        throw error;
+    }
+    finally {
+        rmSync(scratch, { recursive: true, force: true });
+    }
 }
 export function normalize(parsed, source = "config") {
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
@@ -42,6 +73,12 @@ export function normalize(parsed, source = "config") {
             throw new Error(`${source}: duplicate runner name ${r.name}`);
         seen.add(r.name);
         const out = { name: r.name };
+        if (r.hcVia !== undefined) {
+            if (typeof r.hcVia !== "string" || !/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(r.hcVia) || r.hcVia === r.name || r.computeVia) {
+                throw new Error(`${source}: runners[${index}].hcVia must name a separate hc gateway for an OmO worker`);
+            }
+            out.hcVia = r.hcVia;
+        }
         for (const key of ["host", "ip", "user", "omo", "srcDir", "computeVia"])
             if (typeof r[key] === "string")
                 out[key] = r[key];
@@ -78,7 +115,7 @@ export function remoteHome(runner) {
     return runner.user ? `/home/${runner.user}` : "~";
 }
 export function remoteOmo(runner) {
-    return runner.omo ?? `${remoteHome(runner)}/.bun/bin/omo`;
+    return runner.omo ?? `${remoteHome(runner)}/.local/bin/omo`;
 }
 export function remoteSrcDir(runner) {
     return runner.srcDir ?? `${remoteHome(runner)}/src`;

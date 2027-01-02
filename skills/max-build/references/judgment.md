@@ -96,6 +96,23 @@ Reject and strip any of these before calling a task done:
 - **Anticipate within bounds:** check history, wire full OmO features, update
   stale adjacent tests/CI/docs, and surface the next highest-leverage move.
 
+### When the user wants to understand before choosing
+
+For “don't pick yet”, use `eli10` if available. Otherwise trace one real
+example through the alternatives and show which constraint changes the
+answer. Stop at the criteria, without a recommendation or a forced choice.
+If the user delegated the decision, decide and continue within scope.
+Repeated corrections call for checking the requirement against the result,
+not assuming the user needs a lesson.
+
+For an explicitly requested learning prototype, name the uncertainty and
+the observation that would resolve it. Build the smallest isolated example
+on disposable inputs, then compare the prediction with what happened.
+Revisit the design from that evidence: say what to reuse and what to change.
+For example, replay one duplicate order on fake data before choosing where
+to deduplicate. A prototype alone authorizes neither a production rewrite
+nor discarding existing work.
+
 ## 9. Principles that change choices
 
 - **Experience first:** choose the user's and next maintainer's experience over

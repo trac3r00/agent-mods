@@ -1,8 +1,10 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { extensionPackageRoot, omoCommand, PACKAGE_NAME, PREVIOUS_NAME, resolveAgentDir } from "../shared/paths.js";
+import { extensionDataDir, extensionPackageRoot, omoCommand, PACKAGE_NAME, PREVIOUS_NAME, resolveAgentDir } from "../shared/paths.js";
 import { moveOldData } from "../shared/previous-name.js";
+import { configPath } from "./runner/config.js";
+import { wizard } from "./runner/onboarding.js";
 /** Local-path package entries in OmO's settings that point at some copy of agent-mods, resolved like OmO resolves them. */
 export function registeredCopies(agentDir) {
     return registeredEntries(agentDir).flatMap((entry) => entry.real ? [entry.real] : []);
@@ -81,13 +83,29 @@ export async function setupAgentMods(argv, deps) {
     for (const other of others) {
         deps.write(`Another copy is still registered and would load twice: ${other}\n  Remove it with: omo remove ${other}\n`);
     }
+    if (entries.length === 0 && deps.onFirstInstall) {
+        try {
+            await deps.onFirstInstall();
+        }
+        catch (error) {
+            if (!(error instanceof Error))
+                throw error;
+            deps.write(`Optional runner setup failed: ${error.message}. Retry with: agent-mods runner setup wizard\n`);
+        }
+    }
     return others.length ? 3 : 0;
 }
 export async function setupCommand(argv) {
     try {
+        const agentDir = resolveAgentDir();
         return await setupAgentMods(argv, {
             root: extensionPackageRoot(),
-            agentDir: resolveAgentDir(),
+            agentDir,
+            onFirstInstall: async () => {
+                const path = configPath(extensionDataDir(agentDir));
+                if (await wizard(path, console.log, true))
+                    console.error("Retry with: agent-mods runner setup wizard");
+            },
             omo: (args) => new Promise((done, fail) => {
                 const { command, args: prefix } = omoCommand();
                 const child = spawn(command, [...prefix, ...args], { stdio: "inherit" });

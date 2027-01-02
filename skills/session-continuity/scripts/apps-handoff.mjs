@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-import { createReadStream } from 'node:fs';
+import { createReadStream, existsSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve as absolute } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -96,9 +95,9 @@ async function run(file, args) {
 async function liveThreads(env, execute) {
   let rows;
   try {
-    rows = env.OMO_HANDOFF_THREAD_LIST
-      ? JSON.parse(await readFile(env.OMO_HANDOFF_THREAD_LIST, 'utf8'))
-      : JSON.parse(await execute('omo', ['thread', 'list', '--all-scope', '--json']));
+    rows = JSON.parse(env.OMO_HANDOFF_THREAD_LIST
+      ? await readFile(env.OMO_HANDOFF_THREAD_LIST, 'utf8')
+      : await execute('omo', ['thread', 'list', '--all-scope', '--json']));
   } catch {
     // Never assume an unavailable address book means a thread is safe to resume.
     throw new HandoffError('live_state_unavailable', 5);
@@ -181,13 +180,17 @@ export async function resolveThread(prefix, { env = process.env, execute = run,
   if (!ids.length) throw new HandoffError('unknown_id', 3);
   if (ids.length !== 1) throw new HandoffError('ambiguous_prefix', 3, { candidates: ids });
   const id = ids[0];
-  const live = rows.filter(row => row.thread_id.toLowerCase() === id && row.alive !== false);
-  const terminal = live.filter(row => row.surface === 'tui' ||
-    (row.endpoint_kind ?? row.endpoint?.kind) === 'tui');
-  const hosts = live.filter(row => (row.endpoint_kind ?? row.endpoint?.kind) === 'rpc_host');
+  const live = rows.filter(row => row.thread_id.toLowerCase() === id && row.alive !== false).map(row => ({
+    threadId: row.thread_id, surface: row.surface ?? null,
+    endpointKind: row.endpoint_kind ?? row.endpoint?.kind ?? null,
+    pid: row.pid ?? null, socket: row.socket ?? row.endpoint?.socket ?? null,
+    attachments: row.attachments ?? null, cwd: row.cwd ?? null,
+    sessionPath: row.sessionPath ?? row.session_path ?? row.session_file ?? null,
+  }));
+  const terminal = live.filter(row => row.surface === 'tui' || row.endpointKind === 'tui');
+  const hosts = live.filter(row => row.endpointKind === 'rpc_host');
   const preferred = terminal.length ? terminal : hosts;
-  const activePaths = [...new Set(preferred.map(row => row.sessionPath ??
-    row.session_path ?? row.session_file).filter(Boolean))];
+  const activePaths = [...new Set(preferred.map(row => row.sessionPath).filter(Boolean))];
   if (activePaths.length > 1) throw new HandoffError('conflicting_live_paths', 5);
   const selected = activePaths.length
     ? files.find(file => absolute(file.path) === absolute(activePaths[0]))
@@ -200,15 +203,11 @@ export async function resolveThread(prefix, { env = process.env, execute = run,
   if (typeof cwd === 'string' && isAbsolute(cwd)) {
     try { cwdExists = (await stat(cwd)).isDirectory(); }
     catch (error) {
-      if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') {
-        throw new HandoffError('cwd_unreadable', 5);
-      }
+      if (!['ENOENT', 'ENOTDIR'].includes(error.code)) throw new HandoffError('cwd_unreadable', 5);
     }
   }
   const strategy = terminal.length ? 'already-open' : hosts.length ? 'adopt' : 'resume';
-  if (live.length && !terminal.length && !hosts.length) {
-    throw new HandoffError('unknown_live_endpoint', 5);
-  }
+  if (live.length && !preferred.length) throw new HandoffError('unknown_live_endpoint', 5);
   const sessionDir = dirname(selected.path);
   const goalFile = join(sessionDir, 'extensions', 'goal', `${data.header.id}.json`);
   const storedGoal = await optionalJSON(goalFile);
@@ -239,14 +238,7 @@ export async function resolveThread(prefix, { env = process.env, execute = run,
       : strategy === 'adopt' ? (settings?.permissionPreset ?? 'full-access') : 'full-access',
     permissionSource: strategy === 'already-open' ? 'existing-terminal (not changed)'
       : strategy === 'adopt' ? 'native-settings (project settings also apply)' : 'explicit-cli-flag',
-    live: live.map(row => ({
-      threadId: row.thread_id, surface: row.surface ?? null,
-      endpointKind: row.endpoint_kind ?? row.endpoint?.kind ?? null,
-      pid: row.pid ?? null, socket: row.socket ?? row.endpoint?.socket ?? null,
-      attachments: row.attachments ?? null, cwd: row.cwd ?? null,
-      sessionPath: row.sessionPath ?? row.session_path ?? row.session_file ?? null,
-    })),
-    strategy, command,
+    live, strategy, command,
     blocked: !cwdExists ? 'missing_cwd' : null,
     requiresForce: hosts.some(row => Number(row.attachments) > 0),
   };
@@ -290,11 +282,11 @@ export async function main(args = process.argv.slice(2)) {
     const options = {};
     for (let i = 0; i < flags.length; i++) {
       const flag = flags[i];
-      if (subcommand === 'resolve' && flag === '--json') continue;
-      if (subcommand === 'open' && flag === '--dry-run') options.dryRun = true;
-      else if (subcommand === 'open' && flag === '--interrupt') options.interrupt = true;
-      else if (subcommand === 'open' && flag === '--force') options.force = true;
-      else if (subcommand === 'open' && flag === '--surface' && flags[i + 1]) options.surface = flags[++i];
+      if (subcommand === 'resolve') {
+        if (flag !== '--json') throw new HandoffError('usage', 2);
+      } else if (flag === '--dry-run') options.dryRun = true;
+      else if (flag === '--interrupt' || flag === '--force') options[flag.slice(2)] = true;
+      else if (flag === '--surface' && flags[i + 1]) options.surface = flags[++i];
       else throw new HandoffError('usage', 2);
     }
     const result = subcommand === 'resolve'

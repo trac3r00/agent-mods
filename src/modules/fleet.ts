@@ -124,7 +124,7 @@ export function compareFleet(rows: readonly FleetRow[]): Finding[] {
 		else if (login.version !== interactive.version || login.path !== interactive.path) {
 			add(`a non-interactive login shell runs ${login.path} (${login.version ?? "unknown"}) but an interactive one runs ${interactive.path ?? "nothing"} (${interactive.version ?? "unknown"})`, "make both shells resolve the same omo (PATH order in ~/.zprofile or ~/.zshenv)");
 		}
-		if (!facts.cliOnPath) add("the agent-mods command is not on the login PATH", "run install.sh, or link ~/.local/bin/agent-mods to dist/bin/agent-mods.js");
+		if (!facts.cliOnPath) add("the agent-mods command is not on the login PATH", "run ./install.sh omo and add ~/.local/bin to the login PATH");
 		if (facts.agentMods.branch && facts.agentMods.branch !== "main" && facts.agentMods.branch !== "HEAD") add(`OmO loads agent-mods from branch ${facts.agentMods.branch}`, "register a main checkout (install.sh) or merge the branch");
 		if (facts.agentMods.dirty) add(`the agent-mods checkout has ${facts.agentMods.dirty} uncommitted change(s), so it runs code no commit describes`, "commit or stash them, or register a clean checkout");
 		if (facts.agentMods.branch === "main" && facts.agentMods.commit && facts.agentMods.mainCommit && facts.agentMods.commit !== facts.agentMods.mainCommit) add(`agent-mods is at ${facts.agentMods.commit}, not origin/main ${facts.agentMods.mainCommit}`, "agent-mods update");

@@ -42,6 +42,7 @@ function host() {
 		focused: () => focus, panes: () => [pane], spaces: () => [space],
 		layout: () => ({ id: "panel", hidden: true, children: [{ id: "panel-body" }] }),
 		layoutOptions: () => ({}),
+		settings: () => ({ zoom: 1 }),
 		run: (cmd: string, args: { child?: string }) => effects.push(args.child ?? cmd),
 		watchFolder: (dir: string) => new Promise<string[]>((resolve) => watches.set(dir, resolve)),
 		readTextFile: async (path: string) => {
@@ -95,7 +96,7 @@ function host() {
 
 test("agent requests await native create-new locally and retain the remote home-relative SSH protocol", async () => {
 	const h = host();
-	const request = h.load("agent-view/main", "request");
+	const request = h.load("agent-view/main", "requestFromView");
 	const body = { action: "message", text: "a & 'b'\n🙂" };
 	const rid = await request(root, null, "t7", body);
 	expect(rid).toMatch(/^\d+-[a-z0-9]+$/);

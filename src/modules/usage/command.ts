@@ -10,7 +10,7 @@ import { shortProvider, type UsageRuntime } from "./runtime.ts";
 import type { DashboardAction } from "./tui.ts";
 import { statusLine } from "./view.ts";
 
-const SUBCOMMANDS = ["refresh", "web", "paid", "steering", "routing", "account", "pin", "auto", "priority", "status", "cap", "snapshot", "errors"] as const;
+const SUBCOMMANDS = ["refresh", "web", "paid", "steering", "routing", "account", "pin", "auto", "priority", "status", "outcomes", "cap", "snapshot", "errors"] as const;
 
 export function parseCap(words: readonly string[], current: { dailyUsd?: number; monthlyUsd?: number }): { dailyUsd?: number; monthlyUsd?: number } {
 	const [period, amount] = words;
@@ -63,6 +63,19 @@ async function runSubcommand(sub: string, rest: string[], ctx: ExtensionCommandC
 			{
 				return ctx.ui.notify(rt.renderPlain(), "info");
 			}
+		case "outcomes": {
+			const { deliveryReport } = await import("./delivery.ts");
+			const { extensionDataDir } = await import("../../shared/paths.ts");
+			const { summary: s } = deliveryReport(extensionDataDir(store.agentDir), ctx.cwd);
+			if (!s.assigned) return ctx.ui.notify("No runner delivery records for this project.", "info");
+			const price = s.reportedUsdPerAcceptance;
+			return ctx.ui.notify([
+				`Runner: ${s.accepted}/${s.assigned} accepted at least once · ${s.firstPass} first pass · ${s.open} open · ${s.attempts} attempts`,
+				`Time to acceptance: median ${s.medianMs ?? "—"} ms · p95 ${s.p95Ms ?? "—"} ms`,
+				`Per acceptance: ${s.tokensPerAcceptance ?? "—"} tokens · reported ${price === null ? "cost unknown" : `$${price.toFixed(4)}`} · ${s.unknownCostAttempts} unpriced`,
+				`${s.corrections} corrections · ${s.leadRewrites} lead rewrites · ${s.unreported} unreported · ${s.reopened} reopened · ${s.immature} under 7 days`,
+			].join("\n"), "info");
+		}
 		case "refresh":
 			await run("refresh-console", {});
 			return ctx.ui.notify(statusLine(rt.dashboard()) ?? "usage refreshed", "info");
@@ -166,7 +179,7 @@ async function runSubcommand(sub: string, rest: string[], ctx: ExtensionCommandC
 export function registerUsageCommand(pi: ExtensionAPI, rt: UsageRuntime, run: UsageAction, hub: Hub): void {
 	pi.registerCommand("usage", {
 		description: "Quota, usage and account routing dashboard (agent-mods)",
-		argumentHint: "[refresh|web|paid <last-resort|never>|steering <on|off>|routing <priority|native>|account [provider]|pin <account>|auto|priority <a,b,c>|status|cap <daily|monthly> <usd>|cap off|snapshot]",
+		argumentHint: "[refresh|web|paid <last-resort|never>|steering <on|off>|routing <priority|native>|account [provider]|pin <account>|auto|priority <a,b,c>|status|outcomes|cap <daily|monthly> <usd>|cap off|snapshot]",
 		getArgumentCompletions: (prefix) => SUBCOMMANDS.filter((command) => command.startsWith(prefix.trim())).map((command) => ({ value: command, label: command })),
 		handler: async (args, ctx) => {
 			rt.init(ctx);

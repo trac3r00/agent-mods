@@ -181,9 +181,9 @@ const ids = (models: any[]) => models.map((x) => `${x.provider}/${x.id}`);
 
 test("router models: same family fast model first, then other fast ones on that provider, then the session model; never another provider", () => {
 	const session = m("cpa", "claude-opus-5-5");
-	const available = [m("cpa", "agy/gemini-4-carbon"), m("cpa", "gemini-4-flash"), m("cpa", "claude-haiku-5-5"), m("anthropic", "claude-haiku-5"), m("cpa", "gpt-6-mini"), session];
+	const available = [m("cpa", "agy/gemini-4-carbon"), m("cpa", "gemini-4-flash"), m("cpa", "claude-haiku-5-5"), m("anthropic", "claude-haiku-5"), m("cpa", "gpt-6-mini"), m("cpa", "gpt-6-luna-fast"), session];
 	expect(ids(routerModels({ model: session, modelRegistry: { getAvailable: () => available } as any })))
-		.toEqual(["cpa/claude-haiku-5-5", "cpa/gemini-4-flash", "cpa/gpt-6-mini", "cpa/claude-opus-5-5"]);
+		.toEqual(["cpa/claude-haiku-5-5", "cpa/gemini-4-flash", "cpa/gpt-6-mini", "cpa/gpt-6-luna-fast", "cpa/claude-opus-5-5"]);
 	expect(ids(routerModels({ model: session, modelRegistry: { getAvailable: () => available } as any }, "anthropic/claude-haiku-5"))[0]).toBe("anthropic/claude-haiku-5");
 });
 

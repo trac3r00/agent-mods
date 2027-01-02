@@ -2,43 +2,51 @@ import { existsSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import type { HerdrRunner } from "../../shared/herdr.ts";
 import { runnerCommand } from "../runner/cli.ts";
-import { configPath, readRunnerConfig, remoteSrcDir } from "../runner/config.ts";
-import { readRunnerFrame, readStatusCache, writeStatusCache, type HandoffWatch, type RunnerFrame } from "../runner/handoffs.ts";
+import { configPath, readRunnerConfig, remoteSrcDir, type RunnerEntry } from "../runner/config.ts";
+import { readRunnerFrame, type HandoffWatch, type RunnerFrame } from "../runner/handoffs.ts";
 import { jobDirectory, readJob } from "../runner/jobs.ts";
 import { jumpToSession, listPanes, openSpace, readSpaces, runOnRunner, sendPrompt, spaceForSession, spacesPath } from "../runner/launch.ts";
 import { expandSessionPath, probeRunner, type Exec } from "../runner/remote.ts";
+import { cachedStatus, writeStatusCache } from "../runner/status-cache.ts";
 import { runnerHerdr } from "../runner/terminal.ts";
+import { isPanelMessage, MAX_PANEL_TEXT } from "./panel-input.ts";
 import { rosterRunners } from "./roster.ts";
 
+const sessionOps = ["open", "stop", "pull", "resume", "retry", "log"] as const;
 export type RunnerRequest =
-	| { action: "runner"; op: "open" | "stop" | "pull" | "resume" | "retry" | "log"; runnerId: string }
+	| { action: "runner"; op: typeof sessionOps[number]; runnerId: string }
 	| { action: "runner"; op: "message"; runnerId: string; text: string };
 
 export function parseRunnerRequest(raw: Record<string, unknown>): RunnerRequest {
 	// id alone addresses a runner and doubles as the receipt id. runnerId permits unique receipts.
 	const runnerId = raw.runnerId ?? raw.id;
 	if (typeof runnerId !== "string" || !/^[\w.-]+:[\w.-]+$/.test(runnerId) || runnerId.length > 200) throw new Error("Invalid runner id");
-	const op = raw.op;
-	if (op !== "open" && op !== "message" && op !== "stop" && op !== "pull" && op !== "resume" && op !== "retry" && op !== "log") throw new Error("Unsupported runner operation");
-	if (op === "message") {
-		if (typeof raw.text !== "string" || !raw.text.trim() || raw.text.length > 20_000) throw new Error("Runner message needs 1 to 20000 characters");
-		return { action: "runner", op, runnerId, text: raw.text };
+	if (raw.op === "message") {
+		if (!isPanelMessage(raw.text)) throw new Error(`Runner message needs 1 to ${MAX_PANEL_TEXT} characters`);
+		return { action: "runner", op: raw.op, runnerId, text: raw.text };
 	}
+	const op = sessionOps.find(value => value === raw.op);
+	if (!op) throw new Error("Unsupported runner operation");
 	return { action: "runner", op, runnerId };
 }
 
-function target(dataDir: string, id: string, frame?: RunnerFrame) {
-	const runner = (frame?.runners ?? readRunnerConfig(configPath(dataDir)).runners).find((runner) => id.startsWith(`${runner.name}:`));
-	const status = runner && (frame ? frame.cache : readStatusCache(dataDir))?.statuses.find((status) => status.runner.name === runner.name);
-	const session = status?.sessions.find((session) => `${runner?.name}:${session.id}` === id);
-	return runner && status && session ? { runner, status, session } : undefined;
+function runnerFor(frame: RunnerFrame, id: string) {
+	return frame.runners.find(runner => id.startsWith(`${runner.name}:`));
+}
+
+function target(frame: RunnerFrame, id: string, runner = runnerFor(frame, id)) {
+	if (!runner) return;
+	const status = cachedStatus(frame.cache?.statuses ?? [], runner);
+	const session = status?.sessions.find(session => `${runner.name}:${session.id}` === id);
+	if (status && session) return { runner, status, session };
 }
 
 /** Pull needs a known local counterpart, not a guess based only on the repository's basename. */
-export function canPullRunner(dataDir: string, id: string, localCwd: string, frame?: RunnerFrame): boolean {
-	const found = target(dataDir, id, frame);
-	if (found?.session.cwd.includes("/.omo-jobs/")) {
-		if (!found.status.up || found.session.live) return false;
+export function canPullRunner(dataDir: string, id: string, localCwd: string, frame = readRunnerFrame(dataDir)): boolean {
+	const found = target(frame, id);
+	if (!found || !found.status.up || found.status.error) return false;
+	if (found.session.cwd.includes("/.omo-jobs/")) {
+		if (found.session.live) return false;
 		try {
 			const job = readJob(dataDir, found.session.id);
 			return job.cwd === resolve(localCwd) && job.host === found.runner.name && job.remoteDir === found.session.cwd &&
@@ -47,14 +55,14 @@ export function canPullRunner(dataDir: string, id: string, localCwd: string, fra
 			return false;
 		}
 	}
-	return found !== undefined && found.status.up && found.session.cwd === expandSessionPath(`${remoteSrcDir(found.runner)}/${basename(localCwd)}`, found.session);
+	return found.session.cwd === expandSessionPath(`${remoteSrcDir(found.runner)}/${basename(localCwd)}`, found.session);
 }
 
 export function runnerRoster(watch: HandoffWatch, dataDir: string, cwd: string, now: number) {
 	const frame = readRunnerFrame(dataDir);
 	return {
 		runners: rosterRunners(watch.rows(now, frame)).map((row) => ({ ...row, canPull: canPullRunner(dataDir, row.id, cwd, frame) })),
-		runnerHosts: watch.hosts(frame),
+		runnerHosts: watch.hosts(now, frame),
 	};
 }
 
@@ -66,10 +74,22 @@ export interface RunnerRequestDeps {
 	now?: () => number;
 }
 
+async function refreshRunner(runner: RunnerEntry, deps: RunnerRequestDeps) {
+	const observed = await probeRunner(runner, deps.exec, deps.now);
+	const [status] = writeStatusCache(deps.dataDir, [observed], (deps.now ?? Date.now)());
+	if (!status) throw new Error("Runner host is unavailable");
+	if (!status.up || status.error) throw new Error(status.error || "Runner host is unreachable");
+	return status;
+}
+
 export async function applyRunnerRequest(request: RunnerRequest, deps: RunnerRequestDeps): Promise<void> {
 	if (request.op === "stop") throw new Error("Runner stop is unsupported: the runner module exposes no stop operation");
-	const found = target(deps.dataDir, request.runnerId);
-	const jobSpace = readSpaces(spacesPath(deps.dataDir)).findLast(s => s.jobId && `${s.runner}:${s.jobId}` === request.runnerId);
+	const frame = readRunnerFrame(deps.dataDir);
+	const configured = runnerFor(frame, request.runnerId);
+	const found = target(frame, request.runnerId, configured);
+	const spaces = spacesPath(deps.dataDir);
+	const records = readSpaces(spaces);
+	const jobSpace = records.findLast(s => s.jobId && `${s.runner}:${s.jobId}` === request.runnerId);
 	if (jobSpace?.jobId) {
 		const id = jobSpace.jobId;
 		const released = existsSync(join(jobDirectory(deps.dataDir, id), "released"));
@@ -79,58 +99,50 @@ export async function applyRunnerRequest(request: RunnerRequest, deps: RunnerReq
 			const job = readJob(deps.dataDir, id);
 			const runner = readRunnerConfig(configPath(deps.dataDir)).runners.find(r => r.name === job.host);
 			if (!runner || job.cwd !== resolve(deps.cwd)) throw new Error("Retry needs the original runner and repository");
-			await runOnRunner({ runner, repo: job.cwd, prompt: jobSpace.prompt, exec: deps.exec, run: deps.run, spaces: spacesPath(deps.dataDir) });
+			await runOnRunner({ runner, repo: job.cwd, prompt: jobSpace.prompt, retryOf: job.jobId, exec: deps.exec, run: deps.run, spaces });
 			return;
 		}
 		if (request.op === "log" && released) return;
 		if (request.op === "resume" || (request.op === "message" && jobSpace.prompt)) throw new Error("A one-shot job cannot accept input or resume in place");
 	}
-	if (!found && (request.op === "log" || request.op === "retry")) {
-		const runner = readRunnerConfig(configPath(deps.dataDir)).runners.find((runner) => request.runnerId.startsWith(`${runner.name}:`));
-		const space = runner && readSpaces(spacesPath(deps.dataDir)).findLast((space) => space.runner === runner.name && `${runner.name}:${space.jobId ?? space.sessionId ?? basename(space.remoteDir)}` === request.runnerId);
+	const refresh = request.op === "log" || request.op === "retry";
+	if (!found && refresh) {
+		const runner = configured;
+		const space = runner && records.findLast(space => space.runner === runner.name && `${runner.name}:${space.jobId ?? space.sessionId ?? basename(space.remoteDir)}` === request.runnerId);
 		if (!runner || !space) throw new Error("Runner handoff is not available");
-		const status = await probeRunner(runner, deps.exec, deps.now);
-		const cached = readStatusCache(deps.dataDir)?.statuses ?? [];
-		writeStatusCache(deps.dataDir, [...cached.filter((item) => item.runner.name !== runner.name), status], (deps.now ?? Date.now)());
-		if (!status.up || status.error) throw new Error(status.error || "Runner host is unreachable");
+		const status = await refreshRunner(runner, deps);
 		if (request.op === "log") return;
 		const handoff = status.handoffs?.find((item) => item.id === space.handoffId);
 		if (handoff?.state === "running" && handoff.alive) throw new Error("Runner handoff is still running");
 		if (!space.remote) throw new Error("This older handoff has no saved launch command; resume its session from the runner switcher");
 		const launched = await openSpace({ runner, cwd: deps.cwd, label: `${runner.name}: ${basename(space.remoteDir)} (retry)`, remote: space.remote,
-			remoteDir: space.remoteDir, spaces: spacesPath(deps.dataDir), ...(space.sessionId ? { sessionId: space.sessionId } : {}),
+			remoteDir: space.remoteDir, spaces, ...(space.sessionId ? { sessionId: space.sessionId } : {}),
 			...(space.prompt ? { prompt: space.prompt } : {}), ...(deps.run ? { run: deps.run } : {}) });
 		if (space.prompt) await sendPrompt(launched.paneId, space.prompt, deps.run);
 		return;
 	}
 	if (!found) throw new Error("Runner session is not available in the status cache");
-	const { runner } = found;
-	let { status, session } = found;
-	if (request.op === "log" || request.op === "retry") {
-		const refreshed = await probeRunner(runner, deps.exec, deps.now);
-		const cached = readStatusCache(deps.dataDir)?.statuses ?? [];
-		// A failed SSH probe must not erase the identity needed for a later retry.
-		status = { ...refreshed, sessions: refreshed.up && !refreshed.error ? refreshed.sessions : status.sessions };
-		writeStatusCache(deps.dataDir, [...cached.filter((item) => item.runner.name !== runner.name), status], (deps.now ?? Date.now)());
-		if (!status.up || status.error) throw new Error(status.error || "Runner host is unreachable");
-		const current = status.sessions.find((item) => item.id === session.id);
+	const { runner, status } = found;
+	let { session } = found;
+	if (refresh) {
+		const updated = await refreshRunner(runner, deps);
+		const current = updated.sessions.find(item => item.id === session.id);
 		if (!current) throw new Error("Runner session is no longer available");
 		session = current;
-		if (request.op === "log") return;
-	}
-	if (!status.up) throw new Error("Runner host is unreachable");
-	const run = deps.run ?? runnerHerdr;
+	} else if (!status.up || status.error) throw new Error(status.error || "Runner host is unreachable");
 	switch (request.op) {
+		case "log": return;
 		case "open":
 		case "resume":
 		case "retry":
 			if (request.op === "resume" && session.live) throw new Error("Runner session is already running; use open");
 			if (request.op === "retry" && session.live) throw new Error("Runner session is still running; retry after it exits");
-			await jumpToSession({ runner, session, localCwd: deps.cwd, run: deps.run, spaces: spacesPath(deps.dataDir), ...(request.op === "retry" ? { restart: true } : {}) });
+			await jumpToSession({ runner, session, localCwd: deps.cwd, run: deps.run, spaces, restart: request.op === "retry" });
 			return;
 		case "message": {
 			if (!session.live) throw new Error("Runner session is not running");
-			const space = spaceForSession(readSpaces(spacesPath(deps.dataDir)), await listPanes(run), runner, session);
+			const run = deps.run ?? runnerHerdr;
+			const space = spaceForSession(records, await listPanes(run), runner, session);
 			if (!space) throw new Error("Runner session has no attached Herdr view; open it first");
 			await sendPrompt(space.paneId, request.text, run);
 			return;

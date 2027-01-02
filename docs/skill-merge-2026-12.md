@@ -1,5 +1,10 @@
 # Skill merge, December 2026: before and after
 
+> **Historical record (merge of 2026-12-16).** The counts, byte sizes, versions and bench results below describe
+> that change and are not updated. The current set is maintained in the `agent-mods` repository;
+> for the current list see [custom-skills.md](custom-skills.md), and for routing and groups
+> [skills.md](skills.md). "This repository" and "this branch" below mean agent-mods at the time of the merge.
+
 Bundled skills went from 26 to 19. This page records what the skill data looked like before, what it looks like
 after, and what that costs or saves each time OmO runs. Numbers are measured from the files in this repository
 (before: commit 5114f6b; after: this branch), not estimated, unless a line says otherwise.

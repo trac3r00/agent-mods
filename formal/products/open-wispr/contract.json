@@ -1,0 +1,10 @@
+{
+  "sources": [
+    "Sources/OpenWispr/LocalCleanupWorker.swift",
+    "Sources/OpenWispr/ResidentWhisperWorker.swift",
+    "Sources/OpenWisprCore/SpeechLanguagePreferences.swift",
+    "Sources/OpenWisprCore/WhisperTranscription.swift"
+  ],
+  "model": "formal/products/open-wispr/contract.tla.ts",
+  "property": "CleanupAnswersItsOwnDictation"
+}

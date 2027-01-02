@@ -11,7 +11,8 @@ import { extensionDataDir, extensionPackageRoot } from "../../shared/paths.ts";
 import { browserInventory, isBrowserWork, probeBrowsers } from "./browser.ts";
 import { continuation, goAhead, priorTx, sessionHistory, type HistoryMode, type Turn } from "./context.ts";
 import { deliveryRoute } from "./delivery.ts";
-import { correction, namedReview, questionTool, reportsProblem, resolveFlow, restrictedVerification, typedPlanner, type Policy } from "./flow.ts";
+import { registerFollowThrough } from "./follow-up.ts";
+import { namedReview, questionTool, reportsProblem, resolveFlow, restrictedVerification, typedPlanner, type Policy } from "./flow.ts";
 import { detectTx, explicitSkills } from "./detect.ts";
 import { dictionaryForRequest, dictionaryPrompt, type ExistingPart, localDictionary, parseDictionary, type ProjectWords, type Restatement } from "./dictionary.ts";
 import { withTxHighlight } from "./highlight.ts";
@@ -22,7 +23,7 @@ export { categoriesFrom, connectorsFrom, routeRequest };
 
 const CLASSIFY_TIMEOUT_MS = 10_000;
 /** Small-model names as whole id parts, so "gemini" never reads as "mini". */
-const FAST = /(?:^|[-_/.])(?:haiku|flash|mini|nano|lite|small|spark)(?=$|[-_/.\d])/i;
+const FAST = /(?:^|[-_/.])(?:luna-fast|haiku|flash|mini|nano|lite|small|spark)(?=$|[-_/.\d])/i;
 /** Marks the editor factory TX installed, so a second session_start wraps the original editor, not TX's own. */
 const OURS = Symbol("tx.editor"), WRAPS = Symbol("tx.wraps");
 type EditorFactory = NonNullable<ReturnType<ExtensionContext["ui"]["getEditorComponent"]>>;
@@ -170,21 +171,13 @@ async function loadScan(): Promise<Scan | undefined> {
 
 export default function txModule(pi: ExtensionAPI, _hub?: Hub, classify?: Classify, scanner: () => Promise<Scan | undefined> = loadScan, rewriter?: Classify, probe = probeBrowsers, existing = findExisting): void {
 	let restore: Parameters<ExtensionAPI["setThinkingLevel"]>[0] | undefined;
-	let pending: { session: string; policy: Policy } | undefined;
 	pi.on("before_provider_request", event => compactTxSkills(event.payload));
-	pi.on("agent_before_settle", (event, ctx) => {
-		if (!pending || pending.session !== ctx.sessionManager.getSessionId() || ctx.signal?.aborted) return;
-		const result = correction(event, pending.policy);
-		if (result) pending = undefined;
-		return result;
-	});
-	pi.on("agent_settled", () => { pending = undefined; });
-	pi.on("session_abort", () => { pending = undefined; });
+	const followThrough = registerFollowThrough(pi);
 
 	pi.on("input", async (event, ctx) => {
 		if (event.source !== "interactive" && event.source !== "rpc") return { action: "continue" };
 		if (event.attribution === "agent") return { action: "continue" };
-		pending = undefined;
+		followThrough.clear();
 		if (event.text.startsWith("/")) return { action: "continue" };
 		const match = detectTx(event.text);
 		const request = match?.request ?? event.text.trim();
@@ -252,8 +245,7 @@ export default function txModule(pi: ExtensionAPI, _hub?: Hub, classify?: Classi
 				pi.setThinkingLevel(level);
 			}
 		}
-		if (policy.flow !== "answer" && policy.flow !== "plan" && !policy.review && ctx.sessionManager?.getSessionId)
-			pending = { session: ctx.sessionManager.getSessionId(), policy };
+		followThrough.arm(ctx, policy);
 		ctx.ui.notify(resume ? "TX → resume" : `TX → ${label(route)}`, "info");
 		return { action: "transform", text: composeMessage(request, route, explicit, policy), images: event.images };
 	});

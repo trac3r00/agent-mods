@@ -2,7 +2,7 @@
 name: max-fast
 description: "Speed up code or shrink it without breaking behavior. Use for latency, throughput or deleting half the code. Not for slow tests or CI (max-test)."
 metadata:
-  version: "1.6.0"
+  version: "1.7.0"
   status: "1.0 speed benchmark only; new selection behavior not yet compared"
 ---
 
@@ -39,6 +39,7 @@ do not run the change procedure or the comparison command below.
 - **Speed or size change:** follow [stretch](stretch/MODE.md) for plain
   requests, `$max-fast [stretch] <task>` and `/skill:max-fast`. For size,
   identify the paths and unit to count before choosing what to remove.
+  For code reduction, check whether fewer lines also mean fewer decisions.
   Keep the user's target separate from the stretch experiment.
 - **Different goal:** slow tests or CI belong to `max-test`, safety checks
   to `max-qa` or `max-test`, unmeasured cleanup to `refactor`.

@@ -1,13 +1,8 @@
-// OmO: the session in the focused tab: what it is doing, where (folder, branch, session id, last run, clock), its
-// model and effort (click to pick another: a scrolling list of providers that fold open to their models, each
-// opening its effort levels), context and spend, its todo list, goal and stuck-turn watchdog. Reads what agent-mods publishes for each OmO terminal under
-// <data>/dashboard (hud/, owners/, plugins/) and <data>/control/watchdog/<session>.json; the session answers each
-// request in dashboard/requests/<terminal>.result.json (latest answer plus recent receipts).
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, TextView, InputState, Input } from "gpui-base";
-import { appHome, exec, home, nextCommand, panes, readTextFile, run as appRun, settings, theme, window } from "herdr";
-import { liveSession, panelFocus, remoteNotice, remoteText, sendPanelRequest } from "./remote.js";
+import { exec, home, nextCommand, panes, readTextFile, run as appRun, settings, theme, window } from "herdr";
+import { explain, liveSession, monitorOwners, panelDir, panelFocus, parsePanelJson, relData, remoteNotice, remoteText, requestPanelAction, safe } from "./remote.js";
 import { keepWatching } from "./watch.js";
 import { runnerProbe } from "./dashboard.js";
 import { aiIn, ClaudeControls, ClaudeFeed, claudeFocus, claudeNotice, panelShown } from "./claude.js";
@@ -26,14 +21,6 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 // Shown in their own sections or not worth a line: everything else OmO's footer says lands under Status.
 const HIDDEN_STATUS = new Set(["omo-native", "agent-mods.model-blacklist", "session-lifecycle", "agent-mods.usage", "memory", "goal", "agent-mods.control"]);
 
-// paths.json names the data folder; a read Herdr never answers gives up after LOAD_MS and keeps the usual folder.
-async function dataDir(cx) {
-  const fallback = `${home()}/.omo/agent/agent-mods`;
-  const raw = await Promise.race([readTextFile(`${appHome()}/mods/omo-session/paths.json`).catch(() => null), cx.sleep(LOAD_MS).then(() => null)]);
-  try { return JSON.parse(raw ?? "{}").dataDir || fallback; } catch { return fallback; }
-}
-
-const safe = (address) => address.replace(/[^\w.-]/g, "_");
 const absolute = path => typeof path === "string" && /^(?:\/|[a-z]:[\\/]|\\\\[^\\]+\\)/i.test(path) && !/[\x00-\x1f\x7f-\x9f]/.test(path);
 const pad = (n) => String(n).padStart(2, "0");
 const clockText = (d) => `${d.getHours() % 12 || 12}:${pad(d.getMinutes())} ${d.getHours() < 12 ? "AM" : "PM"}`;
@@ -96,15 +83,20 @@ const esc = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").
 const hash = (text) => { let h = 0; for (const c of String(text)) h = (h * 31 + c.codePointAt(0)) | 0; return (h >>> 0).toString(36); };
 const selectable = (id, text) => TextView.html(`${id}-${hash(text)}`, `<span>${esc(text)}</span>`).selectable(true);
 
-const relData = (path) => path.replaceAll("\\", "/").replace(/^.*?\/\.omo\/agent\/agent-mods(?=\/|$)/, ".omo/agent/agent-mods");
+function runnerRoute(runner) {
+  const valid = name => typeof name === "string" && /^[\w][\w.-]*$/.test(name);
+  if (!valid(runner?.name) || runner.computeVia) return null;
+  if (runner.hcVia === undefined) return [runner.name];
+  return valid(runner.hcVia) && runner.hcVia !== runner.name ? [runner.hcVia, runner.name] : null;
+}
 
-// A command on machine `on` (null: this one), or, for an omo-runner session, on the runner reached from there over
-// ssh as `via` (relative paths start in the runner user's home).
-const quoteSh = (text) => `'${String(text).replace(/'/g, "'\\''")}'`;
-const run = (command, args, on, via) =>
-  exec("ssh", ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5", via, [command, ...args].map(quoteSh).join(" ")], { on });
+const run = (command, args, on, route) => {
+  const [first, next] = route;
+  const nested = next ? ["hc", "exec", "--on", next, "--"] : [];
+  return exec("hc", ["exec", "--on", first, "--", ...nested, command, ...args], { on });
+};
 
-/** @param {string | null} on @param {string} via @param {object} input */
+/** @param {string | null} on @param {string[]} via @param {object} input */
 async function runnerDashboard(on, via, input) {
   const r = await run("sh", ["-c", 'exec "$HOME/.bun/bin/bun" -e "$1" -- "$2"', "sh", runnerProbe, JSON.stringify(input)], on, via);
   if (r.code !== 0) throw new Error("Runner unavailable");
@@ -132,9 +124,9 @@ export async function modifiedAt(file, on) {
 }
 
 // Local writes use the host file API; only the remote hop needs a shell.
-async function request(dir, on, id, body, via) {
-  const folder = `${on || via ? relData(dir) : dir}/dashboard/requests/${safe(id)}`;
-  if (!via) return sendPanelRequest(folder, body, on);
+async function sessionRequest(dir, on, id, body, via) {
+  if (!via) return requestPanelAction(dir, on, id, body);
+  const folder = `${relData(dir)}/dashboard/requests/${safe(id)}`;
   const rid = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const script = 'mkdir -p "$1" && printf %s "$3" > "$1/.$2.tmp" && mv "$1/.$2.tmp" "$1/$2.json"';
   const r = await run("sh", ["-c", script, "sh", folder, rid, JSON.stringify({ id: rid, ...body })], on, via);
@@ -142,16 +134,14 @@ async function request(dir, on, id, body, via) {
   return rid;
 }
 
-function parseJson(raw) {
-  try { return raw ? JSON.parse(raw) : null; } catch { return null; }
-}
-
 async function readResult(dir, on, id, via) {
   const rel = `dashboard/requests/${safe(id)}.result.json`;
-  const raw = on || via
-    ? await readRemote(`.omo/agent/agent-mods/${rel}`, on, via).catch(() => null)
-    : await readTextFile(`${dir}/${rel}`).catch(() => null);
-  return parseJson(raw);
+  try {
+    return parsePanelJson(await (on || via ? readRemote(`.omo/agent/agent-mods/${rel}`, on, via) : readTextFile(`${dir}/${rel}`)));
+  } catch (error) {
+    if (typeof error?.message === "string" || typeof error === "string") return null;
+    throw error;
+  }
 }
 
 // OmO's own goal store for a session: <sessionDir>/extensions/goal/<encoded session id>.json, whose objective may end
@@ -163,7 +153,7 @@ async function readGoalStore(sessionDir, sessionId, on, via) {
   const text = (path) => (on || via
     ? readRemote(path, on, via).catch(() => null)
     : readTextFile(path).catch(() => null));
-  const goal = parseJson(await text(`${dir}/${name}.json`))?.goal;
+  const goal = parsePanelJson(await text(`${dir}/${name}.json`))?.goal;
   if (!goal || typeof goal.objective !== "string" || typeof goal.status !== "string") return null;
   const fullName = `${name}.objective-full.txt`;
   const objective = goal.objective.endsWith(`… [truncated; full objective: ${fullName}]`) ? (await text(`${dir}/${fullName}`)) ?? goal.objective : goal.objective;
@@ -177,13 +167,6 @@ async function readGoalStore(sessionDir, sessionId, on, via) {
     tokensUsed: typeof goal.tokensUsed === "number" && goal.tokensUsed >= 0 ? goal.tokensUsed : undefined,
   };
 }
-
-const explain = (error) => (/unknown panel action/i.test(error ?? "") ? "this session's agent-mods build has no such action yet; restart OmO on the current build" : error || "failed");
-
-// A subagent's monitor tab holds no session of its own: the local terminals in other tabs whose agent slots
-// (dashboard/agents/<terminal>.json, read by `slotsOf`) name this tab, so the panel shows the session that opened it.
-const monitorOwners = (tab, all, slotsOf) => [...new Set(all.filter((p) => p.terminal && p.tab !== tab && !p.terminal.includes("/")).map((p) => p.terminal))]
-  .filter((address) => slotsOf(address)?.slots?.some((slot) => slot.tabId === tab));
 
 const CLAUDE_QUIET_MIN = 15;
 function claudeHud(focus, { session, hud }) {
@@ -209,7 +192,7 @@ export default class OmoSession extends View {
   init(_props, cx) {
     this.claude = new ClaudeFeed("hud");
     this.controls = new ClaudeControls();
-    this.claudeSeen = parseJson(localStorage.getItem("claude.sessions")) ?? {};
+    this.claudeSeen = parsePanelJson(localStorage.getItem("claude.sessions")) ?? {};
     cx.timer.every(1000, (cx) => { const focus = panelShown("omo") && claudeFocus(); if (focus) this.claude.read(focus, cx); });
     this.picker = false;
     this.pickerQuery = "";
@@ -229,9 +212,9 @@ export default class OmoSession extends View {
     // The usual folder until paths.json is read, so the panel never waits on that read to show a session.
     this.dir = `${home()}/.omo/agent/agent-mods`;
     // Phase cards the person folded open or shut, per session (the default: phases with work left or a task in progress open).
-    this.phaseChoice = parseJson(localStorage.getItem("todos.phases")) ?? {};
+    this.phaseChoice = parsePanelJson(localStorage.getItem("todos.phases")) ?? {};
     // Sessions whose whole goal text the person opened (the default: its summary).
-    this.goalOpen = parseJson(localStorage.getItem("goal.open")) ?? {};
+    this.goalOpen = parsePanelJson(localStorage.getItem("goal.open")) ?? {};
     // Marks matching keys for a fresh read; the panel redraws only when one of its own files moved.
     const expire = (cx, test) => {
       let any = false;
@@ -241,7 +224,7 @@ export default class OmoSession extends View {
       if (any) cx.notify();
     };
     cx.spawn(async (cx) => {
-      const dir = await dataDir(cx);
+      const dir = await panelDir(cx, "omo-session");
       if (dir !== this.dir) { this.dir = dir; this.cache.clear(); this.loading.clear(); }
       cx.notify();
       this.check = keepWatching(cx, `${this.dir}/dashboard`, (changed, cx) => {
@@ -344,14 +327,14 @@ export default class OmoSession extends View {
   // Sends one request and resolves with the session's answer ({ok, error?}); an unanswered request gives up after ANSWER_MS.
   ask(found, body) {
     if (found.source) {
-      const { id, on, via, source, socket } = found;
-      if (!socket || via !== source.via) return Promise.resolve({ ok: false, error: "Runner session unavailable" });
-      return runnerDashboard(on, via, { id, file: source.file, socket, action: body })
+      const { id, on, via, route, source, socket } = found;
+      if (!socket || !route || via !== source.via) return Promise.resolve({ ok: false, error: "Runner session unavailable" });
+      return runnerDashboard(on, route, { id, file: source.file, socket, action: body })
         .then(reply => reply?.ok ? { ok: true } : { ok: false, error: "Runner session changed or refused the request" })
         .catch(() => ({ ok: false, error: "Runner did not confirm the change" }));
     }
-    return request(this.dir, found.on, found.id, body, found.via)
-      .then((rid) => new Promise((resolve) => this.pending.set(rid, { on: found.on, via: found.via, id: found.id, resolve, at: Date.now() })))
+    return sessionRequest(this.dir, found.on, found.id, body, found.route)
+      .then((rid) => new Promise((resolve) => this.pending.set(rid, { on: found.on, via: found.route, id: found.id, resolve, at: Date.now() })))
       .catch((e) => ({ ok: false, error: e?.message ?? String(e) }));
   }
 
@@ -436,8 +419,8 @@ export default class OmoSession extends View {
 
   readFile(rel, on, cx, via) {
     return this.cached("file", rel, via ? `${on ?? ""}>${via}` : on, async () => {
-      if (!on && !via) return parseJson(await readTextFile(`${this.dir}/${rel}`));
-      return parseJson(await readRemote(`.omo/agent/agent-mods/${rel}`, on, via));
+      if (!on && !via) return parsePanelJson(await readTextFile(`${this.dir}/${rel}`));
+      return parsePanelJson(await readRemote(`.omo/agent/agent-mods/${rel}`, on, via));
     }, cx);
   }
 
@@ -450,9 +433,12 @@ export default class OmoSession extends View {
     const base = { address, on, id, ...live };
     if (!/^[\w][\w.-]*(?:@[\w.-]+)?$/.test(via) || !/^[\w-]+$/.test(id)
       || typeof file !== "string" || !file.startsWith("/") || !file.endsWith(".jsonl") || /[\0\r\n|]/.test(file)) return base;
-    const snapshot = this.cached("runner", `${id}:${file}`, `${on ?? ""}>${via}`, async (/** @type {any} */ previous) => {
+    const statuses = this.readFile("runner/status.json", on, cx)?.statuses;
+    const route = runnerRoute(statuses?.find(s => s?.runner?.name === live.job.runner)?.runner);
+    if (!route) return base;
+    const snapshot = this.cached("runner", `${id}:${file}`, `${on ?? ""}>${route}`, async (/** @type {any} */ previous) => {
       let data;
-      try { data = await runnerDashboard(on, via, { id, file, previous: previous?.stamp }); }
+      try { data = await runnerDashboard(on, route, { id, file, previous: previous?.stamp }); }
       catch {
         return previous && { ...previous, hud: { ...previous.hud, now: "offline · last known state" }, plugins: null, socket: null };
       }
@@ -465,11 +451,9 @@ export default class OmoSession extends View {
     }, cx);
     if (!snapshot) return { ...base, loading: snapshot === undefined };
     const { hud, plugins, watchdog, socket } = snapshot;
-    return { ...base, via, hud, plugins, watchdog, socket };
+    return { ...base, via, route, hud, plugins, watchdog, socket };
   }
 
-  // A terminal that `agent-mods runner` opened runs OmO on a runner over ssh: the launching machine's runner/spaces.json
-  // names its handoff and runner, and that session publishes its files there as handoff-<id>.
   runnerOf(on, id, workspace, cx) {
     const spaces = this.readFile("runner/spaces.json", on, cx);
     const space = Array.isArray(spaces) && [...spaces].reverse().find(s => s?.paneId === id || (on && s?.paneId === `${on}/${id}`));
@@ -483,7 +467,10 @@ export default class OmoSession extends View {
       const receipt = this.readFile(`runner/jobs/${space.jobId}/result/handoff.json`, on, cx);
       const row = Array.isArray(rows) && rows.find(r => r?.runner === space.runner && r.jobId === space.jobId);
       const ended = receipt?.id === space.jobId && receipt.cwd === space.remoteDir && receipt.state === "ended";
-      const state = ended ? (receipt.exitCode === 0 ? "completed" : "failed")
+      const decision = ended && receipt.result ? this.readFile(`runner/jobs/${space.jobId}/delivery.json`, on, cx) : null;
+      const verdict = decision?.jobId === space.jobId && decision.result === receipt.result &&
+        ["verified", "accepted", "reopened", "rejected", "inconclusive", "stale"].includes(decision.state) ? decision.state : "collected, not verified";
+      const state = ended ? (!Number.isInteger(receipt.exitCode) ? "unknown" : receipt.exitCode === 0 ? verdict : "failed")
         : row && Date.now() - row.checkedAt < 180_000 ? row.state
         : Date.now() - space.openedAt < 180_000 ? "starting" : "unknown";
       return { id: `handoff-${space.jobId}`, openedAt: space.openedAt, job: { ...row, state, runner: space.runner, cwd: space.remoteDir,
@@ -491,11 +478,12 @@ export default class OmoSession extends View {
     }
     const runners = this.readFile("config-omo-runner.json", on, cx)?.runners;
     const entry = Array.isArray(runners) && runners.find(r => r?.name === space.runner);
-    if (!entry) return null;
+    const route = runnerRoute(entry);
+    if (!route) return null;
     const host = entry.host ?? entry.ip ?? entry.name;
     const via = entry.user && !entry.host ? `${entry.user}@${host}` : host;
     if (typeof via !== "string" || !via || /^-|\s|\|/.test(via)) return null;
-    return { via, runnerName: space.runner, id: `handoff-${space.handoffId}`, openedAt: space.openedAt };
+    return { via, route, runnerName: space.runner, id: `handoff-${space.handoffId}`, openedAt: space.openedAt };
   }
 
   pick(cx) {
@@ -535,7 +523,7 @@ export default class OmoSession extends View {
       if (!runner && live?.report?.ssh) {
         return { address, on, id: terminal, report: live.report };
       }
-      const id = runner?.id ?? terminal, via = runner?.via ?? null;
+      const id = runner?.id ?? terminal, via = runner?.route ?? null;
       // Refocus should not wait for the remote poll. Start independent reads
       // together; cached() coalesces redraws and sameSession guards the result.
       if (on && !via && address === focus && live) {
@@ -549,7 +537,7 @@ export default class OmoSession extends View {
       if (hud && (!live?.job || hud.sessionId === live.job.jobId) && typeof hud.updatedAt === "number" && now - hud.updatedAt < STALE_MS) {
         this.activeId = id;
         const sameSession = doc => doc?.sessionId && hud.sessionId && doc.sessionId !== hud.sessionId ? null : doc;
-        return { address, on, via, runnerName: runner?.runnerName, id, hud, job: null, owner: sameSession(this.readFile(`dashboard/owners/${safe(id)}.json`, on, cx, via)), plugins: sameSession(this.readFile(`dashboard/plugins/${safe(id)}.json`, on, cx, via)) };
+        return { address, on, via: runner?.via ?? null, route: via, runnerName: runner?.runnerName, id, hud, job: null, owner: sameSession(this.readFile(`dashboard/owners/${safe(id)}.json`, on, cx, via)), plugins: sameSession(this.readFile(`dashboard/plugins/${safe(id)}.json`, on, cx, via)) };
       }
       if (live?.job) return this.directSession(address, on, live, cx);
       if (live?.report) return { address, on, id, report: live.report, loading: hud === undefined };
@@ -633,7 +621,7 @@ export default class OmoSession extends View {
           .child(div().text_size(14.5).text_color(t.muted).child("No OmO or Claude session in this tab"))
           .child(div().text_size(13).text_color(t.dim).child("Focus a pane running OmO or Claude Code and its session shows here.")));
     }
-    const { address, on, via, owner, plugins } = found;
+    const { address, on, route: via, owner, plugins } = found;
     // Isolated --no-extensions jobs only have a launcher receipt, not a TUI.
     const receipt = !found.hud && found.job;
     const hud = found.hud ?? {
@@ -680,7 +668,7 @@ export default class OmoSession extends View {
       const r = await exec("hostname", window()?.platform === "windows" ? [] : ["-s"]);
       return r.code === 0 ? r.stdout.trim() : null;
     }, cx);
-    const host = hud.host ?? via ?? on ?? localHost();
+    const host = hud.host ?? found.via ?? on ?? localHost();
     // Route through the launcher and its runner alias, never the SSH login or a reusable terminal number.
     const runnerName = found.runnerName ?? found.job?.runner;
     const launcher = on ?? (runnerName ? localHost() : host?.replace(/\.local$/i, ""));
@@ -817,17 +805,22 @@ export default class OmoSession extends View {
 
     const ctxPct = typeof hud.context?.percent === "number" ? hud.context.percent : null;
     const totals = hud.totals;
-    const prompt = totals ? totals.input + totals.cacheRead + totals.cacheWrite : 0;
+    const counts = [totals?.input, totals?.cacheRead, totals?.cacheWrite, totals?.output];
+    const measured = counts.filter(Number.isFinite);
+    const prompt = counts.slice(0, 3).every(Number.isFinite) ? totals.input + totals.cacheRead + totals.cacheWrite : null;
     const sessionHit = prompt > 0 ? (totals.cacheRead / prompt) * 100 : null;
+    const partial = measured.length !== counts.length;
+    const tokens = measured.length ? compact(measured.reduce((sum, n) => sum + n, 0)) + (partial ? "+" : "") : "–";
     const usage = receipt ? null : v_flex()
-      .child(section("mods/workspace-chrome/monitor.svg", "CONTEXT", ctxPct === null ? found.claude && hud.context ? `${compact(hud.context.tokens)} tokens` : "" : `${compact(hud.context.tokens)} / ${compact(hud.context.window)}`))
+      .child(section("mods/workspace-chrome/monitor.svg", "CONTEXT", ctxPct === null ? Number.isFinite(hud.context?.tokens) ? `${compact(hud.context.tokens)} tokens` : "Unavailable" : `${compact(hud.context.tokens)} / ${compact(hud.context.window)}`))
       .when(ctxPct !== null, (el) => el.child(h_flex().gap(14).items_center()
         .child(div().flex_none().w(76).text_size(28).font_semibold().text_color(level(ctxPct)).child(`${ctxPct.toFixed(0)}%`))
         .child(div().flex_1().min_w(0).child(meter("ctx-meter", ctxPct, level(ctxPct))))))
       .when(Boolean(totals), (el) => el.child(h_flex().pt(14).gap(10)
         .child(tile("req", "REQUESTS", typeof totals.requests === "number" ? String(totals.requests) : "–", "this session"))
-        .child(tile("hit", "CACHE HIT", typeof totals.latestCacheHitRate === "number" ? `${totals.latestCacheHitRate.toFixed(1)}%` : "–", sessionHit === null ? "last request" : `last · ${sessionHit.toFixed(1)}% session`, typeof totals.latestCacheHitRate === "number" ? level(100 - totals.latestCacheHitRate) : t.dim))
-        .child(tile("tok", "TOKENS", compact(totals.input + totals.output + totals.cacheRead + totals.cacheWrite), `in ${compact(totals.input)} · out ${compact(totals.output)}`))))
+        .child(tile("hit", "CACHE HIT", Number.isFinite(totals.latestCacheHitRate) ? `${totals.latestCacheHitRate.toFixed(1)}%` : "–", sessionHit === null ? "last request" : `${sessionHit.toFixed(1)}% session`, Number.isFinite(totals.latestCacheHitRate) ? level(100 - totals.latestCacheHitRate) : t.dim))
+        .child(tile("tok", "TOKENS", tokens, Number.isFinite(totals.input) && Number.isFinite(totals.output)
+          ? `in ${compact(totals.input)} · out ${compact(totals.output)}` : measured.length ? "Partial count" : "Unavailable"))))
       .when(Boolean(found.claude) && typeof hud.cost === "number", (el) => el.child(h_flex().pt(10).child(tile("cost", "API PRICE", `$${hud.cost.toFixed(2)}${hud.costFresh ? "" : "+"}`, hud.costFresh ? "what this session costs at API prices" : "last recorded; the newest replies are not in it yet"))));
 
     const todos = (Array.isArray(hud.todos) ? hud.todos : []).filter((p) => (p.tasks ?? []).length);

@@ -12,7 +12,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadModels, selectedModels } from "../src/modules/intelligence/formal.ts";
+import { isRunnerSource, loadModels, selectedModels } from "../src/modules/intelligence/formal.ts";
 import { linkedEngineNote } from "./standalone-engine.ts";
 import { BUN_TEST, nodeBinary, skillTestFiles } from "./suites.ts";
 
@@ -76,8 +76,7 @@ const distBeforeBuild = distSnapshot(join(root, "dist"));
 
 // The skill suites depend only on skills/ (skills are standalone) and on how this runner starts them.
 const changed = process.argv.includes("--changed") ? changedPaths() : undefined;
-const formal = selectedModels(loadModels(root), changed?.some((file) =>
-	/^(scripts\/(ci|formal(-update)?)\.ts|src\/modules\/intelligence\/(formal(-hook|-tools|-python)?|unified-tla)\.ts)$/.test(file)) ? undefined : changed);
+const formal = selectedModels(loadModels(root), changed);
 const skipSkills = changed !== undefined && !changed.some((path) => /^(skills\/|scripts\/(?:ci|suites)\.ts$|package\.json$)/.test(path));
 const node = nodeBinary();
 
@@ -94,7 +93,7 @@ const steps: Step[] = [
 	// Not through `rtk tsc`: it ran 3-10x longer here (13-24 s against 2-4 s), and tsc output is short already.
 	{ name: "typecheck", argv: ["npm", "run", "--silent", "typecheck"] },
 	{ name: "lint", argv: ["bun", "lint", "--no-script"] },
-	...(formal.length ? [{ name: `unified-TLA (${formal.length} bounded models)`, argv: ["bun", "scripts/formal.ts", "--changed", ...formal], afterBuild: true }] : []),
+	...(formal.length ? [{ name: `unified-TLA (${formal.length} models)`, argv: ["bun", "scripts/formal.ts", ...(changed?.some(isRunnerSource) ? ["--fresh"] : []), "--changed", ...formal], afterBuild: true }] : []),
 	{ name: "commit messages", argv: ["bun", "scripts/commit-messages.ts"] },
 	...(slopFrom ? [{ name: "slop in new lines", argv: [node, "skills/max-build/scripts/slop.mjs", "check", "--git-dir", ".git", "--work-tree", ".", "--base", slopFrom] }] : []),
 	...(slopFrom ? [{ name: "project direction", argv: [node, "skills/max-build/scripts/harness.mjs", "direction", "--git-dir", ".git", "--work-tree", ".", "--base", slopFrom] }] : []),

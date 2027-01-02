@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { Herdr, inHerdr, ManagedPane, ownPaneId } from "../../shared/herdr.js";
 import { extensionDataDir, extensionPackageRoot, resolveAgentDir, scriptCommand } from "../../shared/paths.js";
-import { configPath, readRunnerConfig } from "./config.js";
+import { configPath, readRunnerConfig, RUNNER_DISABLED } from "./config.js";
 import { probeAll } from "./remote.js";
 import { statusLines } from "./cli.js";
 import { describeRunnerPolicy } from "./policy.js";
@@ -24,14 +24,16 @@ export default function runnerModule(pi, _hub) {
                     ctx.ui.notify(await describeRunnerPolicy(), "info");
                     return;
                 }
-                if (sub === "status") {
+                if (sub !== "close") {
                     const config = readRunnerConfig(configPath(dataDir));
                     if (config.runners.length === 0) {
-                        ctx.ui.notify(`No runners configured (${configPath(dataDir)}); see the omo-runner skill`, "warning");
+                        ctx.ui.notify(RUNNER_DISABLED, "warning");
                         return;
                     }
-                    ctx.ui.notify(statusLines(await probeAll(config.runners, undefined, undefined, configPath(dataDir))).join("\n"), "info");
-                    return;
+                    if (sub === "status") {
+                        ctx.ui.notify(statusLines(await probeAll(config.runners, undefined, undefined, configPath(dataDir))).join("\n"), "info");
+                        return;
+                    }
                 }
                 if (!inHerdr()) {
                     ctx.ui.notify("The runner switcher is a Herdr pane; run `agent-mods runner status` outside Herdr", "warning");

@@ -100,9 +100,12 @@ export function formatDuration(ms: number): string {
 	return `${days}d ${hours % 24}h`;
 }
 
+export function errorMessage(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
 export function errorText(error: unknown): string {
-	const message = error instanceof Error ? error.message : String(error);
-	return redactSecrets(message).slice(0, 200);
+	return redactSecrets(errorMessage(error)).slice(0, 200);
 }
 
 export function redactSecrets(message: string): string {

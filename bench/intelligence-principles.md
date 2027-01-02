@@ -13,6 +13,18 @@ multi-turn event accounting, invalid receipts and paired verdicts. The second
 checks the existing native-vs-Intelligence benchmark. These commands do **not**
 measure model behavior or savings. Nothing writes to historical results.
 
+Sources: the flags are dispatched by [intelligence.ts](intelligence.ts) to
+[intelligence-principles-run.ts](intelligence-principles-run.ts); cases and
+grading are in [intelligence-principles.ts](intelligence-principles.ts) and
+[intelligence-principles-check.ts](intelligence-principles-check.ts); the frozen
+arms are [v13](v13/intelligence/common.md) and [v14](v14/layers.ts). The runner
+accepts exactly `--calibrate` or `--run --confirm-spend provider/model`.
+Neither command above was run for the 2026-12-31 source check of this page, and
+this page records no model result. Related:
+[Intelligence](../docs/intelligence.md),
+[prompt footprint](../docs/prompt-footprint.md),
+[skill benches](skills/README.md).
+
 ## What changes between arms
 
 Both arms use the same Intelligence renderer, OmO host, high effort, model,
