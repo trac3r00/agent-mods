@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { mkdtempSync, writeFileSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -143,6 +144,137 @@ test("agent proposals use the native agents record and bounded fallback lists", 
   const p = plan(s);
   assert.deepEqual(p.proposedConfig["[native]"].agents.reviewer.models, ["demo/a", "demo/z"]);
   assert.deepEqual(p.proposedConfig["[native]"].categories, s.existingConfig["[native]"].categories);
+});
+
+function routed(config, { block = "root", effort, routes, layers = [{ scope: "user", draft: true }], configProfile = null } = {}) {
+  const s = snapshot();
+  s.policy.modelsPerTarget = 2;
+  s.nativeContract.block = block;
+  s.existingConfig = config;
+  if (effort) for (const c of s.candidates) c.evaluations[0].effort = effort[c.ref];
+  if (routes) {
+    s.nativeContract.effective = { resolverSha256: "0".repeat(64), configProfile, layers, validation: "valid",
+      draftSha256: createHash("sha256").update(canonical(config)).digest("hex"),
+      routes: [{ targetId: "category:quick", status: "resolved", ...routes }] };
+  }
+  return s;
+}
+const chain = ["demo/z", "demo/a"];
+const seen = { runtime: chain, configured: chain };
+
+test("root-owned aliases with effort are incumbents and a no-op leaves the config identical", () => {
+  const s = routed({ models: { big: { model: "demo/z", reasoning: "high" }, small: { model: "demo/a", variant: "low" } },
+    categories: { quick: { models: ["big", "small"] } }, other: 1 },
+  { effort: { "demo/z": "high", "demo/a": "low" }, routes: seen });
+  const p = plan(s);
+  assert.equal(p.status, "proposal");
+  assert.deepEqual(p.recommendations[0].route, { owner: { layer: 0, scope: "root" }, hostChain: chain,
+    incumbents: [{ ref: "demo/z", effort: "high", entry: "big" }, { ref: "demo/a", effort: "low", entry: "small" }] });
+  assert.deepEqual(p.changedTargets, []);
+  assert.deepEqual(p.proposedConfig, s.existingConfig);
+});
+
+test("a changed effort is written explicitly and the draft is stable when planned again", () => {
+  const s = routed({ models: { big: { model: "demo/z", reasoning: "high" } }, categories: { quick: { models: ["big", "demo/a"] } } },
+    { effort: { "demo/z": "high", "demo/a": "low" }, routes: seen });
+  const first = plan(s);
+  assert.deepEqual(first.changedTargets, ["category:quick"]);
+  assert.deepEqual(first.proposedConfig.categories.quick.models, ["big", { model: "demo/a", reasoning: "low" }]);
+  s.existingConfig = first.proposedConfig;
+  assert.throws(() => plan(s), /draft differs/);
+  s.nativeContract.effective.draftSha256 = createHash("sha256").update(canonical(s.existingConfig)).digest("hex");
+  assert.deepEqual(plan(s).changedTargets, []);
+});
+
+for (const setting of [{ thinking: { type: "disabled" } }, { reasoning: "none" }, { variant: " OFF " }]) {
+  test(`native off spelling ${JSON.stringify(setting)} needs effort evidence without rewriting an equivalent alias`, () => {
+    const config = { models: { big: { model: "demo/z", ...setting } }, categories: { quick: { models: ["big"] } } };
+    const routes = { configured: ["demo/z"], runtime: ["demo/z"] };
+    const s = routed(config, { routes });
+    s.policy.modelsPerTarget = 1;
+    s.candidates[0].evaluations[0].score = 99;
+    const blocked = plan(s);
+    assert.equal(blocked.recommendations[0].reason, "effort-unverified");
+    assert.deepEqual(blocked.proposedConfig, config);
+    s.candidates[0].evaluations[0].score = 80;
+    s.candidates[1].evaluations[0].effort = "off";
+    const stable = plan(s);
+    assert.equal(stable.status, "proposal");
+    assert.deepEqual(stable.proposedConfig, config);
+  });
+}
+
+test("edits land in the scope that owns the chain", () => {
+  const only = (models) => ({ categories: { quick: { models } } });
+  for (const [config, block, routes, scope] of [
+    [only(["demo/a"]), "[native]", undefined, "root"],
+    [{ "[senpi]": only(["demo/a"]) }, "[senpi]", undefined, "[senpi]"],
+    [{ ...only(["demo/a"]), "[native]": { categories: { quick: { description: "d" } } } }, "[native]", undefined, "root"],
+    [{ ...only(["demo/z"]), "[native]": only(["demo/a"]) }, "[native]", { runtime: ["demo/a"], configured: ["demo/a"] }, "[native]"],
+  ]) {
+    const s = routed(config, { block, routes });
+    s.policy.modelsPerTarget = 1;
+    s.candidates[1].evaluations[0].score = 99;
+    const expected = structuredClone(config);
+    (scope === "root" ? expected : expected[scope]).categories.quick.models = ["demo/z"];
+    const p = plan(s);
+    assert.equal(p.recommendations[0].route.owner.scope, scope);
+    assert.deepEqual(p.proposedConfig, expected);
+  }
+});
+
+test("unclear ownership and unsupported routes change nothing", () => {
+  const quick = (entry) => ({ categories: { quick: entry } });
+  const mine = quick({ models: chain });
+  const user = { scope: "user", draft: true };
+  for (const [reason, config, options] of [
+    ["ambiguous-ownership", { ...mine, "[native]": mine }, { block: "[native]" }],
+    ["owned-by-another-file", mine, { routes: seen, layers: [user, { scope: "project", draft: false, config: mine }] }],
+    ["inherited-route", {}, { routes: { runtime: chain, configured: [] } }],
+    ["ambiguous-ownership", {}, {}],
+    ["inherited-route", quick({ description: "d" }), { routes: { runtime: chain, configured: [] } }],
+    ["host-route-mismatch", {}, { routes: seen }],
+    ["host-route-mismatch", mine, { routes: { runtime: ["demo/b", ...chain], configured: chain } }],
+    ["disabled-target", mine, { routes: { status: "disabled", runtime: [], configured: [] } }],
+    ["disabled-target", { ...mine, "[native]": quick({ disable: true }) }, { block: "[native]" }],
+    ["legacy-selection-fields-present", { ...quick({ model: "demo/a" }), "[native]": mine }, { block: "[native]" }],
+    ["target-overrides-require-review", { ...mine, "[native]": quick({ reasoning: "high" }) }, { block: "[native]" }],
+    ["profile-overlay-requires-review", { ...mine, profiles: { work: quick({ models: ["demo/a"] }) } }, {}],
+    ["profile-overlay-requires-review", { ...mine, profiles: { work: { "[native]": mine } } }, { routes: seen, configProfile: "work" }],
+    ["unresolved-model-reference", quick({ models: ["missing-alias"] }), {}],
+    ["unresolved-model-reference", quick({ models: ["demo/a:high"] }), {}],
+    ["unresolved-model-reference", { models: { one: { model: "two" }, two: { model: "demo/a" } }, ...quick({ models: ["one"] }) }, {}],
+    ["duplicate-incumbent", quick({ models: ["demo/a", { model: "demo/a", reasoning: "high" }] }), {}],
+    ["per-model-settings-require-review", quick({ models: [{ model: "demo/a", temperature: 1 }] }), {}],
+    ["per-model-settings-require-review", { models: { tuned: { model: "demo/a", thinking: { type: "enabled", budget_tokens: 1200 } } },
+      ...quick({ models: ["tuned"] }) }, {}],
+    ["effort-unverified", quick({ models: [{ model: "demo/z", reasoning: "high" }] }), {}],
+  ]) {
+    const p = plan(routed(config, options));
+    assert.equal(p.recommendations[0].reason, reason);
+    assert.equal(p.status, "incomplete");
+    assert.deepEqual(p.changedTargets, []);
+    assert.deepEqual(p.proposedConfig, config);
+  }
+});
+
+test("an inactive profile does not block a host-confirmed route", () => {
+  const mine = { categories: { quick: { models: chain } } };
+  assert.equal(plan(routed({ ...mine, profiles: { work: mine } }, { routes: seen })).status, "proposal");
+});
+
+test("contradictory host reports and block declarations are rejected", () => {
+  const mine = { categories: { quick: { models: chain } } };
+  const user = { scope: "user", draft: true };
+  const invalid = routed(mine, { routes: seen });
+  invalid.nativeContract.effective.validation = "needs-review";
+  assert.throws(() => plan(invalid), /host findings/);
+  for (const s of [
+    routed(mine, { routes: { ...seen, targetId: "category:unlisted" } }),
+    routed(mine, { routes: seen, layers: [user, user] }),
+    routed(mine, { routes: seen, layers: [{ ...user, config: {} }] }),
+    routed({ "[senpi]": mine }, { block: "[native]" }),
+  ]) assert.throws(() => plan(s));
 });
 
 test("the actual CLI emits a deterministic proposal and writes no configuration", (t) => {
