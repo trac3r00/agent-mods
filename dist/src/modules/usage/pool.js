@@ -7,20 +7,19 @@ import { readClaudeCliToken } from "./claude-cli-token.js";
 export const CODEX_PROVIDER = "chatgpt-subscription";
 export const ANTHROPIC_PROVIDER = "anthropic-subscription";
 export const ROUTED_PROVIDERS = [CODEX_PROVIDER, ANTHROPIC_PROVIDER];
-function asRuntime(value) {
-    if (!isRecord(value))
-        return undefined;
-    if (typeof value.loadCredentialPool !== "function" || typeof value.getAuth !== "function")
-        return undefined;
-    if (!isRecord(value.credentials) || typeof value.credentials.read !== "function")
-        return undefined;
-    return value;
+function isRuntime(value) {
+    return isRecord(value) && typeof value.loadCredentialPool === "function" && typeof value.getAuth === "function"
+        && isRecord(value.credentials) && typeof value.credentials.read === "function";
 }
-function asAuthStorage(value) {
-    return isRecord(value) && typeof value.modify === "function" ? value : undefined;
+function isAuthStorage(value) {
+    return isRecord(value) && typeof value.modify === "function";
 }
 function asCredential(value) {
     return isRecord(value) ? value : undefined;
+}
+function slotHealth(state) {
+    const { blockedUntil, blockReason } = state ?? {};
+    return { ...(blockedUntil === undefined ? {} : { blockedUntil }), ...(blockReason === undefined ? {} : { blockReason }) };
 }
 const requestSelections = new WeakMap();
 /**
@@ -85,11 +84,10 @@ export class PoolAdapter {
     static from(registry, claudeCliToken = readClaudeCliToken) {
         if (!registry)
             return { unavailable: "no model registry in this context" };
-        const runtime = asRuntime(registry.modelRuntime);
-        if (!runtime)
+        const { modelRuntime: runtime, authStorage: auth } = registry;
+        if (!isRuntime(runtime))
             return { unavailable: "this OmO build does not expose the credential pool runtime" };
-        const auth = asAuthStorage(registry.authStorage);
-        if (!auth)
+        if (!isAuthStorage(auth))
             return { unavailable: "this OmO build does not expose auth storage" };
         return new PoolAdapter(runtime, auth, registry, claudeCliToken);
     }
@@ -108,6 +106,13 @@ export class PoolAdapter {
         const fresh = typeof this.auth.read === "function" ? await this.auth.read(provider) : undefined;
         return asCredential(fresh ?? (await this.runtime.credentials.read(provider)));
     }
+    async rotationSlots(provider, credential) {
+        const pool = await this.runtime.loadCredentialPool();
+        return pool.rotation.listRotationSlots({
+            providerId: provider, credential, env: (name) => process.env[name],
+            repository: pool.repository, policy: this.runtime.config?.getProvider?.(provider)?.credentials, now: Date.now,
+        }, { acquireLeases: false });
+    }
     async slots(provider) {
         const credential = await this.credential(provider);
         if (provider === ANTHROPIC_PROVIDER) {
@@ -115,31 +120,20 @@ export class PoolAdapter {
                 provider,
                 lane: "stored",
                 name: account.name,
-                ...(account.blockedUntil === undefined ? {} : { blockedUntil: account.blockedUntil }),
-                ...(account.blockReason === undefined ? {} : { blockReason: account.blockReason }),
+                ...slotHealth(account),
                 pinned: credential?.pinned === account.name,
             }));
             const env = Array.from({ length: 16 }, (_, index) => {
                 const name = index === 0 ? "env" : `env-${index + 1}`;
                 const variable = index === 0 ? "CLAUDE_CODE_OAUTH_TOKEN" : `CLAUDE_CODE_OAUTH_TOKEN_${index + 1}`;
-                const state = credential?.slotState?.[name];
                 return process.env[variable] ? [{
                         provider, lane: "env", name, pinned: credential?.pinned === name,
-                        ...(state?.blockedUntil === undefined ? {} : { blockedUntil: state.blockedUntil }),
-                        ...(state?.blockReason === undefined ? {} : { blockReason: state.blockReason }),
+                        ...slotHealth(credential?.slotState?.[name]),
                     }] : [];
             }).flat();
             return [...stored, ...env];
         }
-        const pool = await this.runtime.loadCredentialPool();
-        const raw = await pool.rotation.listRotationSlots({
-            providerId: provider,
-            credential,
-            env: (name) => process.env[name],
-            repository: pool.repository,
-            policy: this.runtime.config?.getProvider?.(provider)?.credentials,
-            now: Date.now,
-        }, { acquireLeases: false });
+        const raw = await this.rotationSlots(provider, credential);
         return raw.map((slot) => {
             const label = credential?.accounts?.find((account) => account.name === slot.name)?.displayName;
             return {
@@ -147,8 +141,7 @@ export class PoolAdapter {
                 lane: slot.lane,
                 name: slot.name,
                 ...(typeof label === "string" && label ? { label } : {}),
-                ...(slot.blockedUntil === undefined ? {} : { blockedUntil: slot.blockedUntil }),
-                ...(slot.blockReason === undefined ? {} : { blockReason: slot.blockReason }),
+                ...slotHealth(slot),
                 ...(slot.storedRevision === undefined ? {} : { revision: slot.storedRevision }),
                 pinned: slot.pinned === true,
             };
@@ -221,15 +214,7 @@ export class PoolAdapter {
             return account.access;
         }
         const credential = await this.credential(provider);
-        const pool = await this.runtime.loadCredentialPool();
-        const slots = await pool.rotation.listRotationSlots({
-            providerId: provider,
-            credential,
-            env: (name) => process.env[name],
-            repository: pool.repository,
-            policy: this.runtime.config?.getProvider?.(provider)?.credentials,
-            now: Date.now,
-        }, { acquireLeases: false });
+        const slots = await this.rotationSlots(provider, credential);
         const slot = slots.find((candidate) => candidate.name === slotName);
         if (slot?.lane === "env")
             return slot.envKey;
@@ -290,16 +275,19 @@ export class PoolAdapter {
         const stored = (await this.credential(provider))?.order;
         return Array.isArray(stored) ? stored.filter((name) => typeof name === "string") : [];
     }
-    async setOrder(provider, names) {
+    async writeOrder(provider, field, names) {
         await this.auth.modify(provider, async (current) => {
             const credential = asCredential(current);
             if (!credential)
                 return undefined;
-            const stored = Array.isArray(credential.order) ? credential.order : [];
+            const stored = Array.isArray(credential[field]) ? credential[field] : [];
             if (stored.length === names.length && stored.every((name, i) => name === names[i]))
                 return undefined;
-            return { ...credential, order: [...names] };
+            return { ...credential, [field]: [...names] };
         });
+    }
+    setOrder(provider, names) {
+        return this.writeOrder(provider, "order", names);
     }
     /**
      * Removes what only a pin-routed engine reads: `autoPin`, `accountPriority`, and the pin itself when it
@@ -321,16 +309,8 @@ export class PoolAdapter {
         });
     }
     /** Engines routed by pin: records the user's order beside the pin, where the repaired engine ranks failover candidates by it. */
-    async setPriority(provider, names) {
-        await this.auth.modify(provider, async (current) => {
-            const credential = asCredential(current);
-            if (!credential)
-                return undefined;
-            const stored = Array.isArray(credential.accountPriority) ? credential.accountPriority : [];
-            if (stored.length === names.length && stored.every((name, i) => name === names[i]))
-                return undefined;
-            return { ...credential, accountPriority: [...names] };
-        });
+    setPriority(provider, names) {
+        return this.writeOrder(provider, "accountPriority", names);
     }
     async apply(action) {
         if (action.provider === ANTHROPIC_PROVIDER) {

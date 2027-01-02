@@ -10,24 +10,25 @@ export const CODEX_PROVIDER = "chatgpt-subscription";
 export const ANTHROPIC_PROVIDER = "anthropic-subscription";
 export const ROUTED_PROVIDERS = [CODEX_PROVIDER, ANTHROPIC_PROVIDER] as const;
 
-interface SlotState {
-	stateVersion?: number;
+interface SlotHealth {
 	blockedUntil?: number;
 	blockReason?: string;
+}
+
+interface SlotState extends SlotHealth {
+	stateVersion?: number;
 	failureCount?: number;
 	lastSuccessAt?: number;
 	credentialRevision?: string;
 	lease?: unknown;
 }
 
-interface RawRotationSlot {
+interface RawRotationSlot extends SlotHealth {
 	name: string;
 	lane: string;
 	envKey?: string;
 	pinned?: boolean;
 	storedRevision?: string;
-	blockedUntil?: number;
-	blockReason?: string;
 }
 
 interface PoolModules {
@@ -44,7 +45,7 @@ interface PoolModules {
 	};
 }
 
-interface StoredAccount {
+interface StoredAccount extends SlotHealth {
 	name: string;
 	store?: string;
 	dirId?: string;
@@ -52,8 +53,6 @@ interface StoredAccount {
 	access?: string;
 	key?: string;
 	expires?: number;
-	blockedUntil?: number;
-	blockReason?: string;
 }
 
 interface StoredCredential {
@@ -66,7 +65,7 @@ interface StoredCredential {
 	sessionAccounts?: Record<string, { name?: string; at?: number }>;
 	accounts?: StoredAccount[];
 	/** Health of the env-token Claude accounts, keyed by slot name; they are never stored in `accounts`. */
-	slotState?: Record<string, { blockedUntil?: number; blockReason?: string }>;
+	slotState?: Record<string, SlotHealth>;
 }
 
 interface RuntimeSurface {
@@ -96,19 +95,22 @@ export interface RegistryLike {
 	getApiKeyForProvider?(provider: string): Promise<string | undefined>;
 }
 
-function asRuntime(value: unknown): RuntimeSurface | undefined {
-	if (!isRecord(value)) return undefined;
-	if (typeof value.loadCredentialPool !== "function" || typeof value.getAuth !== "function") return undefined;
-	if (!isRecord(value.credentials) || typeof value.credentials.read !== "function") return undefined;
-	return value as unknown as RuntimeSurface;
+function isRuntime(value: unknown): value is RuntimeSurface {
+	return isRecord(value) && typeof value.loadCredentialPool === "function" && typeof value.getAuth === "function"
+		&& isRecord(value.credentials) && typeof value.credentials.read === "function";
 }
 
-function asAuthStorage(value: unknown): AuthStorageSurface | undefined {
-	return isRecord(value) && typeof value.modify === "function" ? (value as unknown as AuthStorageSurface) : undefined;
+function isAuthStorage(value: unknown): value is AuthStorageSurface {
+	return isRecord(value) && typeof value.modify === "function";
 }
 
 function asCredential(value: unknown): StoredCredential | undefined {
-	return isRecord(value) ? (value as StoredCredential) : undefined;
+	return isRecord(value) ? value : undefined;
+}
+
+function slotHealth(state?: SlotHealth): SlotHealth {
+	const { blockedUntil, blockReason } = state ?? {};
+	return { ...(blockedUntil === undefined ? {} : { blockedUntil }), ...(blockReason === undefined ? {} : { blockReason }) };
 }
 
 const requestSelections = new WeakMap<RuntimeSurface, Map<string, string | undefined>>();
@@ -118,7 +120,7 @@ const requestSelections = new WeakMap<RuntimeSurface, Map<string, string | undef
  * there wins when the native pool wrote something the plan did not see: an auth or disabled lock is
  * never replaced, a later native cooldown is never shortened, and a clear removes only its own block.
  */
-function steerable(current: { blockedUntil?: number; blockReason?: string }, action: SteeringAction): boolean {
+function steerable(current: SlotHealth, action: SteeringAction): boolean {
 	if (current.blockReason === "auth_error" || current.blockReason === "account_disabled") return false;
 	if (action.kind === "clear") return action.blockedUntil === undefined || current.blockedUntil === action.blockedUntil;
 	return current.blockedUntil === undefined || current.blockedUntil <= action.blockedUntil;
@@ -174,10 +176,9 @@ export class PoolAdapter {
 
 	static from(registry: RegistryLike | undefined, claudeCliToken = readClaudeCliToken): PoolAdapter | { unavailable: string } {
 		if (!registry) return { unavailable: "no model registry in this context" };
-		const runtime = asRuntime(registry.modelRuntime);
-		if (!runtime) return { unavailable: "this OmO build does not expose the credential pool runtime" };
-		const auth = asAuthStorage(registry.authStorage);
-		if (!auth) return { unavailable: "this OmO build does not expose auth storage" };
+		const { modelRuntime: runtime, authStorage: auth } = registry;
+		if (!isRuntime(runtime)) return { unavailable: "this OmO build does not expose the credential pool runtime" };
+		if (!isAuthStorage(auth)) return { unavailable: "this OmO build does not expose auth storage" };
 		return new PoolAdapter(runtime, auth, registry, claudeCliToken);
 	}
 
@@ -198,6 +199,14 @@ export class PoolAdapter {
 		return asCredential(fresh ?? (await this.runtime.credentials.read(provider)));
 	}
 
+	private async rotationSlots(provider: string, credential: StoredCredential | undefined): Promise<RawRotationSlot[]> {
+		const pool = await this.runtime.loadCredentialPool();
+		return pool.rotation.listRotationSlots({
+			providerId: provider, credential, env: (name: string) => process.env[name],
+			repository: pool.repository, policy: this.runtime.config?.getProvider?.(provider)?.credentials, now: Date.now,
+		}, { acquireLeases: false });
+	}
+
 	async slots(provider: string): Promise<SlotView[]> {
 		const credential = await this.credential(provider);
 		if (provider === ANTHROPIC_PROVIDER) {
@@ -205,34 +214,20 @@ export class PoolAdapter {
 				provider,
 				lane: "stored",
 				name: account.name,
-				...(account.blockedUntil === undefined ? {} : { blockedUntil: account.blockedUntil }),
-				...(account.blockReason === undefined ? {} : { blockReason: account.blockReason }),
+				...slotHealth(account),
 				pinned: credential?.pinned === account.name,
 			}));
 			const env = Array.from({ length: 16 }, (_, index): SlotView[] => {
 				const name = index === 0 ? "env" : `env-${index + 1}`;
 				const variable = index === 0 ? "CLAUDE_CODE_OAUTH_TOKEN" : `CLAUDE_CODE_OAUTH_TOKEN_${index + 1}`;
-				const state = credential?.slotState?.[name];
 				return process.env[variable] ? [{
 					provider, lane: "env", name, pinned: credential?.pinned === name,
-					...(state?.blockedUntil === undefined ? {} : { blockedUntil: state.blockedUntil }),
-					...(state?.blockReason === undefined ? {} : { blockReason: state.blockReason }),
+					...slotHealth(credential?.slotState?.[name]),
 				}] : [];
 			}).flat();
 			return [...stored, ...env];
 		}
-		const pool = await this.runtime.loadCredentialPool();
-		const raw = await pool.rotation.listRotationSlots(
-			{
-				providerId: provider,
-				credential,
-				env: (name: string) => process.env[name],
-				repository: pool.repository,
-				policy: this.runtime.config?.getProvider?.(provider)?.credentials,
-				now: Date.now,
-			},
-			{ acquireLeases: false },
-		);
+		const raw = await this.rotationSlots(provider, credential);
 		return raw.map((slot) => {
 			const label = credential?.accounts?.find((account) => account.name === slot.name)?.displayName;
 			return {
@@ -240,8 +235,7 @@ export class PoolAdapter {
 				lane: slot.lane,
 				name: slot.name,
 				...(typeof label === "string" && label ? { label } : {}),
-				...(slot.blockedUntil === undefined ? {} : { blockedUntil: slot.blockedUntil }),
-				...(slot.blockReason === undefined ? {} : { blockReason: slot.blockReason }),
+				...slotHealth(slot),
 				...(slot.storedRevision === undefined ? {} : { revision: slot.storedRevision }),
 				pinned: slot.pinned === true,
 			};
@@ -310,15 +304,7 @@ export class PoolAdapter {
 			return account.access;
 		}
 		const credential = await this.credential(provider);
-		const pool = await this.runtime.loadCredentialPool();
-		const slots = await pool.rotation.listRotationSlots({
-			providerId: provider,
-			credential,
-			env: (name: string) => process.env[name],
-			repository: pool.repository,
-			policy: this.runtime.config?.getProvider?.(provider)?.credentials,
-			now: Date.now,
-		}, { acquireLeases: false });
+		const slots = await this.rotationSlots(provider, credential);
 		const slot = slots.find((candidate) => candidate.name === slotName);
 		if (slot?.lane === "env") return slot.envKey;
 		const result = await this.runtime.getAuth(provider, { slotName });
@@ -377,14 +363,18 @@ export class PoolAdapter {
 		return Array.isArray(stored) ? stored.filter((name): name is string => typeof name === "string") : [];
 	}
 
-	async setOrder(provider: string, names: readonly string[]): Promise<void> {
+	private async writeOrder(provider: string, field: "order" | "accountPriority", names: readonly string[]): Promise<void> {
 		await this.auth.modify(provider, async (current) => {
 			const credential = asCredential(current);
 			if (!credential) return undefined;
-			const stored = Array.isArray(credential.order) ? credential.order : [];
+			const stored: unknown[] = Array.isArray(credential[field]) ? credential[field] : [];
 			if (stored.length === names.length && stored.every((name, i) => name === names[i])) return undefined;
-			return { ...credential, order: [...names] };
+			return { ...credential, [field]: [...names] };
 		});
+	}
+
+	setOrder(provider: string, names: readonly string[]): Promise<void> {
+		return this.writeOrder(provider, "order", names);
 	}
 
 	/**
@@ -405,14 +395,8 @@ export class PoolAdapter {
 	}
 
 	/** Engines routed by pin: records the user's order beside the pin, where the repaired engine ranks failover candidates by it. */
-	async setPriority(provider: string, names: readonly string[]): Promise<void> {
-		await this.auth.modify(provider, async (current) => {
-			const credential = asCredential(current);
-			if (!credential) return undefined;
-			const stored = Array.isArray(credential.accountPriority) ? credential.accountPriority : [];
-			if (stored.length === names.length && stored.every((name, i) => name === names[i])) return undefined;
-			return { ...credential, accountPriority: [...names] };
-		});
+	setPriority(provider: string, names: readonly string[]): Promise<void> {
+		return this.writeOrder(provider, "accountPriority", names);
 	}
 
 	async apply(action: SteeringAction): Promise<void> {
