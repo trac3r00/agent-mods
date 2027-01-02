@@ -1,6 +1,6 @@
 # agent-mods custom skills
 
-The 21 skills agent-mods bundles for OmO, under `skills/`. The installer copies them into
+The 22 skills agent-mods bundles for OmO, under `skills/`. The installer copies them into
 `~/.agents/skills`, where `/skills` lists them as **Custom**. OmO's own skills (`browser`,
 `github`, `git`, `ulw-*`, `review-work`, `visual-qa`, ...) are not part of this list.
 
@@ -46,6 +46,7 @@ dash means the skill has no bench yet.
 | [`watcher`](../skills/watcher/SKILL.md) | 2.3.0 | auto | Supervises delegated OmO work while you are away. Fixes ship as PRs with CI watched; destructive, publishing and merge decisions wait for you. | routing |
 | [`reorient`](../skills/reorient/SKILL.md) | 0.2.0 | auto | Recovers project context from memory, sessions, Git and PRs into one journal. "Catch me up" says whether an old thread is still needed. | routing |
 | [`init`](../skills/init/SKILL.md) | 1.4.0 | auto | Writes project docs. Modes: `rules` (Rules.md), `readme`, `readme-overhaul`, `skill` (author a skill or audit an existing inventory), `verify` (a project skill that checks changes by running the product). | routing + executed (`readme`, `skill`; `verify` is calibrated, no agent run yet; `rules`/`readme-overhaul` incomplete in print mode) |
+| [`skill-refresh`](../skills/skill-refresh/SKILL.md) | 1.1.0 | explicit | `$skill-refresh` rereads saved sources and searches across channels (90 days, one year for new targets, all-time topic searches). `deep` traces prior work and counterexamples. Name one skill to focus edits. `discover` and `검토만` are read-only. | Offline [queue and receipt checks](../skills/skill-refresh/references/coverage.md); no model bench |
 
 ## Agents, sessions and Herdr
 
@@ -94,7 +95,7 @@ All skills were written for agent-mods except the following:
 
 ## Gaps
 
-- `claude-design` and `max-eval` are explicit-only and outside the routing bench.
+- `claude-design`, `max-eval` and `skill-refresh` are explicit-only and outside the routing bench.
   `claude-design` has no executed bench. `max-eval` has no end-to-end performance comparison.
 - `bench/skills/exec/` has units for `max-*`, `init`, `orchestrations`, `swarm` and `herdr` only. The
   other skills have no executed bench, and the `max-build` prompt and master modes have none either.

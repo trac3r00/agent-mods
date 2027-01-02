@@ -55,6 +55,7 @@ one audit, ask the owning skill directly:
 | Can we reproduce a repeated agent failure? | `$max-eval build` [session replay](../skills/max-eval/references/build.md#session-replay) |
 | Did the reviewer find actionable defects? | `$max-eval build` [review outcomes](../skills/max-eval/references/build.md#review-outcomes) |
 | Can two skills share a procedure without widening permissions? | `$init skill` [inventory review](../skills/init/skill/MODE.md#review-an-existing-inventory) |
+| What should we adopt from prompt authors now? | `$skill-refresh` rereads [saved sources](../skills/skill-refresh/references/sources.md), finds new work and improves OmO skills. Add `deep` for archives and counterevidence, or a focus such as `max-test`. `discover` finds candidates only; `검토만` returns proposals without edits. |
 | Which past bugs would our checks detect? | `$max-test bugs` [offline guardrail coverage](../skills/max-test/bugs/references/guardrails.md) |
 | Which open items still need attention? | `$finish-pr triage <repo>` [read-only queue review](../skills/finish-pr/references/triage.md) |
 | Which tests caught real faults? What shortens the CI critical path? | `max-test` [evidence review](../skills/max-test/ci-test-rebuild/references/audit.md) |
@@ -168,11 +169,11 @@ All groups are installed by default, so nothing changes until a user opts out.
 | `core` (always on) | build, test, QA, speed, PRs, project docs and context |
 | `operations` | Herdr, runners and child sessions, unattended supervision, model routing |
 | `productivity` | Mac apps, Office, chat, notes, saved logins, plain-language explanations |
-| `specialized` | explicit-only evaluation, hillclimbing and Claude artifact workflows |
+| `specialized` | explicit-only evaluation, hillclimbing, skill refreshes and Claude artifact workflows |
 
 ### Which skills need a codebase?
 
-The 21 bundled OmO skills serve different jobs. This is a usage guide, not
+The 22 bundled OmO skills serve different jobs. This is a usage guide, not
 a second installation manifest. A code-focused setup can use `/skills groups
 only core`. Add `operations` for runner or session work, or `specialized` for
 explicit evaluations. Group selection does not uninstall personal skills.
@@ -183,6 +184,7 @@ explicit evaluations. Group selection does not uninstall personal skills.
 | Developer environment | `herdr`, `optimize-omo-config`, `orchestrations`, `session-continuity`, `swarm`, `watcher` manage sessions, models and execution rather than product code. |
 | Work outside a repo | `eli10`, `mac-apps`, `messenger`, `moffice`, `notes`, `vaultwarden`, `claude-design`. Use only when the task needs that service or artifact. Never require them for standard delivery. |
 | Measured decisions | `max-eval` also works on non-code outcomes. It stays explicit to avoid unsolicited evaluation or spend. |
+| Skill maintenance | Run `skill-refresh` in the agent-mods checkout. It edits source skills, not installed copies. |
 
 Implementation is a separate question. `eli10`, `finish-pr`, `init`,
 `messenger` and `reorient` ship instructions without their own executable
@@ -232,6 +234,7 @@ column matches `skills/groups.json`.
 | `orchestrations` | auto | operations |
 | `reorient` | auto | core |
 | `session-continuity` | auto | operations |
+| `skill-refresh` | explicit | specialized |
 | `swarm` | explicit | operations |
 | `vaultwarden` | auto | productivity |
 | `watcher` | auto | operations |
