@@ -89,6 +89,7 @@ function mismatches(before, after) {
 }
 
 export function compare(before, after, { minGain, invariant, higher = false }) {
+  if (before.kind === "waits" || after.kind === "waits") throw new UsageError("waits reports are not benchmark samples");
   const reasons = mismatches(before, after);
   if (reasons[0] === "different-kind") return { pass: false, reasons };
   const b = before.metric ?? before;
@@ -108,6 +109,69 @@ export function compare(before, after, { minGain, invariant, higher = false }) {
 
 class UsageError extends Error {}
 
+function readTimings(file) {
+  let rows;
+  try {
+    rows = JSON.parse(readFileSync(file === "-" ? 0 : file, "utf8"), (_key, value, context) => {
+      if (typeof value === "number" && !/^[0-9]+$/.test(context.source)) {
+        throw new UsageError("timing numbers must be unsigned decimal integers without fractions or exponents");
+      }
+      return value;
+    });
+  } catch (error) {
+    if (error instanceof SyntaxError) throw new UsageError("invalid timings JSON");
+    if (error.code) throw new UsageError(`cannot read timings (${error.code})`);
+    throw error;
+  }
+  if (!Array.isArray(rows) || !rows.length) throw new UsageError("expected a nonempty array of tool timings");
+  for (const [i, row] of rows.entries()) {
+    const { run, tool, startMs, endMs } = row ?? {};
+    if (![run, startMs, endMs].every((v) => Number.isSafeInteger(v) && v >= 0) || endMs < startMs ||
+        typeof tool !== "string" || !/^[a-zA-Z0-9._-]{1,64}$/.test(tool) || Object.keys(row).length !== 4) {
+      throw new UsageError(`timing ${i + 1}: expected only run, tool, startMs and endMs with a valid label and interval`);
+    }
+  }
+  return rows;
+}
+
+function waits(rows) {
+  const runs = new Map();
+  const tools = new Map();
+  let callMs = 0;
+  for (const row of rows) {
+    const { run, tool, startMs, endMs } = row;
+    if (!runs.has(run)) runs.set(run, []);
+    runs.get(run).push({ at: startMs, row, start: true }, { at: endMs, row, start: false });
+    if (!tools.has(tool)) tools.set(tool, { tool, calls: 0, callMs: 0, soloMs: 0 });
+    const entry = tools.get(tool);
+    entry.calls++;
+    entry.callMs += endMs - startMs;
+    callMs += endMs - startMs;
+  }
+  if (!Number.isSafeInteger(callMs)) throw new UsageError("total call time exceeds safe integer precision");
+
+  let busyMs = 0;
+  let overlapMs = 0;
+  for (const events of runs.values()) {
+    const active = new Set();
+    let previous = 0;
+    for (const { at, row, start } of events.sort((a, b) => a.at - b.at)) {
+      const elapsed = at - previous;
+      if (active.size) busyMs += elapsed;
+      if (active.size > 1) overlapMs += elapsed;
+      if (active.size === 1) {
+        const [only] = active;
+        tools.get(only.tool).soloMs += elapsed;
+      }
+      if (start) active.add(row);
+      else active.delete(row);
+      previous = at;
+    }
+  }
+  const ranked = [...tools.values()].sort((a, b) => b.soloMs - a.soloMs || a.tool.localeCompare(b.tool, "en"));
+  return { kind: "waits", runs: runs.size, calls: rows.length, callMs, busyMs, overlapMs, tools: ranked };
+}
+
 function main(argv) {
   let parsed;
   try {
@@ -125,6 +189,11 @@ function main(argv) {
     if (o.out) writeFileSync(o.out, text);
     else process.stdout.write(text);
   };
+  if (command === "waits") {
+    if (files.length !== 1 || Object.keys(o).length) throw new UsageError("waits needs timings.json or - and no options");
+    emit(waits(readTimings(files[0])));
+    return 0;
+  }
   if (command === "compare") {
     const minGain = Number(o["min-gain"]);
     if (files.length !== 2 || !(minGain >= 1)) throw new UsageError("compare needs before.json after.json --min-gain <x >= 1>");
