@@ -6,13 +6,13 @@
 //   node orch.mjs categories [--config <omo.jsonc>]
 //   node orch.mjs place [--exclude <runner,...>] [--runners <config.json>] [--metrics <file>] [--json]
 //   node orch.mjs status --run <dir> [--wait] [--timeout <seconds>]
-//   node orch.mjs collect --run <dir> --job <id> [--apply] [--release]
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { cpus, freemem, loadavg, tmpdir, totalmem } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpus, freemem, homedir, loadavg, tmpdir, totalmem } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 import { canonicalConfig, categoryName, modelConfigPath, runnerConfigPath } from "./config.mjs";
-import { runnerArgs, runnerModel, runnerSetup } from "./runner-policy.mjs";
+import { probeFleet, runnerArgs, runnerModel, runnerSetup } from "./runner-policy.mjs";
 
 // The models allowed to orchestrate. Matched on the model id after its provider prefix and before a
 // ":<thinking>" suffix, as a whole word, so "claude-fable-5-1" and "cpa/gpt-6.3-astra:high" pass while
@@ -26,17 +26,20 @@ const DEFAULT_CATEGORY = "unspecified-low";
 // Started from a git hook or alias, GIT_DIR and GIT_WORK_TREE may name another repository than --cwd's.
 for (const key of Object.keys(process.env)) if (/^GIT_(?:DIR|WORK_TREE|INDEX_FILE|PREFIX|COMMON_DIR|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE)$/.test(key)) delete process.env[key];
 
-const fail = (code, message) => {
-  process.stderr.write(`${message}\n`);
-  process.exit(code);
-};
+class Failure extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+}
+const fail = (code, message) => { throw new Failure(code, message); };
 
 function flags(args) {
   const out = { _: [] };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (!a.startsWith("--")) out._.push(a);
-    else if (["--dry-run", "--wait", "--json", "--apply", "--release"].includes(a)) out[a.slice(2)] = true;
+    else if (["--dry-run", "--wait", "--json", "--apply", "--release", "--reject"].includes(a)) out[a.slice(2)] = true;
     else if (i + 1 < args.length) out[a.slice(2)] = args[++i];
     else fail(2, `${a} needs a value`);
   }
@@ -146,7 +149,6 @@ function ownPlace() {
 
 const RUN_ID = /^[a-z0-9][a-z0-9-]{0,47}$/;
 const BLOCKED_MCPS = { mcpServers: { _ast_grep: { enabled: false }, context7: { enabled: false }, grep_app: { enabled: false } } };
-// Run on the runner as: sh -c SANDBOX orch <job dir> <omo args...>. The same isolation omo-mods runner jobs use.
 // umask 077: OmO refuses credential files reached through group- or world-writable folders.
 const SANDBOX = `set -eu
 umask 077
@@ -160,7 +162,7 @@ mkdir -p "$agent" "$job/tmp" "$job/sessions"
 printf '%s\\n' '{"memory":{"enabled":false},"enabled_skills":[],"telemetry":{"enabled":false}}' > "$home/.omo/omo.json"
 if [ -d "$real/.omo/agent/bin" ]; then ln -s "$real/.omo/agent/bin" "$agent/bin"; fi
 printf '%s\\n' '${JSON.stringify(BLOCKED_MCPS)}' > "$agent/mcp.json"
-export PATH="$real/.bun/bin:$real/.local/bin:$PATH"
+export PATH="$real/.local/bin:$real/.bun/bin:$PATH"
 ${runnerSetup}
 export HOME="$home" TMPDIR="$job/tmp" XDG_CONFIG_HOME="$home/.config" XDG_CACHE_HOME="$home/.cache" XDG_DATA_HOME="$home/.local/share" XDG_STATE_HOME="$home/.local/state"
 export OMO_HOME="$home/.omo" OMO_MEMORY_HOME="$home/.omo/memory" DO_NOT_TRACK=1
@@ -175,31 +177,83 @@ function runnerConfig(f) {
     const c = JSON.parse(readFileSync(path, "utf8"));
     const all = Array.isArray(c.runners) ? c.runners : [];
     const computeOnly = new Set(all.filter((r) => r.computeVia).map((r) => r.name));
+    for (const r of all) if (!computeOnly.has(r.name)) validateRoute(r.name, r.hcVia);
     return { path, runners: all.filter((r) => !computeOnly.has(r.name)), computeOnly, heavy: c.heavy ?? {} };
   } catch (error) {
     fail(2, `cannot read ${path}: ${error.message}`);
   }
 }
 
-const sshTarget = (r) => r.host ?? (r.user && r.ip ? `${r.user}@${r.ip}` : (r.ip ?? r.name));
+const registrationTarget = (r) => r.host ?? (r.user && r.ip ? `${r.user}@${r.ip}` : (r.ip ?? r.name));
 
-function onMachine(machine, argv, { input, timeout = 120 } = {}) {
-  const r = spawnSync("hc", ["exec", "--on", machine, "--timeout", String(timeout), ...(input !== undefined ? ["--stdin"] : []), "--", ...argv], { input, encoding: "utf8", timeout: (timeout + 30) * 1000, maxBuffer: 1 << 30 });
-  if (r.error?.code === "ENOENT") fail(3, "hc is not available here: run this job on this computer instead");
-  return { code: r.status ?? 1, out: r.stdout ?? "", err: (r.stderr ?? String(r.error ?? "")).trim() };
+function duplicateRunners(runners) {
+  const owners = new Map();
+  const duplicates = new Set();
+  for (const runner of runners) {
+    const addresses = [registrationTarget(runner), runner.ip].filter(Boolean)
+      .map(s => s.trim().split("@").pop().toLowerCase().replace(/\.$/, ""));
+    for (const key of new Set([`name:${runner.name}`, ...addresses.map(s => `host:${s}`)])) {
+      const owner = owners.get(key);
+      if (owner !== undefined) {
+        duplicates.add(owner);
+        duplicates.add(runner.name);
+      } else owners.set(key, runner.name);
+    }
+  }
+  return duplicates;
 }
 
-const must = (r, what) => (r.code === 0 ? r.out : fail(4, `${what} failed: ${r.err || r.out.trim() || `exit ${r.code}`}`));
+function validateRoute(machine, via) {
+  const valid = (value) => typeof value === "string" && /^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(value);
+  if (!valid(machine) || (via !== undefined && (!valid(via) || via === machine))) fail(2, "invalid hc machine or hcVia gateway");
+}
+
+function execArgs({ machine, hcVia }, argv, { timeout = 120, input } = {}) {
+  validateRoute(machine, hcVia);
+  const hop = (name) => ["exec", "--on", name, "--timeout", String(timeout), ...(input !== undefined ? ["-i"] : []), "--"];
+  return [...(hcVia ? [...hop(hcVia), "hc"] : []), ...hop(machine), ...argv];
+}
+
+function execute([file, ...args], { input, timeout = 120 } = {}) {
+  const r = spawnSync(file, args, { input, timeout: (timeout + 10) * 1000, maxBuffer: 8 * 1024 * 1024 });
+  if (!r.pid && ["ENOENT", "EACCES"].includes(r.error?.code)) fail(3, `${file} is not available here`);
+  if (r.error?.code === "ENOBUFS" || r.stderr?.includes("[hc] output cut:")) fail(4, "incomplete hc output (8 MiB limit)");
+  if (r.error || r.status !== 0) fail(4, `${file} failed (${r.error?.code ?? r.status ?? r.signal})`);
+  return r.stdout;
+}
+
+const onMachine = (route, argv, options) => execute(["hc", ...execArgs(route, argv, options)], options);
+
+function sendFile(l, name, bytes) {
+  const size = 4 * 1024 * 1024;
+  const path = `${l.remoteDir}/${name}`;
+  for (let offset = 0; offset < Math.max(1, bytes.length); offset += size) {
+    const input = bytes.subarray(offset, offset + size);
+    const write = `umask 077 && cat ${offset ? ">>" : ">"} "$0" && test "$(wc -c < "$0")" -eq "$1"`;
+    onMachine(l, ["sh", "-c", write, path, String(offset + input.length)], { input });
+  }
+}
+
+function receive(l, command, timeout) {
+  const trailer = randomUUID();
+  const bytes = onMachine(l, ["sh", "-c", `${command} && printf %s "$2"`, l.remoteDir, l.base ?? "", trailer], { timeout });
+  if (bytes.subarray(-trailer.length).toString() !== trailer) fail(4, "incomplete hc output (8 MiB limit); sandbox retained");
+  return bytes.subarray(0, -trailer.length);
+}
+
+function controller({ hcVia }, argv, timeout = 30) {
+  return hcVia ? ["hc", ...execArgs({ machine: hcVia }, argv, { timeout })] : argv;
+}
 
 // Herdr reaches a runner as an hc machine; add it the first time a job goes there.
 function ensureMachine(runner) {
-  const ls = spawnSync("hc", ["machine", "ls", "--json"], { encoding: "utf8", timeout: 20000 });
-  if (ls.error?.code === "ENOENT") fail(3, "hc is not available here: run this job on this computer instead");
-  const machine = (JSON.parse(ls.stdout || "{}").machines ?? []).find((m) => m.name === runner.name);
-  if (machine && machine.state !== "connected") fail(4, `machine ${runner.name} is ${machine.state}${machine.why ? `: ${machine.why}` : ""}; pick another runner`);
+  const ls = JSON.parse(execute(controller(runner, ["hc", "machine", "ls", "--json"]), { timeout: 30 }));
+  if (!Array.isArray(ls.machines)) fail(4, "invalid hc machine list");
+  const machine = ls.machines.find((m) => m.name === runner.name);
+  if (machine && machine.state !== "connected") fail(4, `machine ${runner.name} is not connected`);
   if (machine) return;
-  const add = spawnSync("hc", ["machine", "add", sshTarget(runner), "--name", runner.name], { input: "", encoding: "utf8", timeout: 120000 });
-  if (add.status !== 0) fail(4, `hc machine add ${sshTarget(runner)} failed: ${(add.stderr || add.stdout).trim()}; if its hc is too old, the person can run \`hc machine update ${runner.name}\``);
+  if (runner.hcVia) fail(4, `missing machine ${runner.name} on ${runner.hcVia}; register it there before launch`);
+  execute(["hc", "machine", "add", registrationTarget(runner), "--name", runner.name]);
 }
 
 // A git runner for the repository holding cwd, including a bare repository with a separate work tree.
@@ -241,6 +295,67 @@ function snapshot(cwd, job, bundle) {
 
 const childTask = (report) => `Do the job in the attached brief. When it is finished, write ${report}; its first line must be STATUS: done, STATUS: blocked or STATUS: failed.`;
 
+function claimPaths(machine) {
+  const root = join(homedir(), ".omo", "orchestrations", "claims");
+  return [join(root, `@${createHash("sha256").update(machine).digest("hex")}.claim`), join(root, `${encodeURIComponent(machine)}.claim`)];
+}
+
+function claimWorker(machine, job) {
+  const [path, legacy] = claimPaths(machine);
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  if (existsSync(legacy) && readdirSync(legacy).length) fail(2, `${machine} already has a job at ${legacy}`);
+  const draft = mkdtempSync(join(dirname(path), ".draft-"));
+  const token = randomUUID();
+  try {
+    writeFileSync(join(draft, token), JSON.stringify({ worker: machine, job, token, claimedAt: new Date().toISOString() }), { mode: 0o600 });
+    renameSync(draft, path);
+    return token;
+  } catch (error) {
+    if (existsSync(path)) fail(2, `${machine} already has a job at ${path}`);
+    throw error;
+  } finally {
+    rmSync(draft, { recursive: true, force: true });
+  }
+}
+
+function checkClaim(l, dir, release = false) {
+  if (!Object.hasOwn(l, "claim")) return;
+  if (typeof l.claim !== "string" || !/^[a-f0-9-]{36}$/.test(l.claim)) fail(4, "invalid claim token");
+  for (const path of claimPaths(l.machine)) {
+    const file = join(path, l.claim);
+    if (!existsSync(file)) continue;
+    const owner = JSON.parse(readFileSync(file, "utf8"));
+    if (owner.worker !== l.machine || realpathSync(owner.job) !== realpathSync(dir) || (Object.hasOwn(owner, "token") && owner.token !== l.claim)) fail(4, "worker claim changed");
+    if (release) {
+      rmSync(file);
+      try { rmdirSync(path); } catch (error) {
+        if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(error.code)) throw error;
+      }
+    }
+    return;
+  }
+  if (!l.sandboxDeleted) fail(4, "missing worker claim; leaving sandbox intact");
+}
+
+function saveFile(path, data) {
+  const draft = `${path}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(draft, data, { mode: 0o600 });
+    renameSync(draft, path);
+  } finally {
+    rmSync(draft, { force: true });
+  }
+}
+
+function checkSandbox(remote) {
+  if (!/^\/.+\/orch\/[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/.test(remote) || remote.split("/").includes("..")) fail(4, "refusing unexpected sandbox path");
+}
+
+function deleteSandbox(l) {
+  checkSandbox(l.remoteDir);
+  onMachine(l, ["sh", "-c", 'rm -rf -- "$0" && test ! -e "$0" && test ! -L "$0" && { rmdir "${0%/*}" 2>/dev/null && rmdir "${0%/*/*}" 2>/dev/null; true; }', l.remoteDir]);
+}
+
 function launchRunner(f, { dir, brief }) {
   if (f.model !== undefined || (f.category !== undefined && f.category !== "runner")) {
     fail(2, "--where runner uses only --category runner; omit --model and other categories");
@@ -253,33 +368,69 @@ function launchRunner(f, { dir, brief }) {
   if (config.computeOnly.has(f.to)) fail(2, `${f.to} is compute-only (computeVia): run commands there with compute.mjs; no AI job can launch on it`);
   const runner = config.runners.find((r) => r.name === f.to);
   if (!runner) fail(2, `no runner ${f.to} in ${config.path}; known: ${config.runners.map((r) => r.name).join(", ") || "none"}`);
+  if (duplicateRunners(config.runners).has(runner.name)) fail(2, "duplicate runner name, host or IP");
   const cwd = resolve(f.cwd ?? process.cwd());
   const name = `orch-${f.job}`;
   // A second launch would empty the folder a live child is still writing to.
-  const previous = join(dir, "launch.json");
-  if (existsSync(previous) && !JSON.parse(readFileSync(previous, "utf8")).released) fail(2, `${f.job} is already running on a runner; collect --release it first, or re-brief as a new job id`);
+  const path = join(dir, "launch.json");
+  const previous = existsSync(path) ? readFileSync(path) : undefined;
+  if (previous && !JSON.parse(previous).released) fail(2, `${f.job} is already running on a runner; collect --release it first, or re-brief as a new job id`);
   const space = (remote) => ({
     name: `${name} @ ${runner.name}`, machine: runner.name, folder: `${remote}/work`, focus: false,
     argv: ["sh", "-c", SANDBOX, "orch", remote, ...runnerArgs, `@${remote}/brief.md`, childTask(`${remote}/report.md`)],
   });
-  if (f["dry-run"]) return console.log(JSON.stringify({ argv: ["herdr-app", "do", "space.new", JSON.stringify(space(`<runner home>/orch/${runId}/${f.job}`))] }));
-  ensureMachine(runner);
-  const home = must(onMachine(runner.name, ["sh", "-c", 'printf %s "$HOME"']), `read ${runner.name}'s home`).trim();
-  if (!home.startsWith("/")) fail(4, `${runner.name} reported home ${JSON.stringify(home)}`);
-  const remote = `${home}/orch/${runId}/${f.job}`;
-  const scratch = mkdtempSync(join(tmpdir(), "orch-bundle-"));
+  const open = (remote) => controller(runner, ["herdr-app", "do", "space.new", JSON.stringify(space(remote))]);
+  if (f["dry-run"]) return console.log(JSON.stringify({ argv: open(`<runner home>/orch/${runId}/${f.job}`) }));
+  const l = { where: "runner", machine: runner.name, hcVia: runner.hcVia, model, category: "runner", name, cwd, claim: claimWorker(runner.name, dir) };
+  let scratch, attempted = false;
+  const archives = [];
   try {
+    ensureMachine(runner);
+    const home = onMachine(l, ["sh", "-c", 'printf %s "$HOME"']).toString().trim();
+    const remote = `${home}/orch/${runId}/${f.job}`;
+    checkSandbox(remote);
+    scratch = mkdtempSync(join(tmpdir(), "orch-bundle-"));
     const bundle = join(scratch, "src.bundle");
     const { commit, ref } = snapshot(cwd, f.job, bundle);
     // Private folders: OmO refuses credentials reached through a group- or world-writable folder.
-    must(onMachine(runner.name, ["sh", "-c", 'umask 077 && rm -rf "$0" && mkdir -p "$0" && chmod 700 "${0%/*/*}" "${0%/*}" && cat > "$0/src.bundle"', remote], { input: readFileSync(bundle) }), "send the repository");
-    must(onMachine(runner.name, ["sh", "-c", 'cd "$0" && git init -q work && git -C work fetch -q ../src.bundle "$1:refs/heads/orch" && git -C work checkout -q orch && rm src.bundle', remote, ref]), "unpack the repository");
-    must(onMachine(runner.name, ["sh", "-c", 'cat > "$0/brief.md"', remote], { input: readFileSync(brief) }), "send the brief");
-    const result = herdr(["do", "space.new", JSON.stringify(space(remote))]).trim();
-    writeFileSync(join(dir, "launch.json"), `${JSON.stringify({ where: "runner", machine: runner.name, remoteDir: remote, base: commit, model, category: "runner", name, cwd, startedAt: new Date().toISOString(), herdr: result }, null, 2)}\n`);
+    onMachine(l, ["sh", "-c", 'umask 077 && mkdir -p "${0%/*}" && chmod 700 "${0%/*/*}" "${0%/*}" && mkdir "$0"', remote]);
+    l.remoteDir = remote;
+    sendFile(l, "src.bundle", readFileSync(bundle));
+    onMachine(l, ["sh", "-c", 'cd "$0" && git init -q work && git -C work fetch -q ../src.bundle "$1:refs/heads/orch" && git -C work checkout -q orch && rm src.bundle', remote, ref]);
+    sendFile(l, "brief.md", readFileSync(brief));
+    const id = randomUUID();
+    if (previous) for (const [stem, ext] of [["changes", "patch"], ["report", "md"]]) {
+      const old = join(dir, `${stem}.${ext}`);
+      if (!existsSync(old)) continue;
+      const backup = join(dir, `${stem}-${id}.${ext}`);
+      renameSync(old, backup);
+      archives.push({ old, backup });
+    }
+    l.base = commit;
+    l.startedAt = new Date().toISOString();
+    saveFile(path, JSON.stringify({ ...l, starting: true }, null, 2));
+    attempted = true;
+    l.herdr = execute(open(remote), { timeout: 30 }).toString().trim();
+    if (!JSON.parse(l.herdr)?.terminal) fail(4, "missing Herdr terminal receipt");
+    saveFile(path, JSON.stringify(l, null, 2));
     console.log(`LAUNCHED ${f.job} on ${runner.name} as ${name} on ${model}; Herdr space "${name} @ ${runner.name}"`);
+  } catch (error) {
+    if (attempted && error.code !== 3) fail(4, `CLAIM_KEPT ${runner.name}: a child may have started; reconcile before retrying`);
+    if (l.remoteDir) {
+      try { deleteSandbox(l); } catch (cleanup) {
+        if (!(cleanup instanceof Failure)) throw cleanup;
+        fail(4, `CLAIM_KEPT ${runner.name}: could not confirm cleanup of ${l.remoteDir}`);
+      }
+    }
+    for (const { old, backup } of archives) renameSync(backup, old);
+    if (attempted) {
+      if (previous) saveFile(path, previous);
+      else rmSync(path);
+    }
+    checkClaim(l, dir, true);
+    throw error;
   } finally {
-    rmSync(scratch, { recursive: true, force: true });
+    if (scratch) rmSync(scratch, { recursive: true, force: true });
   }
 }
 
@@ -298,48 +449,83 @@ function mirrorRunnerReports(run) {
     let l;
     try { l = JSON.parse(readFileSync(lp, "utf8")); } catch { continue; }
     if (l.where !== "runner" || l.released) continue;
-    const r = spawnSync("hc", ["exec", "--on", l.machine, "--timeout", "20", "--", "cat", `${l.remoteDir}/report.md`], { encoding: "utf8", timeout: 40000 });
-    const local = join(run, e.name, "report.md");
-    if (r.status === 0 && r.stdout && (!existsSync(local) || readFileSync(local, "utf8") !== r.stdout)) writeFileSync(local, r.stdout);
+    try {
+      const report = receive(l, 'cat "$0/report.md"', 20);
+      const local = join(run, e.name, "report.md");
+      if (report.length && (!existsSync(local) || !readFileSync(local).equals(report))) saveFile(local, report);
+    } catch (error) {
+      if (!(error instanceof Failure)) throw error;
+      if (error.message.startsWith("incomplete hc output")) console.error(`${e.name}: ${error.message}; report not mirrored`);
+    }
   }
 }
 
 function collect(f) {
   if (!f.run || !JOB_ID.test(f.job ?? "")) fail(2, "--run and --job are required");
+  if (f.reject && (!f.release || f.apply)) fail(2, "--reject requires --release without --apply");
   const { path, launch: l } = readLaunch(f.run, f.job);
   if (l.where !== "runner") return console.log(`LOCAL ${f.job}: its changes are already in ${l.cwd}`);
-  const patchPath = join(resolve(f.run), f.job, "changes.patch");
-  if (!l.released) {
-    const patch = must(onMachine(l.machine, ["sh", "-c", 'cd "$0/work" && git add -A && git diff --cached --binary "$1"', l.remoteDir, l.base], { timeout: 300 }), "read the job's changes");
-    writeFileSync(patchPath, patch);
+  const dir = dirname(path);
+  const patchPath = join(dir, "changes.patch");
+  const checkpoint = (fields) => saveFile(path, JSON.stringify(Object.assign(l, fields), null, 2));
+  const releasing = f.release && !l.released;
+  const refresh = () => {
+    const patch = receive(l, 'cd "$0/work" && git add -A && git diff --cached --binary "$1"', 300);
+    const old = existsSync(patchPath) && readFileSync(patchPath);
+    if (old && old.equals(patch)) return;
+    if (old) saveFile(join(dir, `changes-${randomUUID()}.patch`), old);
+    saveFile(patchPath, patch);
+    if (old) fail(5, `PATCH ${patchPath} changed; previous version archived, review again`);
+  };
+  let placed;
+  if (releasing) {
+    validateRoute(l.machine, l.hcVia);
+    checkSandbox(l.remoteDir);
+    checkClaim(l, dir);
+    if (l.starting || !l.herdr) fail(4, "CLAIM_KEPT: no verified launch receipt; recover without --release");
+    placed = JSON.parse(l.herdr);
+    if (!placed?.terminal) fail(4, "CLAIM_KEPT: missing terminal");
+    if (l.cleanupReady && f.apply && !l.applied) fail(2, "retry cleanup with --release alone");
+  }
+  if (!l.released && !l.cleanupReady) refresh();
+  if (releasing && !l.childEnded) {
+    execute(controller(l, ["hc", "kill", placed.terminal]), { timeout: 30 });
+    checkpoint({ childEnded: true });
+    refresh();
   }
   if (!existsSync(patchPath)) fail(2, `${f.job} was released without a collected patch`);
   const patch = readFileSync(patchPath, "utf8");
   const files = [...patch.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]);
-  if (files.length === 0) console.log(`EMPTY ${f.job}: the job changed no files`);
+  if (releasing && l.cleanupReady) console.log(`RESUMING ${f.job}: cleanup only`);
+  else if (f.reject) console.log(`REJECTED ${f.job}: saved ${patchPath}`);
+  else if (patch.length === 0) console.log(`EMPTY ${f.job}: the job changed no files`);
   else {
     // git apply resolves the patch's paths against the process's directory, even with --work-tree.
     const { base, root } = repo(l.cwd);
     const check = spawnSync("git", [...base, "apply", "--check", patchPath], { cwd: root, encoding: "utf8" });
     if (check.status !== 0) fail(5, `PATCH ${patchPath} (${files.join(", ")}) does not apply to ${l.cwd}: ${check.stderr.trim()}`);
     if (f.apply) {
+      if (!l.released && !releasing) fail(2, "use --apply --release to verify the final patch");
+      if (releasing) checkClaim(l, dir);
       const applied = spawnSync("git", [...base, "apply", patchPath], { cwd: root, encoding: "utf8" });
       if (applied.status !== 0) fail(5, `git apply ${patchPath} failed: ${applied.stderr.trim()}`);
       console.log(`APPLIED ${f.job}: ${files.join(", ")}`);
     } else console.log(`PATCH ${patchPath} applies cleanly: ${files.join(", ")}`);
   }
-  if (f.release && !l.released) {
-    // Only ever a folder this script made: <home>/orch/<run>/<job>.
-    if (!/^\/.+\/orch\/[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/.test(l.remoteDir)) fail(4, `refusing to delete unexpected path ${l.remoteDir}`);
-    // End the child first: an OmO session stays open after its task, and a live one keeps writing into the folder.
-    let placed = {};
-    try { placed = JSON.parse(l.herdr); } catch {}
-    if (placed.terminal) spawnSync("hc", ["kill", placed.terminal], { timeout: 30000 });
-    if (placed.space) spawnSync("herdr-app", ["do", "space.close", JSON.stringify({ id: placed.space, confirmed: true })], { timeout: 30000 });
-    const spaceId = placed.space;
-    must(onMachine(l.machine, ["sh", "-c", 'rm -rf -- "$0" && { rmdir "${0%/*}" 2>/dev/null && rmdir "${0%/*/*}" 2>/dev/null; true; }', l.remoteDir]), `delete ${l.remoteDir} on ${l.machine}`);
-    writeFileSync(path, `${JSON.stringify({ ...l, released: new Date().toISOString() }, null, 2)}\n`);
-    console.log(`RELEASED ${f.job}: deleted its sandbox on ${l.machine}${spaceId ? " and closed its Herdr space" : ""}`);
+  if (releasing) {
+    if (!l.cleanupReady) checkpoint({ cleanupReady: true, applied: Boolean(f.apply) });
+    if (placed.space && !l.spaceClosed) {
+      execute(controller(l, ["herdr-app", "do", "space.close", JSON.stringify({ id: placed.space, confirmed: true })]), { timeout: 30 });
+      checkpoint({ spaceClosed: true });
+    }
+    if (!l.sandboxDeleted) {
+      checkClaim(l, dir);
+      deleteSandbox(l);
+      checkpoint({ sandboxDeleted: true });
+    }
+    checkClaim(l, dir, true);
+    checkpoint({ released: new Date().toISOString() });
+    console.log(`RELEASED ${f.job}: deleted its sandbox on ${l.machine}${placed.space ? " and closed its Herdr space" : ""}`);
   }
 }
 
@@ -364,29 +550,59 @@ function localMetrics() {
 // Runners are often containers (Proxmox LXC), where /proc/loadavg is the whole host's load. The CPU the runner
 // itself uses comes from its cgroup: CPU-microseconds spent over one second = cores busy. Without a cgroup
 // counter, fall back to the load average.
-const PROBE = `nproc; cut -d' ' -f1 /proc/loadavg; awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo; pgrep -fc '[.]bun/bin/omo' || true
+const PROBE = `nproc; cut -d' ' -f1 /proc/loadavg; awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo
+processes=$(ps -eo args=) && [ -n "$processes" ] || exit 1
+printf '%s\\n' "$processes" | awk '
+  $1 ~ /(^|\\/)omo$/ { first = 2 }
+  $1 ~ /(^|\\/)(node|bun)$/ && $2 ~ /(^|\\/)senpi\\/dist\\/bundle\\/cli\\.js$/ { first = 3 }
+  first {
+    if ($first !~ /^(host|daemon|app-server)$/ && $first !~ /^--internal-/ && $first !~ /\\.[cm]?[jt]s$/ && $0 !~ / (--mode +rpc|--print|-p)( |$)/) live++
+    first = 0
+  }
+  END { print live + 0 }' || exit 1
 u() { awk '/^usage_usec/{print $2}' /sys/fs/cgroup/cpu.stat 2>/dev/null; }
-a=$(u); if [ -n "$a" ]; then sleep 1; b=$(u); awk -v a="$a" -v b="$b" 'BEGIN{printf "%.2f\\n", (b-a)/1000000}'; fi`;
+a=$(u); if [ -n "$a" ]; then sleep 1 && b=$(u) && [ -n "$b" ] && awk -v a="$a" -v b="$b" 'BEGIN{if (b<a) exit 1; printf "%.2f\\n", (b-a)/1000000}'; fi`;
+
+function knownCapacity({ cores, busy, availMb, live }) {
+  return Number.isSafeInteger(cores) && cores > 0 && Number.isFinite(busy) && busy >= 0
+    && Number.isFinite(availMb) && availMb >= 0 && Number.isSafeInteger(live) && live >= 0;
+}
+
+function probeCapacity(out) {
+  const fields = out.replace(/\r?\n$/, "").split(/\r?\n/);
+  if (fields.length < 4 || fields.length > 5 || !fields.every(s => /^\d+(?:\.\d+)?$/.test(s)) || !/^\d+$/.test(fields[3])) return;
+  const [cores, load, availMb, live, busy = load] = fields.map(Number);
+  const capacity = { cores, busy, availMb, live };
+  if (Number.isFinite(load) && knownCapacity(capacity)) return capacity;
+}
 
 function probeRunner(r) {
   return new Promise((done) => {
-    const p = spawn("ssh", ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5", sshTarget(r), PROBE], { stdio: ["ignore", "pipe", "pipe"] });
+    const args = execArgs({ machine: r.name, hcVia: r.hcVia }, ["sh", "-c", PROBE], { timeout: 10 });
+    const p = spawn("hc", args, { stdio: ["ignore", "pipe", "pipe"] });
+    p.once("error", (error) => done({ name: r.name, up: false, error: error.code ?? "hc failed" }));
     let out = "", err = "";
     p.stdout.on("data", (d) => (out += d));
     p.stderr.on("data", (d) => (err += d));
     const timer = setTimeout(() => p.kill(), 12000);
     p.on("close", (code) => {
       clearTimeout(timer);
-      const [cores, load, availMb, live, cpu] = out.trim().split("\n").map(Number);
-      if (code !== 0 || !Number.isFinite(availMb)) done({ name: r.name, up: false, error: err.trim().split("\n").pop() || `exit ${code}` });
-      else done({ name: r.name, up: true, cores, busy: Number.isFinite(cpu) ? cpu : load, availMb, live: live || 0 });
+      const capacity = probeCapacity(out);
+      if (code !== 0 || err.includes("[hc] output cut:") || !capacity) done({ name: r.name, up: false, error: code === 0 ? "incomplete hc probe" : `hc exit ${code}` });
+      else done({ name: r.name, up: true, ...capacity });
     });
   });
 }
 
 async function place(f) {
   const config = runnerConfig(f);
-  const metrics = f.metrics ? JSON.parse(readFileSync(resolve(f.metrics), "utf8")) : { local: localMetrics(), runners: await Promise.all(config.runners.map(probeRunner)) };
+  const duplicates = duplicateRunners(config.runners);
+  const metrics = f.metrics ? JSON.parse(readFileSync(resolve(f.metrics), "utf8")) : {
+    local: localMetrics(),
+    runners: await probeFleet(config.runners, r => duplicates.has(r.name)
+      ? { name: r.name, up: false, error: "duplicate runner name, host or IP" }
+      : probeRunner(r)),
+  };
   const limit = Number(config.heavy.maxParallelLocal ?? 3);
   metrics.runners = metrics.runners.filter((r) => !config.computeOnly.has(r.name));
   const l = metrics.local;
@@ -395,7 +611,14 @@ async function place(f) {
   if (l.freePct !== undefined && l.freePct < 20) busy.push(`${l.freePct}% memory free`);
   if (l.working >= limit) busy.push(`${l.working} OmO sessions working (limit ${limit})`);
   const exclude = new Set(String(f.exclude ?? "").split(",").filter(Boolean));
-  const why = (r) => (!r.up ? `down: ${r.error}` : exclude.has(r.name) ? "already has a job this wave" : r.busy > r.cores * 0.8 ? "CPU over 80% busy" : r.availMb < 2048 ? "under 2048 MiB free" : "");
+  const why = (r) => {
+    if (duplicates.has(r.name)) return "duplicate runner name, host or IP";
+    if (r.up !== true || r.error) return `down: ${r.error}`;
+    if (!knownCapacity(r)) return "incomplete runner metrics";
+    if (exclude.has(r.name)) return "already has a job this wave";
+    if (r.busy > r.cores * 0.8) return "CPU over 80% busy";
+    return r.availMb < 2048 ? "under 2048 MiB free" : "";
+  };
   const fit = metrics.runners.filter((r) => !why(r)).sort((a, b) => a.live - b.live || a.busy / a.cores - b.busy / b.cores || b.availMb - a.availMb);
   const choice = busy.length === 0 ? { where: "host" } : fit[0] ? { where: "runner", runner: fit[0].name } : { where: "host", note: metrics.runners.length ? "no runner has room" : "no runners configured" };
   if (f.json) return console.log(JSON.stringify({ ...metrics, busy, choice }));
@@ -516,12 +739,20 @@ async function status(f) {
   }
 }
 
-const [command, ...rest] = process.argv.slice(2);
-const f = flags(rest);
-if (command === "gate") gate(f);
-else if (command === "categories") categories(f);
-else if (command === "place") await place(f);
-else if (command === "launch") launch(f);
-else if (command === "status") await status(f);
-else if (command === "collect") collect(f);
-else fail(2, "usage: orch.mjs gate|categories|place|launch|status|collect (see the header of this file)");
+async function main([command, ...rest]) {
+  const f = flags(rest);
+  if (command === "gate") gate(f);
+  else if (command === "categories") categories(f);
+  else if (command === "place") await place(f);
+  else if (command === "launch") launch(f);
+  else if (command === "status") await status(f);
+  else if (command === "collect") collect(f);
+  else fail(2, "usage: orch.mjs gate|categories|place|launch|status|collect (see the header of this file)");
+}
+
+try {
+  await main(process.argv.slice(2));
+} catch (error) {
+  console.error(error instanceof Failure ? error.message : `orchestration failed: ${error.code ?? error.name}`);
+  process.exitCode = error instanceof Failure ? error.code : 4;
+}

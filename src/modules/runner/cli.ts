@@ -1,30 +1,38 @@
 import { join } from "node:path";
 import { extensionDataDir, resolveAgentDir } from "../../shared/paths.ts";
-import { assertDispatchable, configPath, DEFAULT_CONFIG, findRunner, type Provider, readRunnerConfig, remoteOmo, type RunnerConfig, type RunnerEntry, userHome, writeRunnerConfig } from "./config.ts";
+import { assertDispatchable, configPath, findRunner, readRunnerConfig, RUNNER_DISABLED, type RunnerConfig, type RunnerEntry, userHome } from "./config.ts";
 import { writeStatusCache } from "./handoffs.ts";
+import { decideDelivery } from "./delivery.ts";
 import { collectJob } from "./jobs.ts";
 import { jumpToSession, resumeOnRunner, runOnRunner, spacesPath } from "./launch.ts";
-import { describeRunnerPolicy, runnerPolicy } from "./policy.ts";
-import { type Exec, defaultExec, probeAll, probeRunner, rankRunners, type RunnerStatus, ssh } from "./remote.ts";
-import { quoteRemotePath } from "../../shared/shell.ts";
+import { describeRunnerPolicy } from "./policy.ts";
+import { type Exec, defaultExec, probeAll, rankRunners, type RunnerStatus } from "./remote.ts";
+import { runRunnerSetup } from "./setup.ts";
 import { pullRepo, pushRepo, quote } from "./sync.ts";
 import { switcherPane, type SwitchRow } from "./switch.ts";
 
-export const RUNNER_HELP = `omo-mods runner - heavy OmO work on remote runners (config: ${configPath(extensionDataDir(resolveAgentDir()))})
+export const RUNNER_HELP = `agent-mods runner - heavy OmO work on remote runners (config: ${configPath(extensionDataDir(resolveAgentDir()))})
   runner policy                                Show the execution-only worker chain and coordinator responsibilities
   runner status [--json]                       Each runner: reachable, load, memory, omo version, live sessions and their workflow
-  runner run <repo> <prompt...> [--to NAME] [--name LABEL]
-                                               Run one isolated job, verify results locally, then discard its remote files
-  runner resume <repo> <session.jsonl> [--to NAME]
+  runner run <repo> <prompt...> [--to NAME] [--name LABEL] [--check FILE] [--retry-of ID]
+                                               Collect an isolated job; optionally freeze a local evaluator before launch
+  runner verify <repo> --job ID --check FILE   Run that external .mjs evaluator on the exact manually integrated result
+  runner accept <repo> --job ID [--corrections N [--lead-rewrite]]
+                                               Accept verified work; optionally record task-level human intervention
+  runner reopen <repo> --job ID                Record a regression on an accepted result
+  runner outcomes <repo>                       Report attempts, attribution and acceptance metrics as JSON
+  runner resume <repo> <session.jsonl> [--to NAME] [--check FILE] [--retry-of ID]
                                                Continue a transcript in its own sandbox; collect when the session exits
   runner push <repo> [--to NAME]               Sync only (HEAD, unpushed commits, diff, untracked files, .omo/)
   runner pull <repo> --to NAME --job ID        Recover an ended job; retain remote files if verification fails
   runner pull <repo> [--to NAME]               Legacy shared checkout only: bring back .omo/ and stage changes
   runner switch                                Pane: every runner and session; Enter jumps to its space or opens one
+  runner setup wizard                          Choose local only (default), hc worker or an existing PVE guest
+  runner setup connect ssh|pve ALIAS           Register the first trusted hc machine without probing it
   runner setup provider pve|ssh                Write the provider into config-omo-runner.json
-  runner setup add NAME [host=H] [ip=IP] [user=U] [vmid=N] [cores=N] [memGb=N] [computeVia=ALIAS]
+  runner setup add NAME [host=H] [ip=IP] [user=U] [vmid=N] [cores=N] [memGb=N] [hcVia=MACHINE|computeVia=ALIAS]
   runner setup remove NAME | setup show | setup check
-                                               Register, drop, print or verify runners (check = ssh, omo, bun, gh on each)`;
+                                               Register, drop, print or verify runners (check = hc, omo, bun, gh on each)`;
 
 export interface CliDeps {
 	exec?: Exec;
@@ -41,7 +49,7 @@ function flag(argv: string[], name: string): string | undefined {
 function positional(argv: string[]): string[] {
 	const out: string[] = [];
 	for (let i = 0; i < argv.length; i++) {
-		if (argv[i] === "--to" || argv[i] === "--name" || argv[i] === "--job" || argv[i] === "--data-dir") {
+		if (["--to", "--name", "--job", "--data-dir", "--check", "--retry-of", "--corrections"].includes(argv[i] ?? "")) {
 			i++;
 			continue;
 		}
@@ -58,6 +66,10 @@ export function statusLines(statuses: readonly RunnerStatus[], now = Date.now())
 			lines.push(`${s.runner.name}: DOWN${s.error ? ` (${s.error})` : ""}`);
 			continue;
 		}
+		if (s.error) {
+			lines.push(`${s.runner.name}: reachable, status unknown (${s.error})`);
+			continue;
+		}
 		const live = s.sessions.filter((x) => x.live);
 		const work = s.runner.computeVia ? `compute only via ${s.runner.computeVia}` : `${s.omoVersion ?? "omo not found"}, ${live.length} live session${live.length === 1 ? "" : "s"}`;
 		lines.push(`${s.runner.name}: up, load ${s.load1?.toFixed(1) ?? "?"}/${s.cores ?? "?"} cores, ${s.availMb !== undefined ? `${(s.availMb / 1024).toFixed(0)} GB free` : "memory ?"}, ${work}`);
@@ -71,13 +83,14 @@ export function statusLines(statuses: readonly RunnerStatus[], now = Date.now())
 }
 
 async function choose(config: RunnerConfig, to: string | undefined, exec: Exec): Promise<RunnerEntry> {
+	if (!config.runners.length) throw new RangeError(RUNNER_DISABLED);
 	if (to) {
 		const named = findRunner(config, to);
 		assertDispatchable(named);
 		return named;
 	}
 	const runners = config.runners.filter((r) => !r.computeVia);
-	if (runners.length === 0) throw new Error("no runners configured; run `omo-mods runner setup add NAME ...` or read skills/orchestrations/references/runners.md");
+	if (!runners.length) throw new RangeError("Only compute hosts configured; add an OmO worker with `agent-mods runner setup add NAME`.");
 	const ranked = rankRunners(await probeAll(runners, exec));
 	const best = ranked[0];
 	if (!best || !best.up) throw new Error(`no runner reachable (${runners.map((r) => r.name).join(", ")})`);
@@ -93,17 +106,41 @@ export async function runnerCommand(argv: string[], deps: CliDeps = {}): Promise
 	try {
 		const config = readRunnerConfig(path);
 		switch (command) {
+			case "outcomes": {
+				const [repo] = positional(rest);
+				if (!repo) throw new Error("runner outcomes needs <repo>");
+				const { deliveryReport } = await import("../usage/delivery.ts");
+				out(JSON.stringify(deliveryReport(dataDir, repo)));
+				return 0;
+			}
+			case "verify":
+			case "accept":
+			case "reopen": {
+				const [repo] = positional(rest);
+				const id = flag(rest, "--job");
+				if (!repo || !id) throw new Error(`runner ${command} needs <repo> --job ID`);
+				const n = flag(rest, "--corrections");
+				const leadRewrite = rest.includes("--lead-rewrite");
+				if ((leadRewrite || rest.includes("--corrections")) && (command !== "accept" || !n || !/^\d{1,8}$/.test(n))) {
+					throw new Error("Use runner accept with --corrections N [--lead-rewrite]");
+				}
+				const receipt = await decideDelivery(dataDir, repo, id, command, flag(rest, "--check"),
+					n === undefined ? undefined : { corrections: Number(n), leadRewrite });
+				out(JSON.stringify(receipt));
+				return receipt.state === "verified" || receipt.state === "accepted" || receipt.state === "reopened" ? 0 : 1;
+			}
 			case "policy": {
 				out(await describeRunnerPolicy());
 				return 0;
 			}
 			case "status": {
-				const statuses = await probeAll(config.runners, exec, Date.now, path);
-				if (statuses.length > 0) writeStatusCache(dataDir, statuses);
+				const observed = await probeAll(config.runners, exec, Date.now, path);
+				const statuses = observed.length ? writeStatusCache(dataDir, observed) : observed;
+				if (statuses.length !== observed.length) throw new Error("Runner configuration changed during the probe; refresh status");
 				if (argv.includes("--json")) out(JSON.stringify(statuses, null, 2));
-				else if (statuses.length === 0) out(`no runners configured in ${path}`);
+				else if (statuses.length === 0) out(RUNNER_DISABLED);
 				else out(statusLines(statuses).join("\n"));
-				return statuses.every((s) => s.up) ? 0 : 1;
+				return statuses.every((s) => s.up && !s.error) ? 0 : 1;
 			}
 			case "run": {
 				const [repo, ...words] = positional(rest);
@@ -114,9 +151,10 @@ export async function runnerCommand(argv: string[], deps: CliDeps = {}): Promise
 				}
 				const runner = await choose(config, flag(rest, "--to"), exec);
 				const name = flag(rest, "--name");
-				const result = await runOnRunner({ repo, prompt, runner, ...(name ? { name } : {}), exec, log: out, spaces: spacesPath(dataDir) });
+				const result = await runOnRunner({ repo, prompt, runner, ...(name ? { name } : {}), exec, log: out, spaces: spacesPath(dataDir),
+					check: flag(rest, "--check"), retryOf: flag(rest, "--retry-of") });
 				out(`started on ${runner.name} in ${result.core ? "hc terminal" : "Herdr pane"} ${result.paneId} (space "${result.label}")`);
-				out(`watch: ${result.core ? `hc read ${result.paneId}` : `herdr pane read ${result.paneId}`} | tail -20   automatic collection; recovery: omo-mods runner pull ${quote(result.cwd)} --to ${runner.name} --job ${result.jobId}`);
+				out(`watch: ${result.core ? `hc read ${result.paneId}` : `herdr pane read ${result.paneId}`} | tail -20   automatic collection; recovery: agent-mods runner pull ${quote(result.cwd)} --to ${runner.name} --job ${result.jobId}`);
 				return 0;
 			}
 			case "resume": {
@@ -126,9 +164,10 @@ export async function runnerCommand(argv: string[], deps: CliDeps = {}): Promise
 					return 2;
 				}
 				const runner = await choose(config, flag(rest, "--to"), exec);
-				const result = await resumeOnRunner({ repo, sessionFile, runner, exec, log: out, spaces: spacesPath(dataDir) });
+				const result = await resumeOnRunner({ repo, sessionFile, runner, exec, log: out, spaces: spacesPath(dataDir),
+					check: flag(rest, "--check"), retryOf: flag(rest, "--retry-of") });
 				out(`resumed on ${runner.name} in ${result.core ? "hc terminal" : "Herdr pane"} ${result.paneId} (space "${result.label}")`);
-				out(`automatic collection on exit; recovery: omo-mods runner pull ${quote(result.cwd)} --to ${runner.name} --job ${result.jobId}`);
+				out(`automatic collection on exit; recovery: agent-mods runner pull ${quote(result.cwd)} --to ${runner.name} --job ${result.jobId}`);
 				return 0;
 			}
 			case "push": {
@@ -151,7 +190,7 @@ export async function runnerCommand(argv: string[], deps: CliDeps = {}): Promise
 					const to = flag(rest, "--to");
 					if (!id || !to) throw new Error("Job recovery needs --to NAME --job ID");
 					const result = await collectJob(dataDir, findRunner(config, to), repo, id, exec);
-					out(`job ${id} exited ${result.exitCode}; verified ${result.result}; remote sandbox removed`);
+					out(`job ${id} exited ${result.exitCode}; collected ${result.result} (checksums verified, work not accepted); remote sandbox removed`);
 					return 0;
 				}
 				const runner = await choose(config, flag(rest, "--to"), exec);
@@ -162,7 +201,7 @@ export async function runnerCommand(argv: string[], deps: CliDeps = {}): Promise
 			}
 			case "switch": {
 				if (config.runners.length === 0) {
-					out(`no runners configured in ${path}`);
+					out(RUNNER_DISABLED);
 					return 1;
 				}
 				const pane = switcherPane({
@@ -173,12 +212,12 @@ export async function runnerCommand(argv: string[], deps: CliDeps = {}): Promise
 						return result.action === "focused" ? `focused pane ${result.paneId}` : `opened pane ${result.paneId} with omo --session ${row.session.id.slice(0, 8)}${result.attach ? `; show it with: ${result.attach}` : ""}`;
 					},
 				});
-				if (!deps.watch) throw new Error("switch needs a terminal pane (run inside Herdr: omo-mods runner switch)");
+				if (!deps.watch) throw new Error("switch needs a terminal pane (run inside Herdr: agent-mods runner switch)");
 				await deps.watch(pane);
 				return 0;
 			}
 			case "setup":
-				return setup(rest, config, path, exec, out);
+				return await runRunnerSetup(rest, { config, path }, { exec, out });
 			default:
 				out(RUNNER_HELP);
 				return command === undefined || command === "help" || command === "--help" ? 0 : 2;
@@ -187,84 +226,4 @@ export async function runnerCommand(argv: string[], deps: CliDeps = {}): Promise
 		out(String(error instanceof Error ? error.message : error));
 		return 1;
 	}
-}
-
-async function setup(argv: string[], config: RunnerConfig, path: string, exec: Exec, out: (text: string) => void): Promise<number> {
-	const [action, ...rest] = argv;
-	if (action === "provider") {
-		const provider = rest[0];
-		if (provider !== "pve" && provider !== "ssh") {
-			out("usage: omo-mods runner setup provider pve|ssh");
-			return 2;
-		}
-		writeRunnerConfig(path, { ...config, provider: provider as Provider });
-		out(`provider = ${provider} (${path})`);
-		return 0;
-	}
-	if (action === "add") {
-		const [name, ...pairs] = rest;
-		if (!name) {
-			out("usage: omo-mods runner setup add NAME [host=H] [ip=IP] [user=U] [vmid=N] [cores=N] [memGb=N] [omo=PATH] [srcDir=PATH] [computeVia=ALIAS]");
-			return 2;
-		}
-		const entry: RunnerEntry = { name };
-		for (const pair of pairs) {
-			const [key, value] = pair.split("=", 2) as [string, string | undefined];
-			if (value === undefined) continue;
-			if (key === "vmid" || key === "cores" || key === "memGb") entry[key] = Number(value);
-			else if (key === "host" || key === "ip" || key === "user" || key === "omo" || key === "srcDir" || key === "computeVia") entry[key] = value;
-		}
-		const runners = config.runners.filter((r) => r.name !== name).concat(entry);
-		writeRunnerConfig(path, { ...config, runners });
-		out(`${config.runners.some((r) => r.name === name) ? "updated" : "added"} ${name} (${runners.length} runner${runners.length === 1 ? "" : "s"}) in ${path}`);
-		return 0;
-	}
-	if (action === "remove") {
-		const name = rest[0];
-		if (!name) {
-			out("usage: omo-mods runner setup remove NAME");
-			return 2;
-		}
-		writeRunnerConfig(path, { ...config, runners: config.runners.filter((r) => r.name !== name) });
-		out(`removed ${name}`);
-		return 0;
-	}
-	if (action === "show" || action === undefined) {
-		out(JSON.stringify(config, null, 2));
-		return 0;
-	}
-	if (action === "check") {
-		const { runnerCheck } = await runnerPolicy();
-		let failures = 0;
-		for (const runner of config.runners) {
-			if (runner.computeVia) {
-				const status = await probeRunner(runner, exec, Date.now, undefined, path);
-				if (!status.up) failures++;
-				out(`${runner.name}: ${status.up ? `${status.hostname} | compute only via ${runner.computeVia}` : status.error}`);
-				continue;
-			}
-			const result = await ssh(runner, `hostname; export PATH=$HOME/.bun/bin:$PATH; omo=${quoteRemotePath(remoteOmo(runner))}
-"$omo" --version 2>/dev/null || echo "omo missing"
-bun --version 2>/dev/null || echo "bun missing"
-gh auth status >/dev/null 2>&1 && echo "gh ok" || echo "gh not logged in"
-${runnerCheck} 2>&1 || echo "runner policy missing prerequisites"`, exec, { timeoutMs: 30_000 });
-			if (result.code !== 0) {
-				failures++;
-				out(`${runner.name}: unreachable (${result.stderr.trim().split("\n")[0] ?? `ssh exit ${result.code}`})`);
-				continue;
-			}
-			const lines = result.stdout.trim().split("\n");
-			const bad = lines.some((l) => /missing|not logged/.test(l));
-			if (bad) failures++;
-			out(`${runner.name}: ${lines.join(" | ")}`);
-		}
-		return failures === 0 ? 0 : 1;
-	}
-	if (action === "init") {
-		writeRunnerConfig(path, structuredClone(DEFAULT_CONFIG));
-		out(`wrote defaults to ${path}`);
-		return 0;
-	}
-	out("usage: omo-mods runner setup provider|add|remove|show|check|init");
-	return 2;
 }

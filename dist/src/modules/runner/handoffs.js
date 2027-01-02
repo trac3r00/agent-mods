@@ -2,15 +2,18 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
-import { readJson, writeJsonAtomic } from "../../shared/data.js";
+import { readJson } from "../../shared/data.js";
 import { configPath, readRunnerConfig } from "./config.js";
 import { jobDirectory } from "./jobs.js";
 import { listPanes, readSpaces, spacesPath } from "./launch.js";
 import { expandSessionPath, probeAll } from "./remote.js";
+import { cachedStatus, readStatusCache, writeStatusCache } from "./status-cache.js";
+export { readStatusCache, statusCachePath, writeStatusCache } from "./status-cache.js";
 const HANDOFF_WINDOW_MS = 48 * 3_600_000;
 const MAX_HANDOFFS = 6;
 const PROBE_EVERY_MS = 30_000;
 export const RUNNER_STALE_MS = 3 * 60_000;
+const HOST_STALE_MS = 5 * 60_000;
 /** A process's parent: /proc on Linux runners, else ps. 0 when it is gone. */
 export function parentPid(pid) {
     try {
@@ -43,34 +46,6 @@ export function ownHandoff(dir = join(homedir(), ".omo", "agent", "runner-handof
     }
     return undefined;
 }
-export function statusCachePath(dataDir) {
-    return join(dataDir, "runner", "status.json");
-}
-export function writeStatusCache(dataDir, statuses, at = Date.now()) {
-    writeJsonAtomic(statusCachePath(dataDir), { at, statuses });
-    // Herdr can read at most 1 MiB. A fleet's status.json includes transcripts and
-    // log tails, so publish only the fields for jobs attached to this launcher's panes.
-    const jobs = readSpaces(spacesPath(dataDir)).flatMap(({ runner, jobId, remoteDir }) => {
-        if (!jobId)
-            return [];
-        const host = statuses.find(s => s.runner.name === runner);
-        if (!host)
-            return [];
-        const session = host.sessions.find(s => s.id === jobId && s.cwd === remoteDir);
-        const handoff = host.handoffs?.find(h => h.id === jobId && h.cwd === remoteDir);
-        const exitCode = handoff?.exitCode ?? session?.exitCode;
-        const state = !host.up ? "offline" : handoff?.state === "ended" ? (exitCode === 0 ? "completed" : "failed")
-            : handoff ? (handoff.alive ? "running" : "interrupted") : session?.live ? "running" : "unknown";
-        return [{ runner, jobId, state, exitCode, checkedAt: host.checkedAt, title: session?.title.slice(0, 160),
-                last: session?.last.slice(0, 320), lastAt: session?.lastAt, todo: session?.todo }];
-    });
-    if (jobs.length)
-        writeJsonAtomic(join(dataDir, "runner", "panel.json"), jobs);
-}
-export function readStatusCache(dataDir) {
-    const raw = readJson(statusCachePath(dataDir), {});
-    return typeof raw.at === "number" && Array.isArray(raw.statuses) ? { at: raw.at, statuses: raw.statuses } : undefined;
-}
 /** The newest handoffs of the last two days, each matched to its runner session by id, else by its repository folder. */
 export function handoffRows(spaces, statuses, now, panes = [], dataDir) {
     const rows = [];
@@ -90,25 +65,27 @@ export function handoffRows(spaces, statuses, now, panes = [], dataDir) {
         const heartbeat = session?.lastHeartbeatAt ?? status?.checkedAt;
         const receipt = space.jobId && dataDir ? readJson(join(jobDirectory(dataDir, space.jobId), "result", "handoff.json"), undefined) : undefined;
         const handoff = receipt ? { ...receipt, state: "ended", alive: false } : space.handoffId ? status?.handoffs?.find((handoff) => handoff.id === space.handoffId) : undefined;
-        const error = status?.error || (status && !status.up ? "Runner host is unreachable" : undefined)
-            || (handoff?.exitCode !== undefined && handoff.exitCode !== 0 ? `Runner exited with code ${handoff.exitCode}` : undefined)
+        const up = status?.up === true && !status.error;
+        const ended = handoff?.state === "ended";
+        const error = (handoff?.exitCode !== undefined && handoff.exitCode !== 0 ? `Runner exited with code ${handoff.exitCode}` : undefined)
             || (handoff?.state === "running" && !handoff.alive ? "Runner process disappeared without an exit status" : undefined)
-            || (handoff?.state !== "ended" ? session?.error || (session?.exitCode !== undefined && session.exitCode !== 0 ? `Runner exited with code ${session.exitCode}` : undefined) : undefined);
+            || (!ended ? session?.error || (session?.exitCode !== undefined && session.exitCode !== 0 ? `Runner exited with code ${session.exitCode}` : undefined) : undefined);
         // Transcript activity is not a heartbeat: an idle, reachable session is healthy.
-        const stalled = !error && status !== undefined && heartbeat !== undefined && now - heartbeat > RUNNER_STALE_MS;
+        const stalled = up && !ended && !error && heartbeat !== undefined && now - heartbeat > RUNNER_STALE_MS;
         rows.push({
             runner: space.runner,
             repo: basename(space.remoteDir),
             title: session?.title ?? "",
-            up: status?.up ?? false,
-            live: handoff ? handoff.state === "running" && handoff.alive : session?.live ?? false,
+            up,
+            live: up && (handoff ? handoff.state === "running" && handoff.alive : session?.live ?? false),
             ...(session?.workflow ? { workflow: session.workflow } : {}),
             ...(session?.todo ? { todo: session.todo } : {}),
             lastAt: session?.lastAt ?? space.openedAt,
             ...(space.jobId || session?.id || space.sessionId ? { sessionId: space.jobId ?? session?.id ?? space.sessionId } : {}),
             cwd: session?.cwd ?? space.remoteDir,
-            canResume: !space.jobId && !!session && !!status?.up && !session.live,
-            ...(error || stalled ? { state: stalled ? "stalled" : "failed", failed: true, error: error ?? "Runner heartbeat is stale; refresh the log and check the host" } : {}),
+            canResume: !space.jobId && !!session && up && !session.live,
+            ...(error || stalled ? { state: stalled ? "stalled" : "failed", failed: true, error: error ?? "Runner heartbeat is stale; refresh the log and check the host" }
+                : !ended && status?.error ? { error: status.error } : {}),
             ...(heartbeat !== undefined ? { lastHeartbeatAt: heartbeat } : {}),
             ...(session?.logTail ? { logTail: session.logTail } : {}),
             ...(panes.some((pane) => pane.pane_id === space.paneId) ? { terminal: space.paneId } : {}),
@@ -117,7 +94,7 @@ export function handoffRows(spaces, statuses, now, panes = [], dataDir) {
     return rows;
 }
 /**
- * Keeps the handoff rows current for a pane: the probe runs over ssh in the background, at most every
+ * Keeps the handoff rows current for a pane: the probe runs over hc in the background, at most every
  * PROBE_EVERY_MS using the shared status cache, and only while there are handoffs.
  * Dashboard mode includes every configured host, even without handoffs, with a 60-second cache.
  */
@@ -142,14 +119,11 @@ export class HandoffWatch {
         if (!this.refreshing && (!cache || now - cache.at >= (this.dashboard ? 60_000 : PROBE_EVERY_MS))) {
             const names = this.dashboard ? readRunnerConfig(configPath(this.dataDir)).runners.map((runner) => runner.name) : [...new Set(spaces.map((space) => space.runner))];
             this.refreshing = this.probe(names)
-                .then((statuses) => writeStatusCache(this.dataDir, statuses.map((status) => !status.up || status.error
-                ? { ...status, sessions: cache?.statuses.find((old) => old.runner.name === status.runner.name)?.sessions ?? status.sessions }
-                : status), now))
-                .catch((error) => {
+                .then((statuses) => writeStatusCache(this.dataDir, statuses, now), (error) => {
                 const config = readRunnerConfig(configPath(this.dataDir));
                 writeStatusCache(this.dataDir, config.runners.filter((runner) => names.includes(runner.name)).map((runner) => ({
                     runner, up: false, error: error instanceof Error ? error.message : String(error),
-                    sessions: cache?.statuses.find((status) => status.runner.name === runner.name)?.sessions ?? [], checkedAt: now,
+                    sessions: [], checkedAt: now,
                 })), now);
             })
                 .then(async () => {
@@ -163,12 +137,18 @@ export class HandoffWatch {
         }
         return handoffRows(spaces, cache?.statuses ?? [], now, this.panes, this.dataDir);
     }
-    hosts() {
+    hosts(now = Date.now()) {
         const statuses = readStatusCache(this.dataDir)?.statuses ?? [];
         return readRunnerConfig(configPath(this.dataDir)).runners.map((runner) => {
-            const status = statuses.find((status) => status.runner.name === runner.name);
-            return { host: runner.name, reachable: status?.up ?? false, sessions: status?.sessions.length ?? 0,
-                ...(!status ? { detail: "Not checked yet" } : status.error ? { detail: status.error } : {}) };
+            const status = cachedStatus(statuses, runner);
+            const host = { host: runner.name, ...(runner.computeVia ? { computeVia: runner.computeVia } : {}) };
+            if (!status || !Number.isFinite(status.checkedAt) || now - status.checkedAt > HOST_STALE_MS) {
+                return { ...host, reachable: null, sessions: null, detail: status ? "Check expired" : "Not checked yet" };
+            }
+            if (!status.up || status.error || runner.computeVia || !Array.isArray(status.sessions)) {
+                return { ...host, reachable: status.up, sessions: null, ...(status.error ? { detail: status.error } : {}) };
+            }
+            return { ...host, reachable: true, sessions: status.sessions.length, liveSessions: status.sessions.filter(s => s.live).length };
         });
     }
     settled() {
