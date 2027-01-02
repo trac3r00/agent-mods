@@ -160,6 +160,7 @@ function panel(mod: string, name: string, active: string, snapshot: Row) {
 	const drawn: string[] = [];
 	const clicks = new Map<string, (e: unknown, cx: unknown) => void>();
 	const state = { panes: [CLAUDE], focus: CLAUDE, snapshot };
+	const files = new Map<string, string>();
 	const probes: { pids: number[]; view: string }[] = [];
 	const work: Promise<unknown>[] = [];
 	const copied: string[] = [];
@@ -195,7 +196,11 @@ function panel(mod: string, name: string, active: string, snapshot: Row) {
 		layout: () => ({ children: [{ id: "panel", hidden: false, children: [{ id: "panel-body", active }] }] }),
 		focused: () => ({ space: "s", tab: "tab", pane: state.focus.pane, terminal: state.focus.terminal }), panes: () => state.panes,
 		terminals: () => state.panes.map((p) => ({ address: p.terminal, pid: 41, foreground: { pid: 42, argv: [p.program?.key] }, report: p.app ? { app: p.app } : undefined })),
-		readTextFile: async () => { throw new Error("ENOENT"); }, run() {}, console,
+		readTextFile: async (path: string) => {
+			const value = files.get(path);
+			if (value === undefined) throw new Error("ENOENT");
+			return value;
+		}, run() {}, console,
 		exec: async (_: string, args: string[]) => {
 			if (!args.includes(PROBE)) return { code: 1, stdout: "", stderr: "" };
 			probes.push(JSON.parse(args.at(-1) ?? "{}"));
@@ -215,7 +220,7 @@ function panel(mod: string, name: string, active: string, snapshot: Row) {
 		collect(view.render(cx));
 		return drawn.join("\n");
 	};
-	return { state, probes, clicks, copied, cx, draw };
+	return { state, files, probes, clicks, copied, cx, draw };
 }
 
 const session = { sessionId: SESSION, cwd: "/home/me/work", status: "idle", version: "2.1.358", startedAt: AT };
@@ -228,6 +233,20 @@ test("the HUD shows the focused Claude session and leaves OmO panes to the OmO v
 	for (const text of ["Claude Code", "Fix the login", "Opus 5.6", "· high", "25%", "2.1.358", "$1.50"]) expect(claude).toContain(text);
 	expect(claude).not.toContain("omo://");
 	expect(h.probes[0]).toMatchObject({ pids: [42, 41], view: "hud" });
+
+	h.files.set("/home/me/.omo/agent/agent-mods/dashboard/hud/t2qf.json", JSON.stringify({ updatedAt: Date.now(), sessionId: "session-a", host: "mac" }));
+	for (const [pane, terminal] of [[OMO, "t2qf"], [CLAUDE, "lab/t2rz"]] as const) {
+		h.state.focus = { ...pane, terminal };
+		h.state.panes = [h.state.focus];
+		const rendered = await h.draw();
+		expect(rendered).toContain(terminal);
+		h.clicks.get("field-Terminal ID")?.({}, h.cx);
+		expect(h.copied.at(-1)).toBe(terminal);
+	}
+	h.state.focus = SHELL;
+	h.state.panes = [SHELL];
+	expect(await h.draw()).not.toContain("lab/t2rz");
+	expect(h.clicks.has("field-Terminal ID")).toBe(false);
 
 	h.state.panes = [CLAUDE, OMO];
 	h.state.focus = OMO;
