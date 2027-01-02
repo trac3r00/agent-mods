@@ -10,6 +10,10 @@ private npm registry; the public npm package stopped at 0.3.0.
 
 ## [Unreleased]
 
+### Fixed
+
+- Fleet doctor on Windows names `install.ps1` and `agent-mods.cmd`, the files the Windows installer writes.
+
 ### Added
 
 - **Orchestrations checks a job report before it can be accepted.** `review-ready.mjs` fails a job with a missing report, a

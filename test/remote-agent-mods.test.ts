@@ -9,7 +9,7 @@ const facts: HostFacts = {
 	agentMods: { version: "1.5.0", root: "C:\\agent-mods", branch: "main", commit: "abc1234", dirty: 0, mainCommit: "abc1234" },
 	engine: { version: "2026.12.22-7", root: "C:\\omo" },
 	omo: { login: { path: "C:\\omo.exe", version: "5.1.184" }, interactive: { path: "C:\\omo.exe", version: "5.1.184" } },
-	hotfixes: [], otherHerdrReporters: [], cliOnPath: true,
+	hotfixes: [], otherHerdrReporters: [], cliOnPath: true, platform: "win32",
 };
 
 /** A Windows machine as hc shows it: no sh, and cmd.exe runs what follows its check for the program. */
