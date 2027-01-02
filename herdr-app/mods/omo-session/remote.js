@@ -1,6 +1,89 @@
 // Each mod runs in its own sandbox. The installer puts this module beside each consumer.
 import * as core from "herdr";
-import { exec, focused, panes, readTextFile, spaces, terminals, writeTextFile } from "herdr";
+import { appHome, exec, focused, home, panes, readTextFile, spaces, terminals, writeTextFile } from "herdr";
+
+const PANEL_LOAD_MS = 10_000;
+export const safe = address => address.replace(/[^\w.-]/g, "_");
+export const relData = path => path.replaceAll("\\", "/").replace(/^.*?\/\.omo\/agent\/agent-mods(?=\/|$)/, ".omo/agent/agent-mods");
+export const explain = (error, action = "such action") => /unknown panel action/i.test(error ?? "")
+  ? `this session's agent-mods build has no ${action} yet; restart OmO on the current build` : error || "failed";
+
+export function parsePanelJson(raw) {
+  try { return raw ? JSON.parse(raw) : null; } catch { return null; }
+}
+
+function unavailableFile(error) {
+  if (typeof error === "string" || typeof error?.message === "string") return null;
+  throw error;
+}
+
+export async function panelDir(cx, mod) {
+  const fallback = `${home()}/.omo/agent/agent-mods`;
+  const paths = readTextFile(`${appHome()}/mods/${mod}/paths.json`).catch(unavailableFile);
+  const raw = await Promise.race([paths, cx.sleep(PANEL_LOAD_MS).then(() => null)]);
+  return parsePanelJson(raw)?.dataDir || fallback;
+}
+
+export function monitorOwners(tab, all, slotsOf) {
+  const others = all.filter(p => p.terminal && p.tab !== tab && !p.terminal.includes("/"));
+  return [...new Set(others.map(p => p.terminal))].filter(address => slotsOf(address)?.slots?.some(slot => slot.tabId === tab));
+}
+
+const panelRead = (dir, on, rel) => (on
+  ? remoteText(`.omo/agent/agent-mods/${rel}`, on)
+  : readTextFile(`${dir}/${rel}`)).catch(unavailableFile);
+
+export function panelSnapshot(panel, rel, on, cx) {
+  const { cache, stale, loading, invalid } = panel;
+  const key = `${rel}|${on ?? ""}`;
+  if ((cache.has(key) && !stale.has(key)) || loading.get(key)?.at > Date.now() - PANEL_LOAD_MS) return cache.get(key);
+  stale.delete(key);
+  const read = { at: Date.now() };
+  loading.set(key, read);
+  cx.spawn(async cx => {
+    const raw = await panelRead(panel.dir, on, rel);
+    if (loading.get(key) !== read) return;
+    loading.delete(key);
+    const value = parsePanelJson(raw);
+    const same = cache.has(key) && JSON.stringify(cache.get(key)) === JSON.stringify(value);
+    if (invalid) {
+      if (raw !== null && value === null) invalid.add(key);
+      else invalid.delete(key);
+    }
+    if (!same || invalid) cache.set(key, value);
+    if (!same) cx.notify();
+  });
+  return cache.get(key);
+}
+
+export function requestPanelAction(dir, on, id, body) {
+  return sendPanelRequest(`${on ? relData(dir) : dir}/dashboard/requests/${safe(id)}`, body, on);
+}
+
+function latestAnswer(res, rid) {
+  return res?.id === rid ? res : res?.recent?.findLast?.(r => r?.id === rid);
+}
+
+export function settleRequests(panel, cx, findAnswer = latestAnswer) {
+  if (!panel.pending.size || panel.settling) return;
+  panel.settling = true;
+  cx.spawn(async cx => {
+    try {
+      const now = Date.now();
+      for (const [rid, p] of [...panel.pending]) {
+        const raw = await panelRead(panel.dir, p.on, `dashboard/requests/${safe(p.id)}.result.json`);
+        const answer = findAnswer(parsePanelJson(raw), rid, p.follow);
+        const deadline = p.deadline ?? 20_000;
+        if (!answer && now - p.at <= deadline) continue;
+        panel.pending.delete(rid);
+        p.resolve(answer ?? { ok: false, error: p.follow
+          ? "the queued change has not run yet; the session is still busy"
+          : `no answer from the session in ${Math.round(deadline / 1000)} s (is it running on the current agent-mods?)` });
+      }
+    } finally { panel.settling = false; }
+    cx.notify();
+  });
+}
 
 /** @param {string | null | undefined} address */
 const machineOf = address => address?.includes("/") ? address.split("/")[0] : null;
@@ -32,7 +115,7 @@ export function workspaceLocation() {
 /** @param {string} address @param {string} data */
 export function remoteNotice(address, data) {
   const machine = machineOf(address);
-  return `No ${data} available from ${address}. Check that omo-mods is installed and enabled on ${machine}, then start a new OmO session there.`;
+  return `No ${data} available from ${address}. Check that agent-mods is installed and enabled on ${machine}, then start a new OmO session there.`;
 }
 
 const nativeReads = new Set();
@@ -41,7 +124,7 @@ const nativeReads = new Set();
 // directly for dashboard JSON, without launching a process on the runner.
 /** @param {string} path @param {string} on */
 export async function remoteText(path, on) {
-  if (typeof core !== "undefined" && typeof core.hc === "function" && path.startsWith(".omo/agent/omo-mods/dashboard/") && path.endsWith(".json")) {
+  if (typeof core !== "undefined" && typeof core.hc === "function" && path.startsWith(".omo/agent/agent-mods/dashboard/") && path.endsWith(".json")) {
     const r = await core.hc(["file", "read", "--on", on, "--", path]);
     if (r.code === 0) return r.stdout;
     if (!/unrecognized subcommand|unknown command|unsupported operation|unknown method|file too large|exceeds .*limit/i.test(r.stderr)) return null;

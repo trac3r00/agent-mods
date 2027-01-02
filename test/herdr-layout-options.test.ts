@@ -4,7 +4,7 @@ import { runInNewContext } from "node:vm";
 import { panelSource } from "./herdr-panel-source.ts";
 
 const layout = JSON.parse(readFileSync(new URL("../herdr-app/layouts/omo-main.json", import.meta.url), "utf8"));
-const tabs = ["files", "changes", "git", "omo", "quota", "omo-agents", "runners", "plugins"];
+const tabs = ["files", "changes", "git", "omo", "omo-agents", "runners", "plugins"];
 const key = (id: string) => `panel_${id === "omo-agents" ? "agents" : id}`;
 
 test("omo-main exposes valid Look choices followed by one default-on switch per panel child", () => {
@@ -51,12 +51,16 @@ function host() {
 	const storage = new Map<string, string>();
 	const shared = new Map<string, unknown>();
 	const commands: unknown[][] = [];
-	const clicks = new Map<string, () => void>();
+	const clicks = new Map<string, (count: number) => void>();
+	const sizes = new Map<string, (size: { width: number }, context: typeof cx) => void>();
+	const settings = { zoom: 1 };
+	let wheel: ((event: { delta: { y: number } }) => void) | undefined;
+	let reads = 0;
 	const text: string[] = [];
 	const sidebar = { id: "sidebar", hidden: false, size: { px: 310 } };
 	const body = { id: "panel-body", active: "changes" };
 	const panel = { id: "panel", hidden: false, children: [body] };
-	const space = { id: "s", name: "delta", active: true, tabs: [{ id: "t", name: "Shell" }] };
+	const space = { id: "s", name: "delta", active: true, tabs: [{ id: "t", name: "Shell", active: true }] };
 	const panes: { pane: string; tab: string; app?: string; program?: { key: string } }[] = [];
 	const helper = { address: "child", parent: "parent", state: "live", status: "idle" };
 	const cx = { spawn() {}, timer: { after() {}, every() {} }, stop_propagation() {}, notify() {} };
@@ -66,7 +70,9 @@ function host() {
 			get: (_, method) => (arg: unknown, fn: unknown) => {
 				if (method === "when" && arg && typeof fn === "function") fn(chain);
 				if (method === "id") id = String(arg);
-				if (method === "on_click" && typeof arg === "function") clicks.set(id, () => arg({}, cx));
+				if (method === "on_size_change" && typeof arg === "function") sizes.set(id, (size, ctx) => arg(size, ctx));
+				if (method === "on_scroll_wheel" && typeof arg === "function") wheel = event => arg(event);
+				if (method === "on_click" && typeof arg === "function") clicks.set(id, count => arg({ click_count: count }, cx));
 				if (method === "child" && typeof arg === "string") text.push(arg);
 				return chain;
 			},
@@ -76,10 +82,10 @@ function host() {
 	function view(mod: string, name: string) {
 		const instance = runInNewContext(`${panelSource(`omo-${mod}/main.js`)}\nnew ${name}()`, {
 			View: class {}, div: element, h_flex: element, v_flex: element, svg: element, image: element,
-			theme: () => ({ ansi6: "#22a99a" }), props: () => ({}), window: () => ({ platform: "macos" }), home: () => "/home/test",
+			theme: () => ({ ansi6: "#22a99a" }), settings: () => settings, props: () => ({}), window: () => ({ platform: "macos" }), home: () => "/home/test",
 			Date: class extends Date { static now() { return Date.UTC(2026, 11, 13); } },
 			layout: () => ({ children: [sidebar, panel] }), layoutOptions: () => options,
-			spaces: () => [space], panes: () => panes, focused: () => null, machines: () => [], checking: () => true,
+			spaces: () => [space], panes: () => { reads++; return panes; }, focused: () => null, machines: () => [], checking: () => true,
 			agents: () => [{ address: "parent", status: "idle", space: "s" }], terminals: () => [helper], setAgentOrder() {},
 			shared: shared.get.bind(shared), setShared: shared.set.bind(shared), run: (...args: unknown[]) => commands.push(args),
 			localStorage: { getItem: storage.get.bind(storage), setItem: storage.set.bind(storage) },
@@ -88,18 +94,76 @@ function host() {
 		instance.init({}, cx);
 		return () => {
 			clicks.clear();
+			reads = 0;
 			commands.length = text.length = 0;
 			instance.render(cx);
 			return [...clicks.keys()].filter(id => id.startsWith("panel-"));
 		};
 	}
-	function click(id: string) {
+	function click(id: string, count = 1) {
 		const action = clicks.get(id);
 		if (!action) throw new Error(`No click handler for ${id}`);
-		action();
+		action(count);
 	}
-	return { view, click, clicks, options, commands, body, panel, sidebar, storage, panes, helper, text };
+	function resize(id: string, width: number) {
+		const change = sizes.get(id);
+		if (!change) throw new Error(`No size handler for ${id}`);
+		change({ width }, cx);
+	}
+	return { view, click, clicks, options, commands, body, panel, sidebar, storage, panes, helper, text, space, resize, settings,
+		scroll: (y: number) => wheel?.({ delta: { y } }), reads: () => reads };
 }
+
+test("overflow follows the active tab and jumps to the first unseen tab on each side", () => {
+	const h = host();
+	h.storage.set("panels", "{");
+	h.space.tabs = Array.from({ length: 7 }, (_, i) => ({ id: `t${i}`, name: `작업 ${i}`, active: i === 3 }));
+	const render = h.view("tabs", "Tabs");
+	render();
+	h.resize("omo-tab-bar", 720);
+	h.resize("tab-scroll", 440);
+	expect(render()).toEqual(tabs.map(id => `panel-${id}`));
+	expect(h.text.filter(s => s.startsWith("작업"))).toEqual(["작업 2", "작업 3"]);
+	expect(h.reads()).toBe(1);
+	h.click("tabs-left");
+	h.click("tabs-right");
+	expect(h.commands).toEqual([["tab.select", { id: "t1" }], ["tab.select", { id: "t4" }]]);
+	h.click("close-t3", 2);
+	expect(h.commands).toHaveLength(2);
+	h.click("close-t3");
+	expect(h.commands.at(-1)).toEqual(["tab.close", { id: "t3" }]);
+	h.settings.zoom = 1.5;
+	render();
+	expect(h.text.filter(s => s.startsWith("작업"))).toEqual(["작업 3"]);
+	h.settings.zoom = 1;
+	h.space.tabs.forEach((tab, index) => { tab.active = index === 6; });
+	h.resize("tab-scroll", 285);
+	render();
+	expect(h.text).toContain("‹ 6");
+	expect(h.text).toContain("작업 6");
+	expect(h.clicks.has("tabs-right")).toBe(false);
+	h.resize("tab-scroll", 1200);
+	render();
+	expect(h.clicks.has("tabs-left")).toBe(false);
+	expect(h.text).toContain("작업 0");
+	expect(h.text).toContain("작업 6");
+	h.space.tabs = [];
+	render();
+	expect(h.clicks.has("tabs-left")).toBe(false);
+	expect(h.clicks.has("tabs-right")).toBe(false);
+	expect(h.clicks.has("tab-new")).toBe(true);
+});
+
+test("a smooth wheel gesture does not skip a run of tabs", () => {
+	const h = host();
+	h.view("tabs", "Tabs")();
+	h.scroll(-10);
+	expect(h.commands).toEqual([]);
+	for (let i = 0; i < 20; i++) h.scroll(-5);
+	expect(h.commands).toEqual([["tab.next"]]);
+	h.scroll(20);
+	expect(h.commands).toEqual([["tab.next"], ["tab.prev"]]);
+});
 
 test("each switch removes just its button; hiding the active tab selects the first visible tab or closes the panel", () => {
 	const h = host();
@@ -132,6 +196,8 @@ test("starting OmO or Claude Code opens the HUD once, also when Claude starts in
 	h.panel.hidden = true;
 	const render = h.view("tabs", "Tabs");
 	const opened = () => { render(); return h.commands.some(([name, args]) => name === "layout.select" && (args as { child: string }).child === "omo"); };
+	expect(opened()).toBe(false);
+	h.resize("omo-tab-bar", 1280);
 	expect(opened()).toBe(false);
 	expect(h.text).toContain("HUD");
 	h.panes.push({ pane: "p", tab: "t", app: "omo" });

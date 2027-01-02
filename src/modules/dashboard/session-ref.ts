@@ -2,25 +2,28 @@ import type { ExtensionAPI } from "@code-yeongyu/senpi";
 import { existsSync, readdirSync, unlinkSync, watch } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import { hcMachines, type HcMachine, loginShell, runOmoMods, runProcess, type Runner, type RunResult, shortHost } from "../../shared/process.ts";
+import { hcMachines, type HcMachine, loginShell, runAgentMods, runProcess, type Runner, type RunResult, shortHost } from "../../shared/process.ts";
 import { safeInterval } from "../../shared/timers.ts";
-import { isRecord, readJson, writeJsonAtomic } from "../../shared/data.ts";
-import { configPath, findRunner, readRunnerConfig, sshTarget } from "../runner/config.ts";
+import { errorMessage, isRecord, readJson, writeJsonAtomic } from "../../shared/data.ts";
+import { configPath, findRunner, readRunnerConfig } from "../runner/config.ts";
+import { remoteArgv } from "../runner/remote.ts";
 import { dashboardDir } from "./config.ts";
 import { MAX_PANEL_TEXT } from "./requests.ts";
 
 /**
  * A Session Ref (`omo://<host>[/<runner>]/session/<id>`, copied from the OmO panel) names the route the panel
- * used: the Herdr machine `<host>` (or this computer), then optionally a runner reached from there over ssh.
- * Sending follows that route with `hc exec --on <machine>` and `ssh <runner>`, never OmO's account relay, and
+ * used: the Herdr machine `<host>` (or this computer), then optionally a runner reached from there over hc.
+ * Sending follows that route with `hc exec`, never OmO's account relay, and
  * hands the text to the session through its panel request channel (`dashboard/requests/<pane>`).
  */
 export interface SessionRef { host: string; runner?: string; kind: "session" | "job"; id: string }
 
-export type SendStatus = "delivered" | "unresolved" | "unreachable" | "not_found" | "not_running" | "refused";
-export interface SendOutcome { status: SendStatus; message: string; host?: string; pane?: string; queued?: boolean }
-
-export const SEND_EXIT: Record<SendStatus, number> = { delivered: 0, unresolved: 2, unreachable: 3, not_found: 4, not_running: 5, refused: 6 };
+export const SEND_EXIT = { delivered: 0, unresolved: 2, unreachable: 3, not_found: 4, not_running: 5, refused: 6 } as const;
+export type SendStatus = keyof typeof SEND_EXIT;
+export type SendOutcome = { readonly message: string; readonly host?: string; readonly pane?: string } & (
+	| { readonly status: "delivered"; readonly queued?: boolean }
+	| { readonly status: Exclude<SendStatus, "delivered">; readonly queued?: never }
+);
 const SAFE_ID = /^[\w.-]{1,200}$/;
 
 export function parseSessionRef(text: string): SessionRef {
@@ -67,12 +70,15 @@ function pickPane(dataDir: string, sessionId: string): { pane: string; running: 
 	return panes[0];
 }
 
-function receipt(path: string, id: string): { ok: boolean; error?: string; data?: unknown } | undefined {
+function receipt(path: string, id: string) {
 	const raw = readJson<unknown>(path, undefined);
 	if (!isRecord(raw)) return undefined;
-	const entries = [raw, ...(Array.isArray(raw.recent) ? raw.recent : [])];
-	const hit = entries.find((entry) => isRecord(entry) && entry.id === id && typeof entry.ok === "boolean");
-	return hit as { ok: boolean; error?: string; data?: unknown } | undefined;
+	const entries: unknown[] = [raw, ...(Array.isArray(raw.recent) ? raw.recent : [])];
+	for (const entry of entries) {
+		if (!isRecord(entry) || entry.id !== id) continue;
+		if (entry.ok === true) return { ok: true, data: entry.data } as const;
+		if (entry.ok === false) return { ok: false, error: typeof entry.error === "string" ? entry.error : "refused" } as const;
+	}
 }
 
 /** Waits for `found()` on changes in `dir`, with a slow re-check for missed events; `undefined` at the deadline. */
@@ -100,7 +106,7 @@ export async function deliverHere(dataDir: string, sessionId: string, text: stri
 	if (text.length > MAX_PANEL_TEXT) return { status: "refused", message: `Message is ${text.length} characters; the limit is ${MAX_PANEL_TEXT}` };
 	const found = pickPane(dataDir, sessionId);
 	if (!found) {
-		return { status: "not_found", message: `No OmO session ${sessionId} on this host: no omo-mods panel snapshot names it (the session must run in Herdr or on a runner with omo-mods enabled)` };
+		return { status: "not_found", message: `No OmO session ${sessionId} on this host: no agent-mods panel snapshot names it (the session must run in Herdr or on a runner with agent-mods enabled)` };
 	}
 	const { pane } = found;
 	if (!found.running) return { status: "not_running", pane, message: `Session ${sessionId} last ran in pane ${pane} but is not running now (its request channel is closed)` };
@@ -118,53 +124,57 @@ export async function deliverHere(dataDir: string, sessionId: string, text: stri
 		return { status: "not_running", pane, message: `Session ${sessionId} in pane ${pane} did not take the message within ${Math.round(timeoutMs / 1000)}s (not running or not answering); it was withdrawn` };
 	}
 	if (!result.ok) {
-		const error = result.error ?? "refused";
-		const hint = /unknown panel action/i.test(error) ? "; its omo-mods build predates session send, so restart OmO there on the current build" : "";
+		const { error } = result;
+		const hint = /unknown panel action/i.test(error) ? "; its agent-mods build predates session send, so restart OmO there on the current build" : "";
 		return { status: "refused", pane, message: `Session ${sessionId} refused the message: ${error}${hint}` };
 	}
 	const queued = isRecord(result.data) && result.data.queued === true;
 	return { status: "delivered", pane, queued, message: `Delivered to session ${sessionId} in pane ${pane}${queued ? " (queued as a follow-up: the session is busy)" : ""}` };
 }
 
-/** `omo-mods session deliver` arguments; the text goes on stdin and the id is validated, so nothing reaches a shell unquoted. */
+/** `agent-mods session deliver` arguments; the text goes on stdin and the id is validated, so nothing reaches a shell unquoted. */
 const deliverArgs = (id: string, timeoutMs: number, runner?: string): string[] =>
 	["session", "deliver", "--json", "--timeout", String(Math.ceil(timeoutMs / 1000)), ...(runner ? ["--runner", runner] : []), id];
 const quote = (text: string): string => `'${text.replace(/'/g, "'\\''")}'`;
 
+function lastJson(output: string): unknown {
+	try { return JSON.parse(output.trim().split("\n").at(-1) ?? ""); }
+	catch { return undefined; }
+}
+
+function isOutcome(value: unknown): value is SendOutcome {
+	return isRecord(value) && typeof value.status === "string" && Object.hasOwn(SEND_EXIT, value.status)
+		&& typeof value.message === "string" && (value.pane === undefined || typeof value.pane === "string")
+		&& (value.host === undefined || typeof value.host === "string")
+		&& (value.queued === undefined || (value.status === "delivered" && typeof value.queued === "boolean"));
+}
+
 export function remoteOutcome(where: string, r: RunResult): SendOutcome {
-	const last = r.stdout.trim().split("\n").at(-1) ?? "";
-	try {
-		const parsed: unknown = JSON.parse(last);
-		if (isRecord(parsed) && typeof parsed.status === "string" && parsed.status in SEND_EXIT && typeof parsed.message === "string") {
-			return { ...(parsed as unknown as SendOutcome), host: where };
-		}
-	} catch { /* not an outcome */ }
+	const parsed = lastJson(r.stdout);
+	if (isOutcome(parsed)) return { ...parsed, host: where };
 	const said = `${r.stderr}\n${r.stdout}`;
-	try {
-		const hc: unknown = JSON.parse(r.stderr.trim().split("\n").at(-1) ?? "");
-		if (isRecord(hc) && isRecord(hc.error) && typeof hc.error.message === "string") {
-			return { status: "unreachable", host: where, message: `Host ${where} is unreachable: ${hc.error.message}` };
-		}
-	} catch { /* not an hc error */ }
-	if (/omo-mods: (?:command )?not found|omo-mods: No such file/i.test(said)) {
-		return { status: "unreachable", host: where, message: `Host ${where} answered but has no omo-mods CLI on its login PATH; install omo-mods there` };
+	const hc = lastJson(r.stderr);
+	if (isRecord(hc) && isRecord(hc.error) && typeof hc.error.message === "string") {
+		return { status: "unreachable", host: where, message: `Host ${where} is unreachable: ${hc.error.message}` };
 	}
-	if (/usage: omo-mods|omo-mods - add-ons for OmO/.test(said)) {
-		return { status: "refused", host: where, message: `omo-mods on ${where} is too old for session send; update it there (omo-mods update)` };
+	if (/agent-mods: (?:command )?not found|agent-mods: No such file/i.test(said)) {
+		return { status: "unreachable", host: where, message: `Host ${where} answered but has no agent-mods CLI on its login PATH; install agent-mods there` };
+	}
+	if (/usage: agent-mods|agent-mods - add-ons for OmO/.test(said)) {
+		return { status: "refused", host: where, message: `agent-mods on ${where} is too old for session send; update it there (agent-mods update)` };
 	}
 	const detail = said.trim().split("\n").slice(-3).join(" ").slice(0, 400) || `exit ${r.code}`;
 	return { status: "unreachable", host: where, message: `Could not reach ${where}: ${detail}` };
 }
 
 export async function deliverViaRunner(dataDir: string, runnerName: string, sessionId: string, text: string, timeoutMs: number, run: Runner = runProcess): Promise<SendOutcome> {
-	let target: string;
-	try { target = sshTarget(findRunner(readRunnerConfig(configPath(dataDir)), runnerName)); }
-	catch (error) {
-		return { status: "unresolved", host: runnerName, message: `Runner "${runnerName}" is not in this machine's runner config: ${error instanceof Error ? error.message : String(error)}` };
-	}
 	const remote = loginShell(deliverArgs(sessionId, timeoutMs)).map(quote).join(" ");
-	const r = await run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", target, remote], text, timeoutMs + 20_000);
-	if (r.code === 255 && !r.stdout.trim()) return { status: "unreachable", host: runnerName, message: `Runner ${runnerName} (${target}) is unreachable over ssh: ${r.stderr.trim().split("\n").at(-1) ?? "connection failed"}` };
+	let argv: string[];
+	try { argv = remoteArgv(findRunner(readRunnerConfig(configPath(dataDir)), runnerName), remote, { input: text, timeoutMs: timeoutMs + 20_000 }); }
+	catch (error) {
+		return { status: "unresolved", host: runnerName, message: `Runner "${runnerName}" is not in this machine's runner config: ${errorMessage(error)}` };
+	}
+	const r = await run(argv, text, timeoutMs + 20_000);
 	return remoteOutcome(runnerName, r);
 }
 
@@ -173,7 +183,7 @@ export interface SendDeps { dataDir: string; localHost?: string; machines?: () =
 export async function sendToRef(refText: string, text: string, deps: SendDeps): Promise<SendOutcome> {
 	let ref: SessionRef;
 	try { ref = parseSessionRef(refText); }
-	catch (error) { return { status: "refused", message: error instanceof Error ? error.message : String(error) }; }
+	catch (error) { return { status: "refused", message: errorMessage(error) }; }
 	if (ref.kind === "job") return { status: "refused", host: ref.host, message: "A Job Ref names an isolated job with no interactive session to message" };
 	const run = deps.run ?? runProcess;
 	const timeoutMs = deps.timeoutMs ?? 15_000;
@@ -187,21 +197,21 @@ export async function sendToRef(refText: string, text: string, deps: SendDeps): 
 			: await deliverHere(deps.dataDir, ref.id, text, timeoutMs);
 		return { ...outcome, host: label };
 	}
-	const r = await runOmoMods(route.machine, deliverArgs(ref.id, timeoutMs, route.runner), text, timeoutMs + 30_000, run);
+	const r = await runAgentMods(route.machine, deliverArgs(ref.id, timeoutMs, route.runner), text, timeoutMs + 30_000, run);
 	return { ...remoteOutcome(route.machine, r), host: label };
 }
 
 export function registerSessionSendTool(pi: ExtensionAPI, dataDir: string): void {
 	pi.registerTool({
 		name: "session_send", label: "Send to Session Ref",
-		description: "Send a message to the OmO session an omo:// Session Ref names (omo://<host>[/<runner>]/session/<id>, copied from the OmO panel). It follows the SSH/Herdr route the panel used (hc exec --on <machine>, then ssh to a runner) and needs no OmO account sign-in; use it instead of thread_send for omo:// refs. Reports delivered, unresolved, unreachable, not_found, not_running or refused.",
+		description: "Send a message to the OmO session an omo:// Session Ref names (omo://<host>[/<runner>]/session/<id>, copied from the OmO panel). It follows the panel's hc route through the machine and optional runner and needs no OmO account sign-in; use it instead of thread_send for omo:// refs. Reports delivered, unresolved, unreachable, not_found, not_running or refused.",
 		parameters: { type: "object", properties: {
 			ref: { type: "string", description: "The Session Ref, e.g. omo://imac/session/<id>" },
 			text: { type: "string", description: `Message for that session (at most ${MAX_PANEL_TEXT} characters)` },
 		}, required: ["ref", "text"], additionalProperties: false },
 		async execute(_id, params) {
-			const p = params as unknown as { ref: string; text: string };
-			const outcome = await sendToRef(p.ref, p.text, { dataDir });
+			if (!isRecord(params) || typeof params.ref !== "string" || typeof params.text !== "string") throw new TypeError("Expected a Session Ref and message text");
+			const outcome = await sendToRef(params.ref, params.text, { dataDir });
 			return { content: [{ type: "text" as const, text: `${outcome.status}: ${outcome.message}` }], details: outcome, ...(outcome.status === "delivered" ? {} : { isError: true }) };
 		},
 	});

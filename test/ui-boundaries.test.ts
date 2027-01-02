@@ -234,5 +234,5 @@ test("runner probe ranking and space matching avoid stale or foreign panes", () 
 	expect(spaceForSession(readSpaces(path), [{ pane_id: "p1" }], { name: "r1" }, session)?.paneId).toBe("p1");
 	expect(spaceForSession(readSpaces(path), [], { name: "r1" }, session)).toBeUndefined();
 	expect(spaceForSession(readSpaces(path), [{ pane_id: "p1" }], { name: "other" }, session)).toBeUndefined();
-	expect(remoteCommand({ name: "alias" }, "~/repo with space", { rebind: "~/.omo/session.jsonl" })).toBe('cd "$HOME"/\'repo with space\' && exec "$HOME"/\'.bun/bin/omo\' --rebind "$HOME"/\'.omo/session.jsonl\'');
+	expect(remoteCommand({ name: "alias" }, "~/repo with space", { rebind: "~/.omo/session.jsonl" })).toBe('cd "$HOME"/\'repo with space\' && exec "$HOME"/\'.local/bin/omo\' --rebind "$HOME"/\'.omo/session.jsonl\'');
 });

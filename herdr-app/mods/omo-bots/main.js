@@ -32,7 +32,7 @@ const sessionTitle = (found) => agents().find((a) => a.address === found.address
 const sessionTip = (found) =>
   found
     ? `Sends go through OmO ${found.address}${sessionTitle(found) ? ` · ${sessionTitle(found)}` : ""}, with its context when asked`
-    : "No OmO session on the current omo-mods build in this tab: sends go straight to the bot, without context";
+    : "No OmO session on the current agent-mods build in this tab: sends go straight to the bot, without context";
 
 const BOT_AVATAR = {
   bop: "#5b8def",
@@ -154,7 +154,7 @@ export default class OmoBots extends View {
   handoff(bot, cx) {
     if (this.session.pick(cx)) this.deliver(bot, HANDOFF, true, cx);
     else {
-      this.session.tell(`send:${bot.id}`, "bad", "Handing off needs an OmO session in this tab on the current omo-mods build");
+      this.session.tell(`send:${bot.id}`, "bad", "Handing off needs an OmO session in this tab on the current agent-mods build");
       cx.notify();
     }
   }

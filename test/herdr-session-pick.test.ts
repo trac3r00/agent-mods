@@ -64,11 +64,11 @@ test.each(PANELS)("%s reads a Windows machine that has no cat.exe, without readi
 	expect(found).toMatchObject({ id: "t1", on: "cms-desktop" });
 });
 
-test("SSH OmO reads the exact runner's native HUD, rejects cross-session data and never sends picker actions to the launcher", async () => {
+test("SSH OmO reads the exact runner's native HUD and sends picker actions through hc, rejecting cross-session data", async () => {
 	const file = "/home/user/.omo/agent/sessions/--work--/date-s9.jsonl";
-	const live = { app: "omo", argv: ["ssh", "-tt", "worker-09", `omo --session '${file}'`] };
+	const live = { app: "omo", argv: ["ssh", "-tt", "user@worker-09", `omo --session '${file}'`] };
 	const session = { id: "s9", file, live: true, cwd: "/work" };
-	const statuses = [{ runner: { name: "worker-09" }, checkedAt: now, up: true, sessions: [session] }];
+	const statuses = [{ runner: { name: "worker-09", user: "user", hcVia: "gateway" }, checkedAt: now, up: true, sessions: [session] }];
 	const calls: string[][] = [];
 	let spaces: object[] = [];
 	let disconnected = false;
@@ -85,13 +85,12 @@ test("SSH OmO reads the exact runner's native HUD, rejects cross-session data an
 	const make = () => panel("omo-session/main.js", "OmoSession", { tab: "r", terminal: "launcher/t8" }, readFixture, exec, live);
 	const { view, settle } = make();
 	const found = await settle();
-	expect(found).toMatchObject({ via: "worker-09", hud, plugins: { models: [] } });
+	expect(found).toMatchObject({ via: "user@worker-09", hud, plugins: { models: [] } });
 	expect(calls).toHaveLength(1);
 	expect(await view.ask(found, { action: "thinking", level: "high" })).toMatchObject({ ok: true });
 	expect(calls).toHaveLength(2);
 	for (const args of calls) {
-		expect(args[0]).toBe("ssh");
-		expect(args.at(-2)).toBe("worker-09");
+		expect(args.slice(0, 12)).toEqual(["hc", "exec", "--on", "gateway", "--", "hc", "exec", "--on", "worker-09", "--", "sh", "-c"]);
 		expect(args.at(-1)).toContain(file);
 	}
 	const refresh = () => { for (const key of view.cache.keys()) view.stale.add(key); return settle(); };
@@ -104,7 +103,7 @@ test("SSH OmO reads the exact runner's native HUD, rejects cross-session data an
 	disconnected = false;
 	expect(await refresh()).toMatchObject({ hud, socket: "tui-09" });
 	spaces = [{ paneId: "t8", runner: "old", jobId: "old", handoffId: "old", remoteDir: "/previous", openedAt: now - 1000 }];
-	expect(await make().settle()).toMatchObject({ hud, via: "worker-09" });
+	expect(await make().settle()).toMatchObject({ hud, via: "user@worker-09" });
 	spaces = [];
 	hud = { ...hud, sessionId: "other" };
 	expect(await make().settle()).not.toHaveProperty("hud");
@@ -218,24 +217,25 @@ test.each(PANELS)("%s reads a file again when an earlier read never answered", a
 	}
 });
 
-// `omo-mods runner` on bob-mini opened terminal t7 running OmO on omo-runner-02, which publishes as handoff-h7.
-test("omo-session shows a runner session through the launching machine's runner records, over ssh", async () => {
+test.each([undefined, "gateway"])("omo-session reads the handoff by hc name on the launcher (gateway: %s)", async hcVia => {
 	const bob = new Map<string, string>([
-		[".omo/agent/omo-mods/runner/spaces.json", JSON.stringify([{ runner: "omo-runner-02", paneId: "t7", handoffId: "h7", remoteDir: "/src", workspaceId: "w", openedAt: 1 }, { runner: "omo-runner-02", paneId: "t8", remoteDir: "/src", workspaceId: "w", openedAt: 2 }])],
-		[".omo/agent/omo-mods/config-omo-runner.json", JSON.stringify({ runners: [{ name: "omo-runner-02", host: "omo-runner-02", ip: "10.10.0.183", user: "doldori" }] })],
+		[".omo/agent/agent-mods/runner/spaces.json", JSON.stringify([{ runner: "omo-runner-02", paneId: "t7", handoffId: "h7", remoteDir: "/src", workspaceId: "w", openedAt: 1 }, { runner: "omo-runner-02", paneId: "t8", remoteDir: "/src", workspaceId: "w", openedAt: 2 }])],
+		[".omo/agent/agent-mods/config-omo-runner.json", JSON.stringify({ runners: [{ name: "omo-runner-02", hcVia, ip: "10.10.0.183", user: "doldori" }] })],
 	]);
-	const runner = new Map<string, string>([[".omo/agent/omo-mods/dashboard/hud/handoff-h7.json", JSON.stringify({ sessionId: "remote", statuses: {}, updatedAt: now })]]);
+	const runner = new Map<string, string>([[".omo/agent/agent-mods/dashboard/hud/handoff-h7.json", JSON.stringify({ sessionId: "remote", statuses: {}, updatedAt: now })]]);
 	const calls: string[] = [];
 	const exec: Exec = async (command, args, { on }) => {
 		calls.push([on, command, ...args].join(" "));
 		if (on !== "bob-mini") return { code: 1, stdout: "", stderr: "" };
 		if (command === "cat") return bob.has(args[0] ?? "") ? { code: 0, stdout: bob.get(args[0] ?? "") ?? "", stderr: "" } : { code: 1, stdout: "", stderr: "" };
-		const remote = /^'cat' '(.+)'$/.exec(args.at(-1) ?? "")?.[1] ?? "";
-		return command === "ssh" && args.includes("omo-runner-02") && runner.has(remote) ? { code: 0, stdout: runner.get(remote) ?? "", stderr: "" } : { code: 1, stdout: "", stderr: "" };
+		const remote = args.at(-1) ?? "";
+		return runner.has(remote) ? { code: 0, stdout: runner.get(remote) ?? "", stderr: "" } : { code: 1, stdout: "", stderr: "" };
 	};
 	const found = await panel("omo-session/main.js", "OmoSession", { tab: "r", terminal: "bob-mini/t7" }, readFixture, exec).settle() as { id?: string; on?: string; via?: string } | null;
-	expect(found).toMatchObject({ id: "handoff-h7", on: "bob-mini", via: "omo-runner-02", runnerName: "omo-runner-02" });
-	expect(calls.some((call) => call.startsWith("bob-mini ssh -o BatchMode=yes"))).toBe(true);
+	expect(found).toMatchObject({ id: "handoff-h7", on: "bob-mini", via: "doldori@10.10.0.183", runnerName: "omo-runner-02" });
+	const prefix = hcVia ? "bob-mini hc exec --on gateway --" : "bob-mini";
+	expect(calls.filter(call => call.includes("handoff-h7"))).toEqual(["hud", "owners", "plugins"].map(kind =>
+		`${prefix} hc exec --on omo-runner-02 -- cat .omo/agent/agent-mods/dashboard/${kind}/handoff-h7.json`));
 	// A runner terminal without a handoff record (older launches) has nothing to find.
 	expect(await panel("omo-session/main.js", "OmoSession", { tab: "r", terminal: "bob-mini/t8" }, readFixture, exec).settle()).toBeNull();
 });
@@ -266,7 +266,7 @@ test.each(["t7", "bob-mini/t7"])("isolated runner %s reads its launcher's job, w
 	const id = "12345678-1234-1234-1234-123456789abc";
 	const cwd = `/home/worker/.omo-jobs/${id}/work/example`;
 	const space = { runner: "r1", paneId: terminal, workspaceId: "sp", handoffId: id, jobId: id, remoteDir: cwd, openedAt: now - 1000 };
-	const read = async (path: string) => readFileSync(join(dir, path.replace(/^(\/data|\.omo\/agent\/omo-mods)\//, "")), "utf8");
+	const read = async (path: string) => readFileSync(join(dir, path.replace(/^(\/data|\.omo\/agent\/agent-mods)\//, "")), "utf8");
 	const calls: string[] = [];
 	const exec: Exec = async (command, args, { on }) => {
 		calls.push(`${on}:${command}`);
@@ -289,6 +289,10 @@ test.each(["t7", "bob-mini/t7"])("isolated runner %s reads its launcher's job, w
 		expect(await pick()).toMatchObject({ job: { state: "offline" } });
 		const result = join(dir, "runner", "jobs", id, "result");
 		mkdirSync(result, { recursive: true });
+		writeFileSync(join(result, "handoff.json"), JSON.stringify({ id, cwd, state: "ended", exitCode: 0, updatedAt: now, result: "a".repeat(64) }));
+		expect(await pick()).toMatchObject({ job: { state: "collected, not verified", exitCode: 0 } });
+		writeFileSync(join(result, "../delivery.json"), JSON.stringify({ jobId: id, state: "verified", result: "a".repeat(64) }));
+		expect(await pick()).toMatchObject({ job: { state: "verified" } });
 		writeFileSync(join(result, "handoff.json"), JSON.stringify({ id, cwd, state: "ended", exitCode: 7, updatedAt: now }));
 		expect(await pick()).toMatchObject({ job: { state: "failed", exitCode: 7 } });
 		expect(calls.every(c => c === "bob-mini:cat")).toBe(true);
@@ -300,9 +304,9 @@ test.each(["t7", "bob-mini/t7"])("isolated runner %s reads its launcher's job, w
 test.each([...PANELS.map(([file]) => file), "omo-agent-view/main.js"])("%s sends another machine's requests to its home-relative data folder", (file) => {
 	const source = panelSource(file);
 	const relData = runInNewContext(`${source}\nrelData`, { View: class {} }) as (path: string) => string;
-	expect(relData("/Users/me/.omo/agent/omo-mods")).toBe(".omo/agent/omo-mods");
-	expect(relData("/Users/me/.omo/agent/omo-mods/dashboard")).toBe(".omo/agent/omo-mods/dashboard");
-	expect(relData("/Users/me/.omo/agent/omo-mods-old")).toBe("/Users/me/.omo/agent/omo-mods-old");
+	expect(relData("/Users/me/.omo/agent/agent-mods")).toBe(".omo/agent/agent-mods");
+	expect(relData("/Users/me/.omo/agent/agent-mods/dashboard")).toBe(".omo/agent/agent-mods/dashboard");
+	expect(relData("/Users/me/.omo/agent/agent-mods-old")).toBe("/Users/me/.omo/agent/agent-mods-old");
 });
 
 test.each(PANELS)("%s keeps the new data folder's files when a read from the old folder answers late", async (file, name) => {

@@ -90,6 +90,38 @@ function agentsHost() {
 	return { view, cx, drawn, clicks, writes, copied, runs, errors, inputStates, found, draw };
 }
 
+test("a reachable host with incomplete output is not a successful probe", () => {
+	const h = agentsHost();
+	Object.assign(h.found.roster.runnerHosts[0]!, { sessions: null, detail: "invalid output" });
+	h.draw();
+	h.clicks.get("view-runners")!(null, h.cx);
+	expect(h.draw()).toContain("Probe incomplete");
+});
+
+test("a running child stays active after its DAG has failed", () => {
+	const h = agentsHost();
+	h.found.jobs.jobs.length = 0;
+	Object.assign(h.found.roster.subagents[0]!, { dagRunId: "failed" });
+	Object.assign(h.found.roster, { dags: [{ id: "failed", state: "failed", endedAt: NOW, nodes: [] }] });
+	const text = h.draw();
+	expect(text).not.toContain("Idle");
+	expect(text).toContain("1 running · 1 failed");
+});
+
+test("queued agents stay visible without being counted as running, failed or done", () => {
+	const h = agentsHost();
+	h.found.jobs.jobs.length = 0;
+	h.found.roster.subagents[0]!.state = "queued";
+	const text = h.draw();
+	expect(text).not.toContain("Idle");
+	expect(text).toContain("1 queued · 1 failed");
+	expect(text).not.toContain("2 done");
+	h.clicks.get("agent-filter-running")!(null, h.cx);
+	const active = h.draw();
+	expect(active).toContain("Active worker");
+	expect(active).not.toContain("Broken lint");
+});
+
 test("omo-agents supports filtering, Enter-to-spawn, inline message focus, two-step stop, and task ID copy", async () => {
 	const h = agentsHost();
 	expect(h.draw()).toContain("Active worker");
@@ -132,6 +164,9 @@ test("omo-agents handoffs quick retry and automation presets dispatch exact sess
 
 	h.clicks.get("view-runners")!(null, h.cx);
 	const handoffs = h.draw();
+	expect(handoffs).toContain("0 live · 1 failed");
+	expect(handoffs).not.toContain("1 idle");
+	expect(handoffs).toContain("1 session");
 	expect(handoffs).toContain("Remote migration");
 	h.clicks.get("rn-qretry-rn-r1:s1")!(null, h.cx);
 	await flush();
@@ -156,8 +191,8 @@ test("omo-agents handoffs quick retry and automation presets dispatch exact sess
 
 test("omo-agents keeps actions live after unchanged re-reads, excludes DAG nodes from subagent counts, and hides unsupported runner actions", async () => {
 	const files = new Map<string, string>([
-		[`${HOME}/.omo/agent/omo-mods/dashboard/hud/t1.json`, JSON.stringify({ sessionId: "s1", sessionName: "main", now: "working", updatedAt: NOW })],
-		[`${HOME}/.omo/agent/omo-mods/dashboard/roster/t1.json`, JSON.stringify({
+		[`${HOME}/.omo/agent/agent-mods/dashboard/hud/t1.json`, JSON.stringify({ sessionId: "s1", sessionName: "main", now: "working", updatedAt: NOW })],
+		[`${HOME}/.omo/agent/agent-mods/dashboard/roster/t1.json`, JSON.stringify({
 			sessionId: "s1", updatedAt: NOW,
 			subagents: [
 				{ id: "st_done", name: "Done helper", state: "done", startedAt: NOW - 60_000, endedAt: NOW - 10_000 },
@@ -176,7 +211,7 @@ test("omo-agents keeps actions live after unchanged re-reads, excludes DAG nodes
 				{ id: "r1:stalled", host: "r1", name: "Stalled handoff", state: "stalled", failed: true, live: true, error: "heartbeat stale", updatedAt: NOW - 5_000 },
 			],
 		})],
-		[`${HOME}/.omo/agent/omo-mods/dashboard/jobs/t1.json`, JSON.stringify({ sessionId: "s1", jobs: [{ kind: "monitor", id: "m1", description: "Watch CI", startedAt: NOW - 10_000 }] })],
+		[`${HOME}/.omo/agent/agent-mods/dashboard/jobs/t1.json`, JSON.stringify({ sessionId: "s1", jobs: [{ kind: "monitor", id: "m1", description: "Watch CI", startedAt: NOW - 10_000 }] })],
 	]);
 	const drawn: string[] = [];
 	const clicks = new Map<string, (e: unknown, cx: unknown) => void>();
@@ -230,7 +265,7 @@ test("omo-agents keeps actions live after unchanged re-reads, excludes DAG nodes
 	expect(writes.at(-1)).toMatchObject({ action: "agent", op: "open", taskId: "st_done" });
 
 	clicks.get("view-runners")!(null, cx);
-	await draw();
+	expect(await draw()).toContain("0 live · 1 idle · 1 stalled");
 	expect(clicks.has("rn-qretry-rn-r1:stalled")).toBe(false);
 	expect(clicks.has("rn-qopen-rn-r1:stalled")).toBe(true);
 	clicks.get("rn-r1:idle")!(null, cx);

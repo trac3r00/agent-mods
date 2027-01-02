@@ -1,5 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from "@code-yeongyu/senpi";
 import { deliver, type DeliverDeps, type DeliveryTarget } from "./agent-inbox.ts";
+import { isPanelMessage, MAX_PANEL_TEXT } from "./panel-input.ts";
 
 export type AgentRequest =
 	| { action: "agent"; op: "spawn"; sessionId: string; text: string }
@@ -9,12 +10,12 @@ export type AgentRequest =
 export function parseAgentRequest(raw: Record<string, unknown>): AgentRequest {
 	if (raw.op === "spawn") {
 		if (typeof raw.sessionId !== "string" || !raw.sessionId.trim()) throw new Error("Missing parent session");
-		if (typeof raw.text !== "string" || !raw.text.trim() || raw.text.length > 20_000) throw new Error("Task needs 1 to 20000 characters");
+		if (!isPanelMessage(raw.text)) throw new Error(`Task needs 1 to ${MAX_PANEL_TEXT} characters`);
 		return { action: "agent", op: "spawn", sessionId: raw.sessionId, text: raw.text.trim() };
 	}
 	if (typeof raw.taskId !== "string" || !/^[\w-]{1,200}$/.test(raw.taskId)) throw new Error("Invalid task id");
 	if (raw.op === "open" || raw.op === "cancel") return { action: "agent", op: raw.op, taskId: raw.taskId };
-	if (raw.op !== "message" || typeof raw.text !== "string" || !raw.text.trim() || raw.text.length > 20_000) throw new Error("Agent message needs 1 to 20000 characters");
+	if (raw.op !== "message" || !isPanelMessage(raw.text)) throw new Error(`Agent message needs 1 to ${MAX_PANEL_TEXT} characters`);
 	return { action: "agent", op: "message", taskId: raw.taskId, text: raw.text };
 }
 

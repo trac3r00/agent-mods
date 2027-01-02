@@ -265,6 +265,7 @@ const rowHeight = ({ tree }) => (tree ? 32 : 36);
 const where = (s, ps) => JSON.stringify([s.machine ?? null, place(s, ps)]);
 const base = (path) => path.replace(/\/+$/, "").split("/").pop();
 const FALLBACK = 60000;
+const GIT_INTERVAL = 1500;
 
 /** @type {Record<string, `#${string}`>} */
 const MARK = { ansi6: "#1b8a7e", ansi3: "#c8653a", ansi4: "#3f74d9", ansi5: "#7461e0", ansi2: "#2f8f55", ansi1: "#c24f84" };
@@ -310,7 +311,8 @@ export default class OmoSpaces extends View {
     this.busy = {};
     this.ready = new Map();
     this.at = {};
-    this.watching = new Set();
+    this.watching = new Map();
+    this.changedRepos = new Set();
     this.shown = new Set(spaces().map((s) => s.id));
     this.born = {};
     this.pressed = null;
@@ -375,7 +377,7 @@ export default class OmoSpaces extends View {
       this.machines.some((k) => k.name === m.name && !["connected", "online"].includes(norm(k.state))));
     const due = this.due(now, sp, panes(), live);
     if (reconnected) this.refreshMachines(cx);
-    if (due.size) this.refreshGit(due, cx);
+    if (due.size || this.pending.size) this.refreshGit(due, cx);
     if (reconnected || sp.some((s) => !this.shown.has(s.id))) cx.notify();
   }
 
@@ -387,7 +389,25 @@ export default class OmoSpaces extends View {
       if (reach.state === "connected") at[s.id] = where(s, ps);
     }
     const keys = new Set(Object.values(at).filter((k) => JSON.parse(k)[1]));
-    const due = new Set([...keys].filter((k) => !(k in this.git)));
+    for (const key of Object.keys(this.git)) if (!keys.has(key)) {
+      delete this.git[key];
+      delete this.checked[key];
+      this.unsure.delete(key);
+    }
+    for (const key of this.pending) if (!keys.has(key)) this.pending.delete(key);
+    const used = new Set([...keys].map(k => this.git[k]?.repo));
+    for (const [repo, watch] of this.watching) if (!used.has(repo)) {
+      this.watching.delete(repo);
+      this.changedRepos.delete(repo);
+      watch.current?.cancel?.();
+    }
+    const due = new Set([...keys].filter((k) => !(k in this.git) && k !== this.checkingKey));
+    for (const repo of this.changedRepos) {
+      const folders = [...keys].filter(k => this.git[k]?.repo === repo);
+      if (folders.some(k => now - this.checked[k] < GIT_INTERVAL)) continue;
+      this.changedRepos.delete(repo);
+      for (const k of folders) due.add(k);
+    }
     for (const [id, k] of Object.entries(at)) if (this.at[id] && this.at[id] !== k && keys.has(k)) due.add(k);
     this.at = at;
     const spaceOf = {};
@@ -500,15 +520,20 @@ export default class OmoSpaces extends View {
     if (this.refreshing) return;
     this.refreshing = true;
     cx.spawn(async (cx) => {
-      while (this.pending.size) {
-        const keys = [...this.pending];
-        this.pending.clear();
-        for (const key of keys) await this.check(key, cx);
+      while (this.pending.size && !windowHidden()) {
+        let changed = false;
+        for (const key of [...this.pending]) {
+          if (windowHidden()) break;
+          if (!this.pending.delete(key)) continue;
+          this.checkingKey = key;
+          const before = this.git[key];
+          await this.check(key, cx);
+          this.checkingKey = null;
+          if (JSON.stringify(before) !== JSON.stringify(this.git[key])) changed = true;
+        }
+        if (changed) cx.notify();
       }
-      const used = new Set(Object.values(this.git).filter(Boolean).map((g) => JSON.parse(g.repo)).filter(([on]) => !on).map(([, repo]) => repo));
-      for (const repo of this.watching) if (!used.has(repo)) this.watching.delete(repo);
       this.refreshing = false;
-      cx.notify();
     });
   }
 
@@ -523,11 +548,11 @@ export default class OmoSpaces extends View {
         this.git[key] = null;
         return;
       }
-      const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
-      const common = await exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, on });
-      const repo = common.stdout.trim();
+      const paths = await exec("git", ["rev-parse", "--show-toplevel", "--path-format=absolute", "--git-common-dir"], { cwd, on });
+      const [top, repo] = paths.stdout.trimEnd().split(/\r?\n/);
+      if (paths.code !== 0 || !top || !repo) { this.git[key] ??= null; this.unsure.add(key); return; }
       const name = repo.endsWith("/.git") ? base(repo.slice(0, -5)) : base(repo).replace(/\.git$/, "");
-      const info = { name, branch: null, ahead: 0, behind: 0, dirty: 0, repo: JSON.stringify([on, repo]), linked: repo !== `${top.stdout.trim()}/.git` };
+      const info = { name, branch: null, ahead: 0, behind: 0, dirty: 0, repo: JSON.stringify([on, repo]), linked: repo !== `${top}/.git` };
       for (const line of r.stdout.split("\n")) {
         if (line.startsWith("# branch.head ")) info.branch = line.slice(14);
         else if (line.startsWith("# branch.ab ")) {
@@ -539,25 +564,29 @@ export default class OmoSpaces extends View {
         }
       }
       this.git[key] = info;
-      if (!on) this.watch(repo, cx);
+      if (!on) this.watch(repo, info.repo, cx);
     } catch {
       this.git[key] ??= null;
       this.unsure.add(key);
     }
   }
 
-  watch(repo, cx) {
-    if (this.watching.has(repo)) return;
-    this.watching.add(repo);
-    cx.spawn(async (cx) => {
+  watch(repo, id, cx) {
+    if (this.watching.has(id)) return;
+    const watch = { current: null };
+    this.watching.set(id, watch);
+    cx.spawn(async () => {
       try {
-        while (this.watching.has(repo)) {
-          await watchFolder(repo);
-          const mine = JSON.stringify([null, repo]);
-          if (this.watching.has(repo)) this.refreshGit(Object.keys(this.git).filter((k) => this.git[k]?.repo === mine), cx);
+        while (this.watching.get(id) === watch) {
+          watch.current = watchFolder(repo);
+          await watch.current;
+          if (this.watching.get(id) !== watch) return;
+          this.changedRepos.add(id);
         }
       } catch {
-        this.watching.delete(repo);
+        if (this.watching.get(id) === watch) {
+          this.watching.delete(id);
+        }
       }
     });
   }

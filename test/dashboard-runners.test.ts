@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_CONFIG, writeRunnerConfig } from "../src/modules/runner/config.ts";
 import { HandoffWatch, handoffRows, ownHandoff, writeStatusCache } from "../src/modules/runner/handoffs.ts";
+import { jobDirectory } from "../src/modules/runner/jobs.ts";
 import type { SpaceRecord } from "../src/modules/runner/launch.ts";
 import type { RemoteSession, RunnerStatus } from "../src/modules/runner/remote.ts";
 import { rosterRunners } from "../src/modules/dashboard/roster.ts";
@@ -71,6 +72,19 @@ test("runner snapshots identify sessions, match home-relative handoffs, and publ
 	expect(canPullRunner(f.dataDir, "r:missing", "/local/repo")).toBe(false);
 });
 
+test("unknown, stale and retargeted hosts are not reported as down or live", () => {
+	const f = fixture();
+	const watch = new HandoffWatch(f.dataDir);
+	writeStatusCache(f.dataDir, [{ ...f.status, sessions: [f.session, { ...f.session, id: "previous", live: false }] }], 100);
+	expect(watch.hosts(100)[0]).toMatchObject({ sessions: 2, liveSessions: 1 });
+	expect(watch.hosts(100)[1]).toMatchObject({ reachable: null, sessions: null });
+	expect(watch.hosts(400_000)[0]).toMatchObject({ reachable: null, sessions: null });
+	writeRunnerConfig(join(f.dataDir, "config-omo-runner.json"), { ...DEFAULT_CONFIG, runners: [{ name: "r", host: "other" }] });
+	expect(watch.hosts(100)[0]).toMatchObject({ reachable: null, sessions: null });
+	const offline = { ...f.status, up: false, error: "disconnected" };
+	expect(rosterRunners(handoffRows([f.space], [offline], 100))[0]).toMatchObject({ live: false, state: "unreachable" });
+});
+
 test("dashboard probes all configured hosts without handoffs and reuses cache for sixty seconds", async () => {
 	const f = fixture();
 	writeFileSync(join(f.dataDir, "runner", "spaces.json"), "[]");
@@ -82,9 +96,9 @@ test("dashboard probes all configured hosts without handoffs and reuses cache fo
 	expect(asked).toEqual([["r", "empty"]]);
 	ready.resolve([f.status, { runner: { name: "empty" }, up: false, error: "ssh unavailable", sessions: [], checkedAt: 60_100 }]);
 	await watch.settled();
-	expect(watch.hosts()).toEqual([
-		{ host: "r", reachable: true, sessions: 1 },
-		{ host: "empty", reachable: false, detail: "ssh unavailable", sessions: 0 },
+	expect(watch.hosts(60_100)).toEqual([
+		{ host: "r", reachable: true, sessions: 1, liveSessions: 1 },
+		{ host: "empty", reachable: false, detail: "ssh unavailable", sessions: null },
 	]);
 	watch.rows(120_099);
 	expect(asked).toHaveLength(1);
@@ -174,17 +188,19 @@ test("panel runner dispatch preserves unique receipt ids and returns operation f
 });
 
 test.each([
-	[{ up: false, error: "ssh refused" }, {}, "failed", "ssh refused"],
+	[{ up: false, error: "ssh refused" }, {}, "unreachable", "ssh refused"],
 	[{}, { error: "provider error" }, "failed", "provider error"],
 	[{}, { exitCode: 7 }, "failed", "Runner exited with code 7"],
 	[{ checkedAt: 1 }, {}, "stalled", "Runner heartbeat is stale"],
 ] as const)("runner failures reflect remote and heartbeat evidence %#", (host, session, state, error) => {
 	const f = fixture();
 	const rows = handoffRows([f.space], [{ ...f.status, checkedAt: 200_000, ...host, sessions: [{ ...f.session, ...session }] }], 200_000);
-	expect(rosterRunners(rows)[0]).toMatchObject({ state, failed: true, error: expect.stringContaining(error) });
+	const runner = rosterRunners(rows)[0];
+	expect(runner).toMatchObject({ state, error: expect.stringContaining(error) });
+	expect(runner?.failed).toBe(state === "unreachable" ? undefined : true);
 });
 
-test("quiet transcripts are healthy when host probes keep answering, while handoff exits and vanished processes fail", () => {
+test("quiet transcripts stay healthy, lost processes fail, and collected exits outrank offline or stale probes", () => {
 	const f = fixture();
 	const rows = handoffRows([{ ...f.space, handoffId: "h" }], [{ ...f.status, checkedAt: 200_000,
 		handoffs: [{ id: "h", cwd: f.session.cwd, state: "ended", alive: false, exitCode: 9, updatedAt: 150_000 }] }], 200_000);
@@ -193,6 +209,20 @@ test("quiet transcripts are healthy when host probes keep answering, while hando
 		handoffs: [{ id: "h", cwd: f.session.cwd, state: "running", alive: false, updatedAt: 150_000 }] }], 200_000);
 	expect(disappeared[0]).toMatchObject({ failed: true, error: "Runner process disappeared without an exit status" });
 	expect(rosterRunners(handoffRows([f.space], [{ ...f.status, checkedAt: 200_000 }], 200_000))[0]).toMatchObject({ state: "running" });
+	const jobId = "11111111-1111-4111-8111-111111111111";
+	const result = join(jobDirectory(f.dataDir, jobId), "result");
+	mkdirSync(result, { recursive: true });
+	const offline = { ...f.status, up: false, error: "No route to host", sessions: [] };
+	const collected = (status: RunnerStatus) => rosterRunners(handoffRows([{ ...f.space, jobId }], [status], 200_000, [], f.dataDir))[0];
+	writeFileSync(join(result, "handoff.json"), JSON.stringify({ exitCode: 0 }));
+	for (const status of [offline, f.status]) {
+		const runner = collected(status);
+		expect(runner).toMatchObject({ state: status.up ? "idle" : "unreachable", live: false });
+		expect(runner?.failed).toBeUndefined();
+		expect(runner?.error).toBeUndefined();
+	}
+	writeFileSync(join(result, "handoff.json"), JSON.stringify({ exitCode: 7 }));
+	expect(collected(offline)).toMatchObject({ state: "failed", failed: true, error: expect.stringContaining("7") });
 });
 
 test("a failed probe keeps session identity but replaces false healthy liveness", async () => {
@@ -200,7 +230,9 @@ test("a failed probe keeps session identity but replaces false healthy liveness"
 	const watch = new HandoffWatch(f.dataDir, async () => { throw new Error("probe failed"); }, true, async () => []);
 	watch.rows(60_100);
 	await watch.settled();
-	expect(rosterRunners(watch.rows(60_101))[0]).toMatchObject({ id: "r:s", state: "failed", failed: true, error: "probe failed" });
+	const runner = rosterRunners(watch.rows(60_101))[0];
+	expect(runner).toMatchObject({ id: "r:s", state: "unreachable", live: false, error: "probe failed" });
+	expect(runner?.failed).toBeUndefined();
 });
 
 test("runner transcript parser reports assistant failure and a bounded real log tail", () => {
@@ -254,6 +286,37 @@ test.each([0, 7])("runner launch wrapper atomically records the real process exi
 		expect(readdirSync(dir)).toEqual(["fixture.json"]);
 	} finally {
 		if (child.exitCode === null) { child.kill(); await child.exited; }
+	}
+});
+
+posixTest.each([
+	["7 0\n", { worker: 7, tee: 0 }],
+	["255 141\n", { worker: 255, tee: 141 }],
+	[undefined, undefined],
+	["", undefined],
+	["7\n", undefined],
+	["7 0", undefined],
+	["0 14", undefined],
+	["7 256\n", undefined],
+	["07 0\n", undefined],
+	["-1 0\n", undefined],
+	["7  0\n", undefined],
+	["7 0 1\n", undefined],
+	["7 0\n1\n", undefined],
+	["7 0\n{", undefined],
+	[',"exitCode":0 }\n', undefined],
+] as const)("a receipt takes pipeline statuses %j only when complete and canonical", async (content, pipeline) => {
+	const f = fixture();
+	const file = join(f.dataDir, "pipeline");
+	if (content !== undefined) writeFileSync(file, content);
+	for (const shell of ["sh", "bash"]) {
+		const child = Bun.spawn([shell, "-c", trackedRemoteCommand("exit 7", "fixture", "/repo", undefined, file)], {
+			env: { ...process.env, HOME: f.dataDir }, stdout: "ignore", stderr: "ignore",
+		});
+		expect(await child.exited).toBe(7);
+		const receipt = JSON.parse(readFileSync(join(f.dataDir, ".omo/agent/runner-handoffs/fixture.json"), "utf8"));
+		expect(receipt).toMatchObject({ id: "fixture", state: "ended", exitCode: 7 });
+		expect(receipt.pipeline).toEqual(pipeline);
 	}
 });
 

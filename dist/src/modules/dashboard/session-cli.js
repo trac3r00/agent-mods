@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { hostname } from "node:os";
+import { errorMessage } from "../../shared/data.js";
 import { extensionDataDir, resolveAgentDir } from "../../shared/paths.js";
 import { hcMachines } from "../../shared/process.js";
 import { deliverHere, deliverViaRunner, parseSessionRef, resolveRoute, SEND_EXIT, sendToRef } from "./session-ref.js";
-const USAGE = `usage: omo-mods session send <omo://ref> [text... | -] [--json] [--timeout SECONDS]
-       omo-mods session resolve <omo://ref>
+const USAGE = `usage: agent-mods session send <omo://ref> [text... | -] [--json] [--timeout SECONDS]
+       agent-mods session resolve <omo://ref>
 Sends a message to the OmO session a Session Ref names, over the SSH/Herdr route (no OmO account relay).
 Text comes from the arguments, or from stdin with - or when no text is given.
 Exit: 0 delivered, 2 unresolved, 3 unreachable, 4 not found, 5 not running, 6 refused.
@@ -75,6 +76,6 @@ export async function sessionCommand(argv) {
         }
     }
     catch (error) {
-        return report({ status: "refused", message: error instanceof Error ? error.message : String(error) }, json);
+        return report({ status: "refused", message: errorMessage(error) }, json);
     }
 }

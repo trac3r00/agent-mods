@@ -1,16 +1,8 @@
-// Plugins: the skills (with the prompt templates, marked and shown as /name) and MCP servers the focused OmO session
-// has. Click a skill to read its SKILL.md below it and add it to OmO's prompt (a real skill invocation, never sent; a
-// prompt pastes its "/name "); reconnect, remove or add MCP
-// servers (the + at the right of the view strip opens the add form; × or Cancel closes it, as does a successful add). Reads what omo-mods publishes per OmO terminal (<data>/dashboard/plugins/<terminal>.json) and asks the
-// session for changes through <data>/dashboard/requests/<terminal>/; the session answers each request in
-// <terminal>.result.json {id, ok, error?, at} (only its latest answer is kept) and the answer shows where it was asked.
-// "All machines" (and any tab without an OmO session) browses every machine Herdr reaches instead: the snapshots of
-// each machine's OmO sessions merged and grouped by source, read-only except for asking the focused session itself.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea, TextView } from "gpui-base";
-import { appHome, home, machines, nextCommand, panes, readTextFile, settings, terminals, theme, window } from "herdr";
-import { remoteText, sendPanelRequest, liveSession, panelFocus, remoteNotice } from "./remote.js";
+import { home, machines, nextCommand, panes, readTextFile, settings, spaces, terminals, theme, window } from "herdr";
+import { explain, liveSession, monitorOwners, panelDir, panelFocus, panelSnapshot, remoteNotice, remoteText, requestPanelAction, safe, settleRequests } from "./remote.js";
 import { keepWatching } from "./watch.js";
 import { aiIn, ClaudeControls, ClaudeFeed, claudeFocus, claudeNotice, panelShown, runClaudeProbe } from "./claude.js";
 
@@ -21,7 +13,6 @@ const LOAD_MS = 10_000;
 const windowHidden = () => window()?.visible === false;
 
 const STALE_MS = 24 * 3600_000;
-const ANSWER_MS = 20_000;
 // How long a change queued during a turn waits for its final answer before the panel stops watching.
 const QUEUED_MS = 60 * 60_000;
 const INVENTORY_MS = 30_000;
@@ -30,28 +21,6 @@ const CLAUDE_VIEWS = [...VIEWS, ["plugins", "Plugins"], ["agents", "Agents"]];
 // The Prompts view folded into Skills: a remembered or key-bound "prompts" lands there.
 const viewOf = (name) => (name === "prompts" ? "skills" : name);
 const SPINNER = "mods/workspace-chrome/spinner.svg";
-
-// paths.json names the data folder; a read Herdr never answers gives up after LOAD_MS and keeps the usual folder.
-async function dataDir(cx) {
-  const fallback = `${home()}/.omo/agent/omo-mods`;
-  const raw = await Promise.race([readTextFile(`${appHome()}/mods/omo-plugins/paths.json`).catch(() => null), cx.sleep(LOAD_MS).then(() => null)]);
-  try { return JSON.parse(raw ?? "{}").dataDir || fallback; } catch { return fallback; }
-}
-
-const safe = (address) => address.replace(/[^\w.-]/g, "_");
-const parseJson = (raw) => { try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
-const relData = (path) => path.replaceAll("\\", "/").replace(/^.*?\/\.omo\/agent\/omo-mods(?=\/|$)/, ".omo/agent/omo-mods");
-
-function request(dir, on, id, body) {
-  const folder = `${on ? relData(dir) : dir}/dashboard/requests/${safe(id)}`;
-  return sendPanelRequest(folder, body, on);
-}
-
-const readData = (dir, on, rel) => (on
-  ? remoteText(`.omo/agent/omo-mods/${rel}`, on)
-  : readTextFile(`${dir}/${rel}`)).catch(() => null);
-
-const explain = (error) => (/unknown panel action/i.test(error ?? "") ? "this session's omo-mods build has no such action yet; restart OmO on the current build" : error || "failed");
 
 // "KEY=VALUE" or "Name: value" lines into an object; a line that is neither is an error.
 function parsePairs(text, what) {
@@ -68,35 +37,38 @@ function parsePairs(text, what) {
 
 const splitArgs = (text) => (text.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((a) => a.replace(/^(["'])(.*)\1$/, "$2"));
 
-// A subagent's monitor tab holds no session of its own: the local terminals in other tabs whose agent slots
-// (dashboard/agents/<terminal>.json, read by `slotsOf`) name this tab, so the panel shows the session that opened it.
-const monitorOwners = (tab, all, slotsOf) => [...new Set(all.filter((p) => p.terminal && p.tab !== tab && !p.terminal.includes("/")).map((p) => p.terminal))]
-  .filter((address) => slotsOf(address)?.slots?.some((slot) => slot.tabId === tab));
-
 // Where a request's answer, a pending removal or an open add form belongs: one OmO session in one terminal, so none of
 // them follows the focus to another session (a same-named server there must never get this session's Remove).
 const slotOf = (found, key) => `${found?.address ?? ""}|${found?.plugins?.sessionId ?? ""}|${key}`;
 
-// This computer (null) first, then every machine Herdr has added, by name: layout "ready", "loading" or "unavailable".
-function hostList() {
-  const named = new Map();
-  for (const m of (typeof machines === "function" ? machines() : null) ?? []) if (m?.name && !named.has(m.name)) named.set(m.name, m);
-  return [{ name: null, layout: "ready" }, ...[...named.values()].sort((a, b) => a.name.localeCompare(b.name))];
+function pluginHost({ f, address }) {
+  if (address) return address.includes("/") ? address.split("/")[0] : null;
+  const space = spaces().find(s => f?.space ? s.id === f.space : s.active);
+  const qualified = [f?.tab, f?.space].find(id => id?.includes("/"));
+  return space?.machine || qualified?.split("/")[0] || null;
 }
 
-// Every OmO terminal on every machine (remote addresses are machine/terminal). An SSH client showing a session that
-// runs elsewhere publishes nothing where it runs, so it is left out.
+function currentHost(on) {
+  return on ? machines().find(m => m.name === on) ?? { name: on, layout: "unavailable" } : { name: null, layout: "ready" };
+}
+
+function hostClaude(host) {
+  const focus = claudeFocus();
+  return focus?.on === host ? focus : null;
+}
+
 const SSH = /(^|[\\/])ssh(?:\.exe)?$/i;
-function omoSessions(terms, all) {
+function omoSessions(terms, all, on) {
   const byAddress = new Map(terms.filter((t) => t?.address).map((t) => [t.address, t]));
   const out = [];
   for (const address of new Set([...byAddress.keys(), ...all.map((p) => p.terminal).filter(Boolean)])) {
+    const cut = address.indexOf("/");
+    if ((cut < 0 ? null : address.slice(0, cut)) !== on) continue;
     const term = byAddress.get(address), pane = all.find((p) => p.terminal === address);
     const app = term?.report?.app ?? pane?.app ?? term?.program?.key ?? pane?.program?.key ?? (typeof term?.agent === "string" ? term.agent : null);
     const argv = term?.foreground?.argv?.length ? term.foreground.argv : term?.argv;
     if (app !== "omo" || (Array.isArray(argv) && SSH.test(argv[0] ?? ""))) continue;
-    const cut = address.indexOf("/");
-    out.push({ address, on: cut < 0 ? null : address.slice(0, cut), id: cut < 0 ? address : address.slice(cut + 1) });
+    out.push({ address, on, id: address.slice(cut + 1) });
   }
   return out;
 }
@@ -124,23 +96,14 @@ function hostNotice(h) {
   if (h.published) return null;
   if (h.waiting) return `Reading plugin snapshots from ${where}…`;
   if (!h.sessions) return `No OmO session is running on ${where}, so nothing there has published its skills and MCP servers.`;
-  return h.on ? `No plugin snapshot from ${h.on} (${n}). Check that omo-mods is installed and enabled on ${h.on}, then start a new OmO session there.`
-    : `No plugin snapshot from the ${n} here. Restart them on the current omo-mods.`;
+  return h.on ? `No plugin snapshot from ${h.on} (${n}). Check that agent-mods is installed and enabled on ${h.on}, then start a new OmO session there.`
+    : `No plugin snapshot from the ${n} here. Restart them on the current agent-mods.`;
 }
 
-// Every machine's skills, prompt templates and MCP servers, merged from what its OmO sessions publish and grouped by
-// source: a skill by the folder it was found in, an MCP server by the config defining it (or the engine). `read(on, id)`
-// answers a session's snapshot, undefined while it is still being read; an unreachable machine is never read.
-function inventoryOf(hosts, sessions, read, now) {
-  const list = [];
-  const hostOf = (on, layout = "ready") => {
-    let h = list.find((x) => x.on === on);
-    if (!h) list.push(h = { on, layout, sessions: 0, published: 0, waiting: 0, skills: new Map(), mcp: new Map() });
-    return h;
-  };
-  for (const m of hosts) hostOf(m.name ?? null, m.name ? m.layout : "ready");
+function inventoryOf(host, sessions, read, now) {
+  const h = { on: host.name, layout: host.layout, sessions: 0, published: 0, waiting: 0, skills: new Map(), mcp: new Map() };
   for (const s of sessions) {
-    const h = hostOf(s.on);
+    if (s.on !== h.on) continue;
     h.sessions++;
     if (h.layout !== "ready") continue;
     const snap = read(s.on, s.id);
@@ -155,10 +118,9 @@ function inventoryOf(hosts, sessions, read, now) {
   }
   const groups = (map) => [...map].map(([label, items]) => ({ label, items: [...items.values()].sort((a, b) => a.name.localeCompare(b.name)) }))
     .sort((a, b) => Number(a.label === PROMPTS) - Number(b.label === PROMPTS) || a.label.localeCompare(b.label));
-  const hosts_ = list.map((h) => ({ on: h.on, layout: h.layout, sessions: h.sessions, published: h.published, waiting: h.waiting,
-    skills: groups(h.skills), mcp: groups(h.mcp), notice: hostNotice(h) }));
-  const count = (kind, view) => hosts_.reduce((n, h) => n + h[view].reduce((m, g) => m + g.items.filter((e) => e.kind === kind).length, 0), 0);
-  return { hosts: hosts_, counts: { skills: count("skill", "skills"), prompts: count("prompt", "skills"), mcp: count("mcp", "mcp") } };
+  const row = { ...h, skills: groups(h.skills), mcp: groups(h.mcp), notice: hostNotice(h) };
+  const count = (kind, view) => row[view].reduce((n, g) => n + g.items.filter(e => e.kind === kind).length, 0);
+  return { hosts: [row], counts: { skills: count("skill", "skills"), prompts: count("prompt", "skills"), mcp: count("mcp", "mcp") } };
 }
 
 // Whether a session lists this very skill (same name and SKILL.md) or prompt itself: only then may it be asked.
@@ -174,9 +136,8 @@ export default class OmoPlugins extends View {
     this.claudeScope = localStorage.getItem("claudeScope") === "all" ? "all" : "session";
     const claudeView = localStorage.getItem("claudeView");
     this.claudeView = CLAUDE_VIEWS.some(([id]) => id === claudeView) ? claudeView : "skills";
-    cx.timer.every(1000, (cx) => { const focus = panelShown("plugins") && claudeFocus(); if (focus) this.claude.read(focus, cx); });
+    cx.timer.every(1000, (cx) => { const focus = panelShown("plugins") && hostClaude(pluginHost(panelFocus())); if (focus) this.claude.read(focus, cx); });
     this.view = viewOf(localStorage.getItem("view") ?? "skills");
-    // "session": the focused OmO session (all machines while none is focused); "all": every machine.
     this.scope = localStorage.getItem("scope") === "session" ? "session" : "all";
     this.folded = new Set();
     this.addingFor = null;
@@ -184,7 +145,7 @@ export default class OmoPlugins extends View {
     this.stale = new Set();
     this.loading = new Map();
     // The usual folder until paths.json is read, so the panel never waits on that read to show a session.
-    this.dir = `${home()}/.omo/agent/omo-mods`;
+    this.dir = `${home()}/.omo/agent/agent-mods`;
     this.open = null;
     this.previews = new Map();
     this.outcomes = new Map();
@@ -215,7 +176,7 @@ export default class OmoPlugins extends View {
       if (any) cx.notify();
     };
     cx.spawn(async (cx) => {
-      const dir = await dataDir(cx);
+      const dir = await panelDir(cx, "omo-plugins");
       if (dir !== this.dir) { this.dir = dir; this.cache.clear(); this.loading.clear(); }
       cx.notify();
       this.check = keepWatching(cx, `${this.dir}/dashboard`, (changed, cx) => {
@@ -241,33 +202,16 @@ export default class OmoPlugins extends View {
   }
 
   read(rel, on, cx) {
-    const key = `${rel}|${on ?? ""}`;
-    if ((!this.cache.has(key) || this.stale.has(key)) && !(this.loading.get(key) > Date.now() - LOAD_MS)) {
-      this.stale.delete(key);
-      const started = Date.now();
-      this.loading.set(key, started);
-      cx.spawn(async (cx) => {
-        const raw = await readData(this.dir, on, rel);
-        // Only the newest read of a key lands: an older one (another folder, or one read again) is dropped.
-        if (this.loading.get(key) !== started) return;
-        this.loading.delete(key);
-        // A read that found what is already shown redraws nothing (each mod redraw is a whole-window redraw).
-        const value = parseJson(raw);
-        // The shown object stays, so a click drawn from it still finds its session.
-        const same = this.cache.has(key) && JSON.stringify(this.cache.get(key)) === JSON.stringify(value);
-        if (!same) { this.cache.set(key, value); cx.notify(); }
-      });
-    }
-    return this.cache.get(key);
+    return panelSnapshot(this, rel, on, cx);
   }
 
-  pick(cx) {
+  pick(cx, context = panelFocus(), host = pluginHost(context)) {
     if (!this.dir) return null;
-    const { all, own, monitorTab } = panelFocus();
-    const owners = () => (monitorTab ? monitorOwners(monitorTab, all, (address) => this.read(`dashboard/agents/${safe(address)}.json`, null, cx)) : []);
+    const { all, own, monitorTab } = context;
+    const owners = () => (!host && monitorTab ? monitorOwners(monitorTab, all, (address) => this.read(`dashboard/agents/${safe(address)}.json`, null, cx)) : []);
     for (const list of [() => own, owners]) for (const address of list()) {
-      if (aiIn(address, all).ai === "claude") continue;
       const [on, id] = address.includes("/") ? address.split("/") : [null, address];
+      if (on !== host || aiIn(address, all).ai === "claude") continue;
       const live = liveSession(address, all.find(p => p.terminal === address), rel => this.read(rel, on, cx));
       if (live?.report.ssh) return { address, on, ...live };
       const plugins = this.read(`dashboard/plugins/${safe(id)}.json`, on, cx);
@@ -279,12 +223,11 @@ export default class OmoPlugins extends View {
     return null;
   }
 
-  claudeInventory(cx) {
-    const hosts = hostList();
-    for (const { name: on, layout } of hosts) {
-      const h = this.claudeHosts.get(on) ?? { at: 0, reading: 0 };
-      this.claudeHosts.set(on, h);
-      if (layout !== "ready" || Date.now() - h.at < INVENTORY_MS || Date.now() - h.reading < LOAD_MS * 2) continue;
+  claudeInventory(cx, on) {
+    const host = currentHost(on);
+    const h = this.claudeHosts.get(on) ?? { at: 0, reading: 0 };
+    this.claudeHosts.set(on, h);
+    if (host.layout === "ready" && Date.now() - h.at >= INVENTORY_MS && Date.now() - h.reading >= LOAD_MS * 2) {
       h.reading = Date.now();
       cx.spawn(async (cx) => {
         try {
@@ -297,15 +240,13 @@ export default class OmoPlugins extends View {
         cx.notify();
       });
     }
-    const sessions = hosts.map(({ name: on }) => ({ address: `claude@${on ?? "local"}`, on, id: "claude" }));
-    const inv = inventoryOf(hosts, sessions, (on) => {
-      const p = this.claudeHosts.get(on)?.data?.plugins;
+    const sessions = [{ address: `claude@${on ?? "local"}`, on, id: "claude" }];
+    const inv = inventoryOf(host, sessions, () => {
+      const p = h.data?.plugins;
       return p && { updatedAt: Date.now(), skills: p.skills.map((s) => ({ ...s, claude: true })), prompts: [], mcp: p.mcp };
     }, Date.now());
-    for (const h of inv.hosts) {
-      const { data, error } = this.claudeHosts.get(h.on) ?? {};
-      if (h.layout === "ready") h.notice = data ? data.installed ? null : "Claude Code has not been used here." : error ? `Could not read Claude Code here: ${error}` : "Reading Claude Code…";
-    }
+    const { data, error } = h;
+    if (host.layout === "ready") inv.hosts[0].notice = data ? data.installed ? null : "Claude Code has not been used here." : error ? `Could not read Claude Code here: ${error}` : "Reading Claude Code…";
     return inv;
   }
 
@@ -330,9 +271,9 @@ export default class OmoPlugins extends View {
     return said;
   }
 
-  inventory(cx) {
+  inventory(cx, host = pluginHost(panelFocus())) {
     const read = (on, id) => this.read(`dashboard/plugins/${safe(id)}.json`, on, cx);
-    return inventoryOf(hostList(), omoSessions(typeof terminals === "function" ? terminals() ?? [] : [], panes() ?? []), read, Date.now());
+    return inventoryOf(currentHost(host), omoSessions(terminals() ?? [], panes() ?? [], host), read, Date.now());
   }
 
   preview(skill, on, cx) {
@@ -363,7 +304,7 @@ export default class OmoPlugins extends View {
     cx.spawn(async (cx) => {
       let result, rid;
       try {
-        rid = await request(this.dir, found.on, found.id, { ...body, sessionId: found.plugins.sessionId });
+        rid = await requestPanelAction(this.dir, found.on, found.id, { ...body, sessionId: found.plugins.sessionId });
         result = await new Promise((resolve) => this.pending.set(rid, { on: found.on, id: found.id, resolve, at: Date.now() }));
         // A change queued during a turn gets a second answer under the same id once it ran (or failed).
         if (result.ok && result.data?.queued === true) {
@@ -379,22 +320,10 @@ export default class OmoPlugins extends View {
     cx.notify();
   }
 
-  // Matches the session's latest answer to the requests still waiting; one that stays unanswered gives up after ANSWER_MS.
   settle(cx) {
-    if (!this.pending.size || this.settling) return;
-    this.settling = true;
-    cx.spawn(async (cx) => {
-      try {
-        const now = Date.now();
-        for (const [rid, p] of [...this.pending]) {
-          const res = parseJson(await readData(this.dir, p.on, `dashboard/requests/${safe(p.id)}.result.json`));
-          // The latest answers ride along in `recent`, so an answer written just before another is still found.
-          const answer = [res, ...(Array.isArray(res?.recent) ? res.recent : [])].find((r) => r?.id === rid && !(p.follow && r.data?.queued));
-          if (answer) { this.pending.delete(rid); p.resolve(answer); }
-          else if (now - p.at > (p.deadline ?? ANSWER_MS)) { this.pending.delete(rid); p.resolve({ ok: false, error: p.follow ? "the queued change has not run yet; the session is still busy" : "no answer from the session in 20 s (is it running on the current omo-mods?)" }); }
-        }
-      } finally { this.settling = false; }
-      cx.notify();
+    settleRequests(this, cx, (res, rid, follow) => {
+      const replies = [res, ...(Array.isArray(res?.recent) ? res.recent : [])];
+      return replies.find(r => r?.id === rid && !(follow && r.data?.queued));
     });
   }
 
@@ -436,8 +365,10 @@ export default class OmoPlugins extends View {
   render(cx) {
     const t = theme();
     const mono = settings().font_family ?? "JetBrains Mono";
-    const focus = claudeFocus();
-    const omo = focus?.focused ? null : this.pick(cx);
+    const context = panelFocus();
+    const host = pluginHost(context);
+    const focus = hostClaude(host);
+    const omo = focus?.focused ? null : this.pick(cx, context, host);
     const claude = focus && !omo ? this.claude.read(focus, cx) : null;
     const notice = claude && claudeNotice(focus, claude.data, claude.error);
     const loaded = claude && !notice ? claude.data.plugins : null;
@@ -447,7 +378,7 @@ export default class OmoPlugins extends View {
     const setScope = (id) => { claude ? this.claudeScope = id : this.scope = id; localStorage.setItem(claude ? "claudeScope" : "scope", id); };
     const show = (id) => { claude ? this.claudeView = id : this.view = id; localStorage.setItem(claude ? "claudeView" : "view", id); };
     this.claudeFound = loaded ? found : null;
-    const inv = claude ? this.claudeScope === "all" ? this.claudeInventory(cx) : null : this.scope === "all" || !found ? this.inventory(cx) : null;
+    const inv = claude ? this.claudeScope === "all" ? this.claudeInventory(cx, host) : null : this.scope === "all" || !found ? this.inventory(cx, host) : null;
     const adding = this.adding && this.addingFor === slotOf(found, "");
     const card = v_flex().id("omo-plugins").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(14);
     const p = inv ? null : found?.plugins;
@@ -472,11 +403,11 @@ export default class OmoPlugins extends View {
       : (p?.mcp ?? []).filter((m) => { const st = mcpLook(m).state; return st === "connected" || st === "connecting"; }).length;
     const offlineHosts = inv ? inv.hosts.filter((h) => h.layout === "unavailable").length : 0;
     const scopes = h_flex().id("plugins-scope").h(26).flex_none().rounded(7).border_1().border_color(t.border).overflow_hidden().text_size(12)
-      .children([["session", "Session"], ["all", "All machines"]].map(([id, label]) => {
+      .children([["session", "Session"], ["all", "Current host"]].map(([id, label]) => {
         const chosen = (id === "all") === Boolean(inv);
         const off = id === "session" && !found;
         return div().id(`scope-${id}`).px(8).h_full().flex().items_center().font_medium()
-          .bg(chosen ? t.raised : t.background).text_color(chosen ? t.foreground : t.dim)
+          .bg(chosen ? t.raised : t.background).text_color(chosen ? t.foreground : off ? t.dim : t.muted)
           .when(off, (el) => el.tooltip("Focus a pane running the agent to see its session"))
           .when(!off, (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground))
             .on_click((_e, cx) => { setScope(id); cx.notify(); }))
@@ -509,7 +440,7 @@ export default class OmoPlugins extends View {
         .child(div().text_size(12.5).text_color(t.dim).child(report.ssh
           ? "SSH provides status only. The launcher cannot list remote skills or manage the remote session’s MCP servers."
           : found.on ? remoteNotice(address, "plugin snapshot")
-          : "No plugin snapshot is available. Skills and MCP controls require an OmO session publishing its plugins through omo-mods.")));
+          : "No plugin snapshot is available. Skills and MCP controls require an OmO session publishing its plugins through agent-mods.")));
     }
     const addToggle = h_flex().id("mcp-add-toggle").h(26).px(9).gap(4).flex_none().items_center().justify_center().rounded(7).cursor_pointer().text_size(12).font_medium()
       .bg(adding ? t.raised : t.accent).text_color(adding ? t.foreground : t.accent_foreground ?? t.background)
@@ -582,7 +513,7 @@ export default class OmoPlugins extends View {
         .child(svg("mods/workspace-chrome/x.svg").size(11).text_color(t.dim))));
     if (inv) return card.child(header).child(tabs)
       .when(found && !found.plugins, el => el.child(div().px(12).py(6).text_size(12).text_color(t.dim)
-        .child(`${found.address}: no plugin snapshot from omo-mods. Showing available machines.`)))
+        .child(`${found.address}: no plugin snapshot from agent-mods. Showing this host instead.`)))
       .child(this.inventoryBody(inv, found, { view, t, mono, q, match, button, miniBtn, filterPill, withOutcome, mcpLook, invMcpStates, activeMcpCount, failedMcpCount, search }, cx));
 
     const skillName = (s) => s.name.replace(/^skill:/, "");
@@ -728,8 +659,6 @@ export default class OmoPlugins extends View {
     return card.child(header).child(tabs).child(body);
   }
 
-  // Every machine, then each source on it, each folding on a click. Skills open to their SKILL.md (read on their own
-  // machine) and Copy path; Add to prompt shows only where the focused session lists that very skill itself.
   inventoryBody(inv, found, ui, cx) {
     const { t, mono, q, match, button, miniBtn, filterPill, withOutcome, mcpLook, invMcpStates, activeMcpCount, failedMcpCount, search } = ui;
     const view = ui.view;
@@ -846,7 +775,7 @@ export default class OmoPlugins extends View {
       .child(search)
       .when(Boolean(invFilterBar), (el) => el.child(invFilterBar))
       .when(!found, (el) => el.child(div().pt(8).text_size(12).text_color(t.dim)
-        .child("No OmO session in this tab: showing what every machine's OmO sessions publish. Focus one to change its skills or MCP servers.")))
+        .child("Focus an OmO session on this host to change its skills or MCP servers.")))
       .children(sections);
   }
 }

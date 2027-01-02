@@ -1,14 +1,8 @@
-// Agent: a full-tab live monitor of one OmO subagent. Reads the feed omo-mods publishes for the task
-// (<data>/dashboard/feeds/<task>.json; watched here, polled on another machine): a header (agent, model, state, elapsed,
-// tokens and cost, context, progress), its todo phases and a timeline of everything it did (thinking, text, tool calls,
-// user messages, errors); click a row to expand it, right-click to inspect and copy it. Talks to the owning OmO session
-// through <data>/dashboard/requests/<owner>/ (message, stop), answered in <owner>.result.json. Opened by the Agents panel
-// (agent open) or by hand: herdr-app do tab.new '{"mod":"omo-agent-view","props":{"taskId":"st_..."}}'
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { appHome, exec, focused, home, notify, panes, props, readTextFile, settings, theme, window as appWindow } from "herdr";
-import { remoteText, sendPanelRequest } from "./remote.js";
+import { explain, parsePanelJson, remoteText, safe, sendPanelRequest } from "./remote.js";
 import { keepWatching } from "./watch.js";
 import { ClaudeControls, ClaudeFeed, claudeFocus } from "./claude.js";
 
@@ -20,7 +14,7 @@ const LOAD_MS = 10_000;
 const ANSWER_MS = 20_000;
 const POLL_MS = 1500;
 const STALE_MS = 24 * 3600_000;
-const REL = ".omo/agent/omo-mods";
+const REL = ".omo/agent/agent-mods";
 const SPINNER = "mods/workspace-chrome/spinner.svg";
 const DOTS = ["◐", "◓", "◑", "◒"];
 // Lines a row shows before "… N more lines": collapsed, then expanded.
@@ -33,20 +27,17 @@ const KINDS = ["user", "text", "thinking", "tool", "error", "status"];
 async function dataDir(cx) {
   for (const mod of ["omo-agent-view", "omo-agents"]) {
     const raw = await Promise.race([readTextFile(`${appHome()}/mods/${mod}/paths.json`).catch(() => null), cx.sleep(LOAD_MS).then(() => null)]);
-    const dir = parseJson(raw)?.dataDir;
+    const dir = parsePanelJson(raw)?.dataDir;
     if (typeof dir === "string" && dir) return dir;
   }
-  return `${home()}/.omo/agent/omo-mods`;
+  return `${home()}/.omo/agent/agent-mods`;
 }
 
-const safe = (id) => String(id).replace(/[^\w.-]/g, "_");
-const parseJson = (raw) => { try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
 /** @param {string} path */
-const relData = (path) => path.replaceAll("\\", "/").replace(/^.*?\/\.omo\/agent\/omo-mods(?=\/|$)/i, REL);
-const explain = (error) => (/unknown panel action/i.test(error ?? "") ? "this session's omo-mods build has no such action yet; restart OmO on the current build" : error || "failed");
+const relativeFolder = (path) => path.replaceAll("\\", "/").replace(/^.*?\/\.omo\/agent\/agent-mods(?=\/|$)/i, REL);
 
-function request(dir, on, id, body) {
-  const folder = `${on ? relData(dir) : dir}/dashboard/requests/${safe(id)}`;
+function requestFromView(dir, on, id, body) {
+  const folder = `${on ? relativeFolder(dir) : dir}/dashboard/requests/${safe(String(id))}`;
   return sendPanelRequest(folder, body, on);
 }
 
@@ -263,16 +254,16 @@ export default class OmoAgentView extends View {
 
   close() { this.scroll?.release(); }
 
-  file() { return `${safe(this.taskId)}.json`; }
+  file() { return `${safe(String(this.taskId))}.json`; }
   live() { const s = this.feed?.state ?? this.roster?.state; return s === "running" || s === "queued" || s === "pending"; }
 
   // Without an owner prop (a tab opened by hand), the owning session is the one whose roster lists this task, else the
   // focused OmO pane; with one, the roster still gives the task's row while its feed is missing.
   async findOwner() {
     if (!this.dir || !this.taskId) return;
-    const files = this.owner ? [`${safe(this.owner)}.json`] : await listRoster(this.dir, this.on);
+    const files = this.owner ? [`${safe(String(this.owner))}.json`] : await listRoster(this.dir, this.on);
     for (const file of files) {
-      const roster = parseJson(await readData(this.dir, this.on, `dashboard/roster/${file}`));
+      const roster = parsePanelJson(await readData(this.dir, this.on, `dashboard/roster/${file}`));
       const row = roster?.subagents?.find((s) => s?.id === this.taskId);
       if (row) { this.owner ??= file.replace(/\.json$/, ""); this.roster = row; return; }
     }
@@ -282,7 +273,7 @@ export default class OmoAgentView extends View {
     for (const address of [f?.terminal, ...inTab].filter(Boolean)) {
       const [on, id] = address.includes("/") ? address.split("/") : [null, address];
       if ((on ?? null) !== this.on) continue;
-      const hud = parseJson(await readData(this.dir, on, `dashboard/hud/${safe(id)}.json`));
+      const hud = parsePanelJson(await readData(this.dir, on, `dashboard/hud/${safe(String(id))}.json`));
       if (hud && typeof hud.updatedAt === "number" && Date.now() - hud.updatedAt < STALE_MS) { this.owner = id; return; }
     }
   }
@@ -312,7 +303,7 @@ export default class OmoAgentView extends View {
           this.missing++;
           if (!this.feed && this.missing % 4 === 1) { await this.findOwner(); changed = true; }
         } else if (raw !== this.feedRaw) {
-          const feed = parseJson(raw);
+          const feed = parsePanelJson(raw);
           if (feed && typeof feed === "object") {
             const prev = this.feed?.state;
             this.feedRaw = raw;
@@ -366,7 +357,7 @@ export default class OmoAgentView extends View {
     cx.spawn(async (cx) => {
       let result;
       try {
-        const rid = await request(this.dir, this.on, this.owner, body);
+        const rid = await requestFromView(this.dir, this.on, this.owner, body);
         result = await new Promise((resolve) => this.pending.set(rid, { resolve, at: Date.now() }));
       } catch (e) { result = { ok: false, error: e?.message ?? String(e) }; }
       this.outcome = result.ok ? { state: "ok", text: labels.ok } : { state: "bad", text: `${labels.fail}: ${explain(result.error)}` };
@@ -382,10 +373,10 @@ export default class OmoAgentView extends View {
     cx.spawn(async (cx) => {
       try {
         const now = Date.now();
-        const res = parseJson(await readData(this.dir, this.on, `dashboard/requests/${safe(this.owner)}.result.json`));
+        const res = parsePanelJson(await readData(this.dir, this.on, `dashboard/requests/${safe(String(this.owner))}.result.json`));
         for (const [rid, p] of [...this.pending]) {
           if (res?.id === rid) { this.pending.delete(rid); p.resolve(res); }
-          else if (now - p.at > ANSWER_MS) { this.pending.delete(rid); p.resolve({ ok: false, error: "no answer from the session in 20 s (is it running on the current omo-mods?)" }); }
+          else if (now - p.at > ANSWER_MS) { this.pending.delete(rid); p.resolve({ ok: false, error: "no answer from the session in 20 s (is it running on the current agent-mods?)" }); }
         }
       } finally { this.settling = false; }
       cx.notify();
@@ -641,7 +632,7 @@ export default class OmoAgentView extends View {
     const empty = !this.taskId
       ? ["No task to show", "Open this tab with props { taskId } (the Agents panel does, or herdr-app do tab.new)."]
       : !feed
-        ? [`Waiting for this agent's feed…`, `${this.on ? `${this.on}:` : ""}~/${REL.replace(/^\.omo/, ".omo")}/dashboard/feeds/${this.file()}${this.roster ? ` · the session lists it as ${this.roster.state}; its omo-mods build may not publish feeds yet` : ""}`]
+        ? [`Waiting for this agent's feed…`, `${this.on ? `${this.on}:` : ""}~/${REL.replace(/^\.omo/, ".omo")}/dashboard/feeds/${this.file()}${this.roster ? ` · the session lists it as ${this.roster.state}; its agent-mods build may not publish feeds yet` : ""}`]
         : rows.length === 0 ? ["Nothing happened yet", live ? "Events show here as the agent works." : "This agent left no events."] : null;
     const timeline = v_flex().id("timeline").relative().flex_1().min_h(0).bg(t.background)
       .on_scroll_wheel((e, cx) => this.wheel(e, cx))

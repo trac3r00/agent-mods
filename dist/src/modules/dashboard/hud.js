@@ -4,6 +4,17 @@ import { isRecord, readJson, writeJsonAtomic } from "../../shared/data.js";
 import { safeInterval } from "../../shared/timers.js";
 import { dashboardDir } from "./config.js";
 import { sessionIdentityPath } from "../usage/store.js";
+export function hudTotals(raw, requests) {
+    const totals = {};
+    for (const key of ["input", "output", "cacheRead", "cacheWrite", "cost", "latestCacheHitRate"]) {
+        const value = raw?.[key];
+        if (typeof value === "number" && Number.isFinite(value) && value >= 0 && (key !== "latestCacheHitRate" || value <= 100))
+            totals[key] = value;
+    }
+    if (requests !== undefined)
+        totals.requests = requests;
+    return totals;
+}
 /** A routing pin is not proof that this session has used that account. */
 export function readSessionAccount(dataDir, sessionId, provider) {
     if (!provider)
