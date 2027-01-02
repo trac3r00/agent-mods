@@ -4,7 +4,7 @@
  */
 
 /** Code fences, inline code, and links: TX inside them is data, not the keyword. */
-const CODE = [/```[\s\S]*?(?:```|$)/g, /~~~[\s\S]*?(?:~~~|$)/g, /`[^`\n]*`/g];
+const INLINE = /`[^`\n]*`/g;
 const LINKS = /\b[a-z][a-z0-9+.-]*:\/\/\S+/gi;
 const blank = (match: string) => " ".repeat(match.length);
 
@@ -15,10 +15,8 @@ export const BEFORE = /\b(?:do\s+not|don['’]t|dont|never|without|no|not|skip|a
 /** Korean negations right after TX ("TX 쓰지 마", "TX 없이", "TX 말고", "TX 빼고"). */
 export const AFTER = /^\s*(?:는|은|를|을)?\s*(?:쓰지|사용하지|적용하지|켜지)\s*(?:마|말|않)|^\s*(?:없이|말고|빼고|제외)/u;
 
-function outsideCode(text: string): string {
-	let out = text;
-	for (const pattern of CODE) out = out.replace(pattern, blank);
-	return out;
+function outsideCode(text: string, inline = blank): string {
+	return text.replace(/```[\s\S]*?(?:```|$)/g, blank).replace(/~~~[\s\S]*?(?:~~~|$)/g, blank).replace(INLINE, inline);
 }
 
 export function withoutLinks(text: string): string {
@@ -31,6 +29,12 @@ export function mask(text: string): string {
 
 export function referenceCount(text: string): number {
 	return outsideCode(text).match(/\bhttps?:\/\/\S+/gi)?.length ?? 0;
+}
+
+/** Count list markers, not inferred tasks. A list may include questions or constraints. */
+export function listItemCount(request: string): number {
+	const text = outsideCode(request, () => "x").replace(/^[ \t]*>.*$/gm, "");
+	return text.match(/(?:^[ \t]*|[:：][ \t]+)(?:[-+*]|\d{1,3}[.)])[ \t]+(?=\S)/gm)?.length ?? 0;
 }
 
 export interface TxMatch {
@@ -61,7 +65,8 @@ export function detectTx(text: string): TxMatch | undefined {
 		const after = request.slice(at + 2).replace(/^[:,]/, "");
 		request = before + (/[ \t]$/.test(before) ? after.replace(/^[ \t]+/, "") : after);
 	}
-	request = request.replace(/^[\s,:;-]+|[\s,:;-]+$/g, "");
+	request = request.replace(/^[\s,:;]+|[\s,:;-]+$/g, "");
+	if (!request.includes("\n")) request = request.replace(/^-+\s*/, "");
 	return { request, count: live.length };
 }
 

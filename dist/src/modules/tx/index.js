@@ -10,8 +10,8 @@ import { continuation, goAhead, priorTx, sessionHistory } from "./context.js";
 import { deliveryRoute } from "./delivery.js";
 import { registerFollowThrough } from "./follow-up.js";
 import { namedReview, questionTool, reportsProblem, resolveFlow, restrictedVerification, typedPlanner } from "./flow.js";
-import { detectTx, explicitSkills } from "./detect.js";
-import { dictionaryForRequest, dictionaryPrompt, localDictionary, parseDictionary } from "./dictionary.js";
+import { detectTx, explicitSkills, listItemCount } from "./detect.js";
+import { dictionaryForRequest, dictionaryPrompt, localDictionary, MAX_RESTATED_WISHES, parseDictionary } from "./dictionary.js";
 import { withTxHighlight } from "./highlight.js";
 import { compactTxSkills } from "./skills.js";
 import { composeMessage, containRoute, ruleRoute, THINKING } from "./route.js";
@@ -201,7 +201,8 @@ export default function txModule(pi, _hub, classify, scanner = loadScan, rewrite
         const rewrite = rewriter ?? (classify ? undefined : modelClassify(config.model, RESTATE));
         const wanted = config.dictionary && !resume && !continuation(request) && !typedPlanner(request);
         const vocabulary = wanted ? projectWords(root) : undefined;
-        const restated = vocabulary && rewrite && ruleRoute(request, catalog).tier !== "quick"
+        const listItems = listItemCount(request);
+        const restated = vocabulary && rewrite && listItems <= MAX_RESTATED_WISHES && ruleRoute(request, catalog).tier !== "quick"
             ? vocabulary.then(words => restate(request, history, words, prompt => rewrite(prompt, ctx, AbortSignal.timeout(RESTATE.timeoutMs + 1_000))))
             : undefined;
         const routed = resume
@@ -215,6 +216,8 @@ export default function txModule(pi, _hub, classify, scanner = loadScan, rewrite
         };
         if (policy.flow === "deliver")
             policy.review = namedReview(request, catalog.categories);
+        if (policy.flow === "deliver" && listItems > 1)
+            policy.listItems = listItems;
         if (restrictedVerification(request))
             policy.verification = "restricted";
         if (root && !policy.verification) {

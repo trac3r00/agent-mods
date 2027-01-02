@@ -13,8 +13,8 @@ import { continuation, goAhead, priorTx, sessionHistory, type HistoryMode, type 
 import { deliveryRoute } from "./delivery.ts";
 import { registerFollowThrough } from "./follow-up.ts";
 import { namedReview, questionTool, reportsProblem, resolveFlow, restrictedVerification, typedPlanner, type Policy } from "./flow.ts";
-import { detectTx, explicitSkills } from "./detect.ts";
-import { dictionaryForRequest, dictionaryPrompt, type ExistingPart, localDictionary, parseDictionary, type ProjectWords, type Restatement } from "./dictionary.ts";
+import { detectTx, explicitSkills, listItemCount } from "./detect.ts";
+import { dictionaryForRequest, dictionaryPrompt, type ExistingPart, localDictionary, MAX_RESTATED_WISHES, parseDictionary, type ProjectWords, type Restatement } from "./dictionary.ts";
 import { withTxHighlight } from "./highlight.ts";
 import { compactTxSkills } from "./skills.ts";
 import { composeMessage, containRoute, ruleRoute, THINKING, type Scan, type TxCatalog, type TxRoute } from "./route.ts";
@@ -205,7 +205,8 @@ export default function txModule(pi: ExtensionAPI, _hub?: Hub, classify?: Classi
 		const rewrite = rewriter ?? (classify ? undefined : modelClassify(config.model, RESTATE));
 		const wanted = config.dictionary && !resume && !continuation(request) && !typedPlanner(request);
 		const vocabulary = wanted ? projectWords(root) : undefined;
-		const restated = vocabulary && rewrite && ruleRoute(request, catalog).tier !== "quick"
+		const listItems = listItemCount(request);
+		const restated = vocabulary && rewrite && listItems <= MAX_RESTATED_WISHES && ruleRoute(request, catalog).tier !== "quick"
 			? vocabulary.then(words => restate(request, history, words, prompt => rewrite(prompt, ctx, AbortSignal.timeout(RESTATE.timeoutMs + 1_000))))
 			: undefined;
 		const routed: TxRoute & { fallback?: string } = resume
@@ -218,6 +219,7 @@ export default function txModule(pi: ExtensionAPI, _hub?: Hub, classify?: Classi
 			question: questionTool(active),
 		};
 		if (policy.flow === "deliver") policy.review = namedReview(request, catalog.categories);
+		if (policy.flow === "deliver" && listItems > 1) policy.listItems = listItems;
 		if (restrictedVerification(request)) policy.verification = "restricted";
 		if (root && !policy.verification) {
 			policy.harness = harnessCommand("check");

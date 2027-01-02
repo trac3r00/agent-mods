@@ -1,5 +1,19 @@
 # TX and swarm: 30-day routing replay
 
+**Current behavior (separate from the historical replay below).** TX counts
+bullets and numbered entries in a delivery request, ignoring quoted lines
+and fenced examples. `policy.listItems` in `agent-mods/tx/last.json` is a
+coverage hint, not a count of authorized edits or agents. Keep questions
+as questions. A delegation draft of at most five jobs doesn't limit the
+todo list. Match skills per task, reuse independent results and verify the
+combined change. Mentioning a workflow doesn't authorize launching it.
+
+For more than four entries TX skips the optional four-sentence model
+rewrite and still looks up terms locally when the dictionary is on.
+Classification still runs. To keep your own thinking level while retaining
+routing, set `"thinking": false` in `agent-mods/tx.json` under the agent
+directory. The intent draft is advice, not permission.
+
 Window: 2026-11-27 17:44 UTC through 2026-12-27 17:44 UTC, ending before the
 repair session. Baseline: `6256e20`, OmO 5.1.195. We read the main OmO/Senpi
 session logs on each machine, not tool dumps, agent scratch or child transcripts.

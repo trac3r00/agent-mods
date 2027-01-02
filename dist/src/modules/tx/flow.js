@@ -102,6 +102,13 @@ export function instructions(policy, route) {
     }
     else if (flow === "deliver" || flow === "resume")
         lines.push("Progress is not a stopping point. Finish and verify the assigned scope before suggesting extras. Keep working on unblocked parts.");
+    if (flow === "deliver" && (policy.listItems || route.tier === "heavy" || route.delegation.length)) {
+        lines.push([
+            policy.listItems ? `Account for all ${policy.listItems} list entries in the original request.` : "Plan from the original request, not the delegation draft.",
+            "Separate outcomes, questions and limits. Track each outcome in todo with its own proof; answer questions without treating them as orders. Split implementation, failure checks and integration where useful.",
+            "Match skills per task. Within allowed workflows, batch independent owners and stage dependencies. Reuse their evidence; close each item only on proof or mark the blocker.",
+        ].join(" "));
+    }
     if (policy.delivery) {
         if (route.skills.some(skill => skill.name === "max-build"))
             lines.push("TX selected max-build automatically. Start at Phase 0 with the original request, not prompt composition or a subcommand.");

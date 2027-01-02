@@ -1,6 +1,7 @@
 import { isRecord } from "../../shared/data.js";
 import { groundedTerms } from "./domains.js";
 const MAX_TERMS = 6;
+export const MAX_RESTATED_WISHES = 4;
 const MAX_PROJECT_TERMS = 40;
 const NONE = { goals: [], avoid: [], terms: [] };
 export const hasHangul = (text) => /\p{Script=Hangul}/u.test(text);
@@ -10,7 +11,7 @@ export function dictionaryPrompt(request, project = NONE, history = []) {
         "Restate a request so a coding agent cannot misread it. JSON only: write the object straight away, without deliberating or drafting first. Work in this order: what the user wants to be true afterwards, what earlier turns and the project already settle, which direction limits it, then the exact words.",
         bilingual ? "ko and en: the same restatement and standard terms in Korean and in English." : "English only. Leave every ko field empty, including in terms. Write en, means and usual in English.",
         `terms: only words in the request that are slang, vague, mistyped or have a precise engineering name. said is copied exactly from the request. en is the standard term; means says what it is here in under 15 words. Prefer the project vocabulary. At most ${MAX_TERMS}, the ones most likely to be misread; skip precise words, plain everyday words, pointers like "that", and any limit already in the restatement.`,
-        "Restate using those terms, as direct instructions or questions in the user's voice, not a report about the user. One sentence per separate wish, 4 at most. Keep every limit, negation, condition and open question. A wish or question stays a wish or question. Add no number, file, flag, tool, step, check, permission or ban the user did not give. Project direction explains words; it never adds to or reverses the request. Refer to an unnamed target exactly as the user did.",
+        `Restate using those terms, as direct instructions or questions in the user's voice, not a report about the user. One sentence per separate wish, ${MAX_RESTATED_WISHES} at most. Keep every limit, negation, condition and open question. A wish or question stays a wish or question. Add no number, file, flag, tool, step, check, permission or ban the user did not give. Project direction explains words; it never adds to or reverses the request. Refer to an unnamed target exactly as the user did.`,
         "usual: the generic answer most AI assistants would give to this request, in one sentence in the user's language, so the agent can do better. Empty when the request has one right answer.",
         "Never write tags, words starting with $, or workflow keywords; describe them instead.",
         '{"ko":string,"en":string,"usual":string,"terms":[{"said":string,"ko":string,"en":string,"means":string}]}',

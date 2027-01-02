@@ -47,6 +47,43 @@ test("real TX input keeps the original domain request on a dictionary outage; of
 	}
 });
 
+test("TX preserves a long work list without buying a partial rewrite", async t => {
+	const dir = mkdtempSync(join(tmpdir(), "tx-list-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const prior = process.env.OMO_TX_DICTIONARY;
+	process.env.OMO_TX_DICTIONARY = "on";
+	t.after(() => {
+		if (prior === undefined) delete process.env.OMO_TX_DICTIONARY;
+		else process.env.OMO_TX_DICTIONARY = prior;
+	});
+	const calls = [];
+	const input = hooks("heavy", async prompt => { calls.push(prompt); }).get("input");
+	const send = async request => {
+		const { text } = await input({ source: "interactive", text: `TX ${request}` },
+			{ cwd: dir, agentDir: dir, ui: { notify() {} } });
+		assert.ok(text.startsWith(request));
+		return JSON.parse(readFileSync(join(dir, "agent-mods/tx/last.json"), "utf8"));
+	};
+	const first = "고쳐줘: - 자막 싱크\n- 검색\n- 저장\n- 미리보기";
+	const examples = "\n> - 인용\n```\n- example\n- example\n```\n2026. 12. 27. 기록";
+	const short = await send(first + examples);
+	assert.equal(calls.length, 1);
+	assert.equal(short.policy.listItems, 4);
+	const long = await send(first + "\n5. 내보내기\n6) 자동 저장\n* 복구\n+ 초기화" + examples);
+	assert.equal(calls.length, 1);
+	assert.equal(long.policy.listItems, 8);
+	assert.ok(long.route.dictionary.terms.some(term => term.en === "subtitle timing"));
+	for (const stride of [1, 2]) {
+		const targets = Array.from({ length: 8 }, (_, i) => i % stride ? `- src/${i}.ts` : `- \`src/${i}.ts\``);
+		const files = await send(`고쳐줘:\n${targets.join("\n")}\n\`- example\`${examples}`);
+		assert.equal(files.policy.listItems, 8);
+		assert.equal(calls.length, 1);
+	}
+	assert.equal((await send("- 자막 수정해줘\n- 검색 고쳐줘")).policy.listItems, 2);
+	const report = await send(`분석만 해줘. 수정하지 마\n${first}`);
+	assert.equal(report.policy.listItems, undefined);
+});
+
 test("English TX keeps useful terms without Korean in the message or saved dictionary", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "tx-english-"));
 	const prior = process.env.OMO_TX_DICTIONARY;

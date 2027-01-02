@@ -9,6 +9,7 @@ export interface Policy {
 	view: "inside" | "outside" | "both" | "auto";
 	tools: "auto" | "discover" | "minimal";
 	delivery?: "build" | "code" | "architecture";
+	listItems?: number;
 	verification?: "restricted";
 	question?: string;
 	/** `lane` is the category that does the review when OmO no longer has one called `name`. */
@@ -118,6 +119,13 @@ export function instructions(policy: Policy, route: TxRoute): string {
 			? `If the request makes a review by ${name} a precondition, work in order: compare, get that review (task category ${lane}), then edit only after it clears.`
 			: `The request names a review by ${name}, but that category is not available here. Say so, and do not start edits that depend on it.`);
 	} else if (flow === "deliver" || flow === "resume") lines.push("Progress is not a stopping point. Finish and verify the assigned scope before suggesting extras. Keep working on unblocked parts.");
+	if (flow === "deliver" && (policy.listItems || route.tier === "heavy" || route.delegation.length)) {
+		lines.push([
+			policy.listItems ? `Account for all ${policy.listItems} list entries in the original request.` : "Plan from the original request, not the delegation draft.",
+			"Separate outcomes, questions and limits. Track each outcome in todo with its own proof; answer questions without treating them as orders. Split implementation, failure checks and integration where useful.",
+			"Match skills per task. Within allowed workflows, batch independent owners and stage dependencies. Reuse their evidence; close each item only on proof or mark the blocker.",
+		].join(" "));
+	}
 	if (policy.delivery) {
 		if (route.skills.some(skill => skill.name === "max-build")) lines.push("TX selected max-build automatically. Start at Phase 0 with the original request, not prompt composition or a subcommand.");
 		if (route.acceptance && !policy.verification) {
