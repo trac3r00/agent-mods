@@ -10,7 +10,7 @@ so the same code path runs in fixtures and on a real Mac, Linux or Windows host:
   WATCHER_CIM_FIXTURE     file with Win32_Process JSON, read the way Windows is
   WATCHER_CWD_FIXTURE     JSON object {pid: cwd} instead of lsof//proc
   WATCHER_HERDR_JSON      file with `herdr agent list --json` output
-  WATCHER_RUNNERS_JSON    file with `omo-mods runner status --json` output
+  WATCHER_RUNNERS_JSON    file with `agent-mods runner status --json` output
   WATCHER_NOW_MS          fixed clock in milliseconds (tests)
   WATCHER_STALLED_MINUTES stalled threshold (default 20)
 
@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import io
 import json
 import os
 import platform
@@ -98,7 +99,7 @@ OMO_PROCESS = re.compile(
 )
 NOT_A_SESSION = re.compile(
     r"(?:--print\b|--mode\s+rpc\b|host-supervisor|dashboard\b|lsp-daemon|"
-    r"proxy\s+start|omo-mods\s+runner|omo-runner\s+list|worktree\s+launch|omo-mods\.js|"
+    r"proxy\s+start|agent-mods\s+runner|omo-runner\s+list|worktree\s+launch|agent-mods\.js|"
     r"session_finder|watcher_scan|\bgrep\b|\brg\b)"
 )
 DESTRUCTIVE = re.compile(
@@ -117,7 +118,7 @@ def run(argv: list[str], timeout: float = 5.0) -> tuple[int, str, str]:
     try:
         done = subprocess.run(
             argv, capture_output=True, text=True, timeout=timeout, check=False,
-            **({"encoding": "utf-8", "errors": "replace"} if WINDOWS else {}),
+            encoding="utf-8" if WINDOWS else None, errors="replace" if WINDOWS else None,
         )
         return done.returncode, done.stdout, done.stderr
     except FileNotFoundError:
@@ -252,7 +253,7 @@ def process_table() -> list[tuple[str, str, str, str, str]]:
         code, out, _ = run([*ps, "pid=,ppid=,etime=,command="], timeout=8)
         lines = out.splitlines() if code == 0 else []
     split = (line.strip().split(None, 3) for line in lines)
-    return [(*parts, parts[3]) for parts in split if len(parts) == 4]
+    return [(parts[0], parts[1], parts[2], parts[3], parts[3]) for parts in split if len(parts) == 4]
 
 
 def process_rows(table: list[tuple[str, str, str, str, str]]) -> list[dict[str, Any]]:
@@ -399,12 +400,12 @@ def runner_status() -> tuple[list[dict[str, Any]], str | None]:
             return _runner_rows(json.loads(Path(fixture).read_text(encoding="utf-8"))), None
         except (OSError, ValueError) as error:
             return [], f"runner fixture unreadable: {error}"
-    binary = shutil.which("omo-mods")
+    binary = shutil.which("agent-mods")
     if not binary:
-        return [], "omo-mods not on PATH (set WATCHER_RUNNERS_JSON to reuse a saved status)"
+        return [], "agent-mods not on PATH (set WATCHER_RUNNERS_JSON to reuse a saved status)"
     code, out, err = run([binary, "runner", "status", "--json"], timeout=60)
     if not out.strip():
-        return [], f"omo-mods runner status failed: {(err or str(code)).strip()[:160]}"
+        return [], f"agent-mods runner status failed: {(err or str(code)).strip()[:160]}"
     try:
         return _runner_rows(json.loads(out)), None
     except ValueError as error:
@@ -786,7 +787,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.stalled_minutes < 1:
         parser.error("--stalled-minutes must be >= 1")
-    if WINDOWS:
+    if WINDOWS and isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")
     report = scan(args.stalled_minutes, not args.no_herdr, not args.no_runners)
     if args.json:

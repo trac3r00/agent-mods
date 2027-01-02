@@ -85,7 +85,7 @@ before(() => {
     "1007 1 00:10 /Users/x/.bun/bin/bun omo-ai/node_modules/@code-yeongyu/senpi/dist/bundle/cli.js --extension plugin",
     "2001 1 00:10 /usr/bin/grep senpi",
     "2002 1 00:10 bun host-supervisor.js --internal-rpc-host-supervisor",
-    "2003 1 00:10 bun omo-mods.js worktree launch -- omo",
+    "2003 1 00:10 bun agent-mods.js worktree launch -- omo",
   ].join("\n"))
   file("cwd.json", {
     1001: repo("active"),
