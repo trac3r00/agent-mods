@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -43,6 +43,34 @@ test("only the tests a change reaches run, and one that passed on the same code 
   assert.match(r.harness("test", "--path", "src/price.js").out[0], /^passed/);
   assert.deepEqual(r.ran(), ["price", "price", "price"]);
   assert.match(r.harness("test", "--rerun", "--path", "src/price.js").out[0], /^passed/);
+});
+
+test("a renamed test runs once at its new path even when the session reports both names", (t) => {
+  const r = project(t, shop);
+  const old = "test/price.test.js", moved = "test/total.test.js";
+  renameSync(join(r.root, old), join(r.root, moved));
+  assert.deepEqual(JSON.parse(r.harness("check", "--json").out[0]).tests.run, [moved]);
+  const run = r.harness("test", "--json", `--path=${old}`, `--path=${moved}`);
+  assert.equal(run.code, 0, run.err.join("\n"));
+  const { results, unreached } = JSON.parse(run.out[0]);
+  assert.deepEqual(results.map(({ path, status }) => [path, status]), [[moved, "passed"]]);
+  assert.deepEqual(unreached, []);
+  assert.deepEqual(r.ran(), ["price"]);
+
+  r.put(old, "export const custom = 1;\n");
+  const unknown = r.harness("test", "--json", `--path=${old}`);
+  assert.equal(JSON.parse(unknown.out[0]).results[0].status, "no-runner");
+});
+
+test("deleting an imported test still selects and fails the surviving suite", (t) => {
+  const r = project(t, { ...shop, "test/all.spec.js": suite("all", "", 'import "./price.test.js";') });
+  rmSync(join(r.root, "test/price.test.js"));
+  const check = r.harness("check", "--json");
+  assert.equal(check.code, 1);
+  assert.deepEqual(JSON.parse(check.out[0]).tests.run, ["test/all.spec.js"]);
+  const run = r.harness("test", "--json", "--path=test/price.test.js");
+  assert.equal(run.code, 1);
+  assert.deepEqual(JSON.parse(run.out[0]).results.map(({ path, status }) => [path, status]), [["test/all.spec.js", "failed"]]);
 });
 
 test("a failing test shows its assertion, exits 1 and is never remembered as passed", (t) => {

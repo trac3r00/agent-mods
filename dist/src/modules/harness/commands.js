@@ -34,23 +34,40 @@ export function registerCommands(pi, run) {
             tell(ctx, `The ${skill} skill is not installed or its group is off (/skills groups).`, "warning");
     };
     pi.registerCommand("harness", {
-        description: "One pass over this change: direction, tests, stale parts, first-day questions, commit or PR (omo-mods)",
-        argumentHint: "[status|init]",
-        getArgumentCompletions: (prefix) => ["status", "init"].filter((c) => c.startsWith(prefix.trim())).map((c) => ({ value: c, label: c })),
+        description: "Inspect the project graph or check direction, tests, stale parts, first-day questions, commit or PR (agent-mods)",
+        argumentHint: "[status|init|start <request>|graph [file]]",
+        getArgumentCompletions: (prefix) => ["status", "init", "start", "graph"].filter((c) => c.startsWith(prefix.trim())).map((c) => ({ value: c, label: c })),
         handler: async (args, ctx) => {
             const mode = args.trim();
-            if (mode === "status") {
-                const { code, stdout, stderr } = await run(["check"], ctx.cwd);
+            const graph = /^graph(?:\s+(.+))?$/.exec(mode);
+            if (graph) {
+                if (!ctx.isProjectTrusted?.())
+                    return tell(ctx, "Graph inspection requires a trusted checkout.", "warning");
+                try {
+                    const { graphOutput } = await import("./graph.js");
+                    const text = await graphOutput({ cwd: ctx.cwd, paths: graph[1] ? [graph[1]] : [], run, signal: ctx.signal });
+                    if (!ctx.signal?.aborted && ctx.isProjectTrusted())
+                        tell(ctx, text, "info", 1);
+                }
+                catch (error) {
+                    if (!ctx.signal?.aborted && ctx.isProjectTrusted())
+                        tell(ctx, error instanceof Error ? error.message : String(error), "warning");
+                }
+                return;
+            }
+            const request = /^start\s+([\s\S]+)$/.exec(mode)?.[1];
+            if (mode === "status" || request) {
+                const { code, stdout, stderr } = await run(request ? ["start", "--", request] : ["check"], ctx.cwd);
                 tell(ctx, [stderr.trim(), stdout.trim()].filter(Boolean).join("\n"), code === 0 ? "info" : "warning", ctx.mode === "print" ? 1 : 2);
                 return;
             }
             if (mode && mode !== "init")
-                return tell(ctx, "Use /harness, /harness status or /harness init", "warning");
+                return tell(ctx, "Use /harness, /harness status, /harness init, /harness graph [file] or /harness start <request>", "warning");
             await startSkill("max-build", mode === "init" ? "harness init" : "harness", ctx);
         },
     });
     pi.registerCommand("swarm", {
-        description: "This model plans and judges; small models do the parts in parallel (omo-mods)",
+        description: "This model plans and judges; small models do the parts in parallel (agent-mods)",
         argumentHint: "<task>",
         handler: async (args, ctx) => {
             if (!args.trim())

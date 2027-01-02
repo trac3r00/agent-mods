@@ -455,6 +455,15 @@ test("this project's hosted-CI rule catches trigger forms and ignores a step tha
 	for (const yaml of ["on:\n  workflow_dispatch:", "        with:\n          push: true", "      - run: git push"]) expect(hits(yaml)).toBe(0);
 });
 
+test("/harness start treats a request as data, never as evidence or a new agent turn", async () => {
+	const s = await session({ "src/settings.ts": 'export const label = "설정 내보내기";\n' });
+	await s.command("harness", "start --observed 설정 내보내기");
+	const result = JSON.parse(s.notices.at(-1) ?? "");
+	expect(result.action).toBe("verify");
+	expect(result.candidates[0].path).toBe("src/settings.ts");
+	expect(s.asked).toEqual([]);
+});
+
 test("/harness starts the pass, /harness status only reports, and /swarm says when its skill is missing", async () => {
 	const s = await session({ ".harness.json": CONFIG }, { "src/a.ts": "export const a = 1;\n" });
 	await s.command("harness", "");
@@ -547,11 +556,11 @@ test("a failure is sent back three times, then the user is told, and a new messa
 		await s.emit("tool_call", { toolName: "bash", input: { command: "edit" } });
 		return s.endAndHear();
 	};
-	for (const value of [20, 21, 22]) expect(await turn(value)).toStartWith("omo-mods harness: tests");
+	for (const value of [20, 21, 22]) expect(await turn(value)).toStartWith("agent-mods harness: tests");
 	expect(await turn(23)).toStartWith("Harness → tests still fail after repeated fixes");
 	expect(s.sent).toHaveLength(3);
 	await s.emit("input", { source: "interactive", text: "go on" });
-	expect(await turn(24)).toStartWith("omo-mods harness: tests");
+	expect(await turn(24)).toStartWith("agent-mods harness: tests");
 });
 
 test("a project's own Bun settings do not run before the project is trusted", async () => {

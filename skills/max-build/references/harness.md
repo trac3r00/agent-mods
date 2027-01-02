@@ -2,7 +2,7 @@
 
 An agent harness keeps an agent running. This one keeps the work the user's.
 `.harness.json` at the project root states the direction, the vocabulary and the
-review size. `scripts/harness.mjs` checks a change against it. The omo-mods
+review size. `scripts/harness.mjs` checks a change against it. The agent-mods
 `harness` module runs the same checks on edits, pushes and at the end of a turn.
 
 ## The pass (`$max-build harness` or `/harness`)
@@ -48,7 +48,7 @@ in this checkout or another worktree. A test that lists folders or fetches alway
 runs, because its imports do not show its inputs. Records live in the Git folder
 and are never committed. bun:test, node:test, Vitest and Jest are recognised.
 
-In a trusted project with `.harness.json` the omo-mods module runs this when a
+In a trusted project with `.harness.json` the agent-mods module runs this when a
 turn that changed files ends, and sends a failure back to the agent up to three
 times. A test that reads a file it never names can still be missed, so the full
 suite runs once before a merge.
