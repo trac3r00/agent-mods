@@ -59,6 +59,15 @@ apply the access rules below **before retrieval**. Have the evaluator:
    non-reproductions and proxies separately, including in the denominator.
    Don't silently discard them or claim they were fixed.
 
+If the question is **recovery**, not first-attempt success, preserve a
+sanitized snapshot immediately after the failure, including partial writes.
+Use two isolated copies. One gets only notice of the failed attempt; the other
+gets the observed discrepancy, never the fix or hidden tests. Hold remaining
+budget, tools and starting state equal. Measure both repaired behavior and
+regressions. Report unaided recovery separately from the gain with feedback;
+a clean restart answers a different question. This [SWE-Steer comparison](https://arxiv.org/abs/2612.50907)
+requires the same approvals as other trials.
+
 Stop at the baseline for `build`. For authorized tuning isolate one change
 to a tool, skill or prompt per comparison. Prefer an enforceable correction
 to another reminder; compare instructions with their absence. Keep the
@@ -100,6 +109,11 @@ repair the task or grader and replay the sample. Stop for grader approval.
 
 - Freeze case and grader versions, configuration, seeds and aggregation rules
   with the lock procedure in [Max Eval](../SKILL.md#freeze-the-evaluation).
+  For execution-heavy tasks, record guaranteed CPU/RAM separately from hard
+  limits, concurrency and timeouts. A changed cap can change which solutions
+  fit. Don't attribute the result to a prompt if resource enforcement changed;
+  rerun matched arms within budget or mark them incomparable.
+  See [infrastructure noise](https://www.anthropic.com/research/infrastructure-noise).
   Show cases × repeats × configurations, judge calls, estimated time and cost.
   Confirm the run fits the authorized budget before launching it.
 - Drive the real entry point in a clean sandbox per trial. Substitute isolated

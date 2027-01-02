@@ -13,6 +13,14 @@ work. A directory, discussion, announcement or talk title is not proof.
 - [Unstructured instructions](https://x.com/poteto/status/2128593148456898836)
 - [Three questions](https://x.com/poteto/status/2137630422595231887)
 - [All Code Is Slop (Except Mine)](https://www.youtube.com/watch?v=O_zcc6Xl12g)
+- [pstack collection](https://github.com/cursor/plugins/tree/main/pstack)
+- [Reframe an ambiguous problem](https://github.com/cursor/plugins/blob/main/pstack/skills/reframe/SKILL.md)
+- [Sharpen a request](https://github.com/cursor/plugins/blob/main/pstack/skills/sharpen/SKILL.md)
+- [Mine independent corrections](https://github.com/cursor/plugins/blob/main/pstack/skills/automate-me/SKILL.md)
+- [Teach a mechanism](https://github.com/cursor/plugins/blob/main/pstack/skills/teach/SKILL.md)
+- [Explain a measurement](https://github.com/cursor/plugins/blob/main/pstack/skills/principle-explain-the-number/SKILL.md)
+- [Unattended work](https://github.com/cursor/plugins/blob/main/pstack/docs/guide/07-overnight.md)
+- [Prompt ingredients and pitfalls](https://github.com/cursor/plugins/blob/main/pstack/skills/poteto-help/references/prompting.md)
 - [pstack: encode lessons in structure](https://github.com/cursor/plugins/tree/main/pstack/skills/principle-encode-lessons-in-structure)
 - [pstack: shipping checks](https://github.com/cursor/plugins/blob/6806285baa693aa11896f68bdb1b9d12d54ff779/harness/pstack/claude-code/skills/poteto-mode/playbooks/shipping.md)
 
@@ -34,6 +42,9 @@ work. A directory, discussion, announcement or talk title is not proof.
 - [Conversation to spec](https://github.com/mattpocock/skills/blob/main/skills/engineering/to-spec/SKILL.md)
 - [Triage](https://github.com/mattpocock/skills/blob/main/skills/engineering/triage/SKILL.md)
 - [Design interview](https://github.com/mattpocock/skills/blob/main/skills/productivity/grill-me/SKILL.md)
+- [Interview rounds behind the alias](https://github.com/mattpocock/skills/blob/main/skills/productivity/grilling/SKILL.md)
+- [Decision review: field report](https://x.com/mattpocockuk/status/2138921198729719829)
+- [Decision review trial, check current disposition](https://github.com/mattpocock/skills/pull/1622)
 - [Handoff](https://github.com/mattpocock/skills/blob/main/skills/productivity/handoff/SKILL.md)
 - [Writing for agents](https://github.com/mattpocock/skills/blob/main/skills/productivity/writing-for-agents/SKILL.md)
 
@@ -42,6 +53,7 @@ work. A directory, discussion, announcement or talk title is not proof.
 - [Explain one feature](https://x.com/gabriel1/status/2036948922565091476)
 - [Question abstractions and cut branches](https://x.com/gabriel1/status/2129588890600423774)
 - [The master prompt](https://x.com/gabriel1/article/2130749150522114306)
+- [Skimmable code before review](https://x.com/gabriel1/status/2034356242437873670)
 
 ## [Peter Steinberger](https://x.com/steipete)
 
@@ -126,6 +138,9 @@ work. A directory, discussion, announcement or talk title is not proof.
 - [Run the tests first](https://simonwillison.net/guides/agentic-engineering-patterns/first-run-the-tests/)
 - [Manual testing](https://simonwillison.net/guides/agentic-engineering-patterns/agentic-manual-testing/)
 - [Linear walkthroughs](https://simonwillison.net/guides/agentic-engineering-patterns/linear-walkthroughs/)
+- [Anti-patterns](https://simonwillison.net/guides/agentic-engineering-patterns/anti-patterns/)
+- [Subagents](https://simonwillison.net/guides/agentic-engineering-patterns/subagents/)
+- [Prompt examples](https://simonwillison.net/guides/agentic-engineering-patterns/prompts/)
 
 ## [swyx](https://x.com/swyx)
 
@@ -140,6 +155,8 @@ work. A directory, discussion, announcement or talk title is not proof.
 - [Learn from escaped bugs](https://x.com/addyosmani/status/2138534760326774900)
 - [Coding workflow](https://addyosmani.com/blog/ai-coding-workflow/)
 - [Writing a spec](https://addyosmani.com/blog/good-spec/)
+- [Testing for coding agents](https://x.com/addyosmani/status/2133821323004760171)
+- [Delegating larger tasks](https://x.com/addyosmani/status/2136723307953262903)
 
 ## [Thariq](https://x.com/trq212)
 
@@ -147,6 +164,7 @@ work. A directory, discussion, announcement or talk title is not proof.
 - [References and examples](https://x.com/trq212/status/2104608785696440510)
 - [Prompt caching](https://x.com/trq212/status/2024638793719177291)
 - [Record unspecified design decisions](https://x.com/trq212/status/2136923689232855137)
+- [Revisiting context rules across models](https://x.com/trq212/status/2080710971228918066)
 
 ## [Alex Albert](https://x.com/alexalbert__)
 
@@ -210,6 +228,9 @@ work. A directory, discussion, announcement or talk title is not proof.
 
 - [Birgitta Böckeler's TDD experiment](https://x.com/martinfowler/status/2087173563144912985)
 - [Kiran Prakash on durable execution](https://x.com/martinfowler/status/2120158716939194589)
+- [Durable execution and recovery](https://martinfowler.com/articles/durable-execution-agents.html)
+- [Harness engineering](https://martinfowler.com/articles/harness-engineering.html)
+- [Maintainability sensors](https://martinfowler.com/articles/sensors-for-coding-agents.html)
 
 ## [ThePrimeagen](https://x.com/ThePrimeagen)
 
@@ -224,6 +245,7 @@ work. A directory, discussion, announcement or talk title is not proof.
 - [Evaluation resources](https://x.com/HamelHusain/status/2102807203967365549)
 - [Product evaluations](https://hamel.dev/blog/posts/evals/)
 - [Model judges](https://hamel.dev/blog/posts/llm-judge/)
+- [Hamel Husain and Shreya Shankar: evaluation FAQ](https://hamel.dev/blog/posts/evals-faq/)
 
 ## [Jason](https://x.com/jxnlco)
 
@@ -237,6 +259,9 @@ work. A directory, discussion, announcement or talk title is not proof.
 - [Agent evaluations](https://www.anthropic.com/research/demystifying-evals-for-ai-agents)
 - [Writing tools](https://www.anthropic.com/research/writing-tools-for-agents)
 - [Multi-agent research](https://www.anthropic.com/research/multi-agent-research-system)
+- [Resource constraints in coding evaluations](https://www.anthropic.com/research/infrastructure-noise)
+- [Long-running application experiments](https://www.anthropic.com/research/harness-design-long-running-apps)
+- [Agent memory](https://www.anthropic.com/research/components-of-agent-memory)
 - [Skill creation](https://github.com/anthropics/skills/blob/main/skills/skill-creator/SKILL.md)
 - [Web app testing](https://github.com/anthropics/skills/blob/main/skills/webapp-testing/SKILL.md)
 - [MCP tools](https://github.com/anthropics/skills/blob/main/skills/mcp-builder/SKILL.md)
@@ -247,6 +272,7 @@ work. A directory, discussion, announcement or talk title is not proof.
 ## [OpenAI Developers](https://x.com/OpenAIDevs)
 
 - [Harness engineering](https://openai.com/index/harness-engineering/)
+- [Current plugin examples; check legacy skills against these](https://github.com/openai/plugins)
 - [Project instructions](https://learn.chatgpt.com/docs/agent-configuration/agents-md)
 - [Building skills](https://learn.chatgpt.com/docs/build-skills)
 - [Prompting](https://learn.chatgpt.com/docs/prompting)
@@ -269,6 +295,7 @@ work. A directory, discussion, announcement or talk title is not proof.
 
 - [Coding agent practices](https://cursor.com/blog/agent-best-practices)
 - [Scaling agents](https://cursor.com/blog/scaling-agents)
+- [Dynamic context discovery](https://cursor.com/blog/dynamic-context-discovery)
 - [Parallel candidates](https://github.com/cursor/plugins/blob/main/harness/pstack/claude-code/skills/arena/SKILL.md)
 - [Benchmark review](https://github.com/cursor/plugins/blob/main/harness/pstack/claude-code/skills/benchmark-checklist/SKILL.md)
 - [Blast radius](https://github.com/cursor/plugins/blob/main/harness/pstack/claude-code/skills/blast-radius/SKILL.md)
@@ -314,6 +341,10 @@ work. A directory, discussion, announcement or talk title is not proof.
 - [SWE-bench](https://arxiv.org/abs/2310.06770)
 - [SWE-agent](https://arxiv.org/abs/2405.15793)
 - [AppWorld](https://arxiv.org/abs/2407.18901)
+- [Tell Only What You Know: interrupted tool calls](https://arxiv.org/abs/2612.46686)
+- [Group-level gap detection](https://arxiv.org/abs/2612.50973)
+- [SWE-Steer: recovery from an error state](https://arxiv.org/abs/2612.50907)
+- [WebDevHorizon: feature delivery](https://arxiv.org/abs/2612.50184)
 
 ## [AI Engineer](https://www.youtube.com/@aiDotEngineer)
 
@@ -332,3 +363,45 @@ work. A directory, discussion, announcement or talk title is not proof.
 ## [ClaudeAI community](https://www.reddit.com/r/ClaudeAI/)
 
 - [Community resource index](https://www.reddit.com/r/ClaudeAI/comments/1xpwoba/start_here_index_of_all_the_latest_rclaudeai/)
+
+## [CHOI](https://www.threads.com/@choi.openai)
+
+- [27 AI practices: introduction](https://www.threads.com/@choi.openai/post/DhriN1Hj-of)
+- [01 Domain vocabulary](https://www.threads.com/@choi.openai/post/Dhrh6cLnfrp)
+- [02 Game feel](https://www.threads.com/@choi.openai/post/Dhrh6c4lPhm)
+- [03 Application behavior](https://www.threads.com/@choi.openai/post/DhriP7jj7Zj)
+- [04 Cross-domain reframing](https://www.threads.com/@choi.openai/post/DhriQl0DwPE)
+- [05 Unnamed sensations](https://www.threads.com/@choi.openai/post/Dhrh92GCUdP)
+- [06 Depth over scope](https://www.threads.com/@choi.openai/post/DhriR64j01A)
+- [07 Restating intent](https://www.threads.com/@choi.openai/post/DhriA3rDtoH)
+- [08 Dictated context](https://www.threads.com/@choi.openai/post/DhriTPJD2Gw)
+- [09 Symptoms before hypotheses](https://www.threads.com/@choi.openai/post/DhriUGUD8mB)
+- [10 Five parts of a request](https://www.threads.com/@choi.openai/post/DhriUxnj603)
+- [11 Delegate a job](https://www.threads.com/@choi.openai/post/DhriDq_FiG_)
+- [12 Stretch goals](https://www.threads.com/@choi.openai/post/DhriG6gj6sb)
+- [13 Execution evidence](https://www.threads.com/@choi.openai/post/DhriW3ND7iK)
+- [14 Challenge confidence](https://www.threads.com/@choi.openai/post/DhriXgij6FH)
+- [15 Root causes](https://www.threads.com/@choi.openai/post/DhriYKkjxqc)
+- [16 Performance limits](https://www.threads.com/@choi.openai/post/DhriY6SD_TP)
+- [17 Effort allocation](https://www.threads.com/@choi.openai/post/DhriZmqj1js)
+- [18 Contrasting designs](https://www.threads.com/@choi.openai/post/DhriaWWD73w)
+- [19 Working prototypes](https://www.threads.com/@choi.openai/post/DhribAZj8Nn)
+- [20 Rough ideas](https://www.threads.com/@choi.openai/post/Dhrh6daHjv1)
+- [21 Encode corrections](https://www.threads.com/@choi.openai/post/DhricRpDx9n)
+- [22 Stale guidance](https://www.threads.com/@choi.openai/post/DhriA4znjEe)
+- [23 Learn from corrections](https://www.threads.com/@choi.openai/post/DhriDspDRpO)
+- [24 Incremental explanation](https://www.threads.com/@choi.openai/post/DhrieUKD6OK)
+- [25 Unattended work](https://www.threads.com/@choi.openai/post/DhrifHwDzDz)
+- [26 Preserve accepted details](https://www.threads.com/@choi.openai/post/DhriKExHhYI)
+- [27 Reassess optional guidance](https://www.threads.com/@choi.openai/post/DhrigqQj7zR)
+- [Source link](https://www.threads.com/@choi.openai/post/Dhrihh3D2qW)
+
+## [Justin Poehnelt](https://justin.poehnelt.com/)
+
+- [Migration talk with timestamps](https://justin.poehnelt.com/posts/ai-engineer-talk-ast-grep-agent-migrations/)
+- [Finishing a migration and measuring shortcuts](https://justin.poehnelt.com/posts/finishing-agent-migrations-ast-grep/)
+
+## [Philipp Schmid](https://www.philschmid.de/)
+
+- [Agent harness design](https://www.philschmid.de/agent-harness-2026)
+- [Code mode trade-offs](https://www.philschmid.de/code-mode)

@@ -2,7 +2,7 @@
 name: max-build
 description: "Build and verify products from kickoff through deployment. Use for project setup, features or service rollout. Not for QA alone (max-qa)."
 metadata:
-  version: "2.18.0"
+  version: "2.19.0"
   status: "unbenchmarked"
 ---
 
@@ -81,7 +81,8 @@ Revisit as evidence changes.
 | --- | --- |
 | Terse or doubtful intent, before asking; past failures or reverts | intent.md; history-memory.md |
 | Maintenance prompts, retention, slop or comments | [maintenance.md](references/maintenance.md) |
-| Prompt examples, context reset, feature trace or coordination brief | field-notes.md |
+| Prompt examples, feature trace, context reset | field-notes.md |
+| Terms, dictation, CHOI's 27 prompts | prompt-cards.md |
 | Competing designs or a doubtful premise | intent.md §2 (First principles) |
 | Design trade-off, learning prototype, irreversible choice or multi-screen product | judgment.md; finished-product.md |
 | UI layout and interaction; TUI, debugging, refactoring, data, Git or loops | ui-probe.md; embedded-playbooks.md |

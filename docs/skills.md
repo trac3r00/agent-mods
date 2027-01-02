@@ -44,7 +44,10 @@ The [maintenance collection](../skills/max-build/references/maintenance.md)
 has ten repository audits. [Nine more prompts](../skills/max-build/references/field-notes.md)
 pair Korean requests with their sources, including context recovery, a
 single progress report for related work and QA scenarios. Use
-`$max-build prompt ask <idea>` to write one without running it. To perform
+`$max-build prompt ask <idea>` to write one without running it. The
+[27 Korean prompt cards](../skills/max-build/references/prompt-cards.md)
+also support requests by tip number, e.g. `$max-build prompt ask 9번 방식으로 주문 문자 지연을 조사할 요청을 써 줘`.
+To perform
 one audit, ask the owning skill directly:
 
 | Question | Start here |

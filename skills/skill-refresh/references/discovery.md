@@ -39,6 +39,12 @@ by Martin Fowler with a real bug that slipped through a green suite.
    cutoff as the exclusive end, then filter to the exact window. Follow
    continuations, replies that correct the author, quotes and credited
    collaborators. Open the original instead of relying on its preview.
+   **Threads:** resolve share links to the author's public permalink without
+   tracking parameters. Check the author, post time and sequence counter;
+   a quoted post can have its own counter. For a series, reconcile all parts
+   including the introduction and source links. Keep the author's tip numbers
+   distinct from post positions. Check cited guides and decisive media before
+   attributing claims. A visible collection is not a year of profile coverage.
 2. **GitHub:** derive distinct `owner/repo` roots from every GitHub link
    in the list. Use the host's GitHub reader. Inspect the default branch,
    `SKILL.md`, `AGENTS.md`, `CLAUDE.md`, linked scripts, examples and relevant

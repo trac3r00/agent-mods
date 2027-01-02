@@ -7,10 +7,20 @@ It does not start the work.
 
 For a repository audit, use [maintenance.md](maintenance.md). For a review
 experiment, skill inventory, context reset, feature trace or QA plan, use
-[field-notes.md](field-notes.md). Adapt just the relevant example, in the
+[field-notes.md](field-notes.md). For unfamiliar terms, dictated ideas or a
+number from CHOI's thread, use the matching [prompt card](prompt-cards.md).
+Adapt just the relevant example, in the
 user's language. Do not run it, inspect private history or invoke another skill.
 
 ## Collect before asking
+
+For a non-code idea, use the supplied material instead of running a repository
+probe. If the user can't name the problem, contrast plausible meanings by
+what they would see. For “the button feels slow”, does it take time to show
+the tap, or to finish saving? Keep the original observation in the rewrite.
+Don't silently choose optimistic updates if the request only needs feedback.
+Borrow a term from another field only if it changes the request; name where
+the analogy breaks. If asked for terminology, include a plain example of each.
 
 1. `node <skill-dir>/scripts/harness.mjs existing "<idea in English words>"` lists
    parts that may already do the job. Open the likely ones. The request then says
@@ -22,6 +32,12 @@ user's language. Do not run it, inspect private history or invoke another skill.
    it, the usual answer is right and the request can stay short.
 
 ## Fill only what changes the answer
+
+For “deeper”, not “more”, use [Sharpen](judgment.md#2-sharpen-deeper-not-bigger).
+Keep the deliverable fixed. Separate a testable **finish condition** from the
+**evidence** to return: “all ten opens under one second” versus “show all ten
+timings”. Preserve an explicit method or limit. A guessed cause belongs under
+assumptions, after the symptom, not in the task as a foregone conclusion.
 
 | Part | Ask yourself | Weak | Strong |
 | --- | --- | --- | --- |
@@ -46,7 +62,11 @@ the project files already state. They take room and change little.
 ## Ask the user
 
 Fill what the files answer. Ask at most three questions, only where two answers lead
-to different work, each with your recommended answer first. Unanswered parts go into
+to different work, each with your recommended answer first. Ask only independent
+questions together: whether reservations need deposits comes before choosing
+a refund window. Skip it if the first answer rules it out. See
+[Matt Pocock's interview rounds](https://github.com/mattpocock/skills/blob/main/skills/productivity/grilling/SKILL.md).
+Unanswered parts go into
 the request as `Assumed:` lines, not as facts.
 
 ## Output

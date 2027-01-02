@@ -3,7 +3,7 @@ name: skill-refresh
 description: "Revisit prompt authors and improve bundled skills. Use only as $skill-refresh in agent-mods. Not for drafting one prompt (max-build) or a new skill (init)."
 disable-model-invocation: true
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
   status: "unbenchmarked"
 ---
 

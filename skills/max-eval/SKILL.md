@@ -3,7 +3,7 @@ name: max-eval
 description: "Build an evaluation or improve a measured outcome. Use only as $max-eval [build|tune] <goal>. Not for auditing results (eval-integrity)."
 disable-model-invocation: true
 metadata:
-  version: "1.7.0"
+  version: "1.8.0"
   status: "Offline replay and lock tested; agent performance unbenchmarked"
   source: "https://claude.dev/blog/automating-eval-design-and-hillclimbing/"
 ---

@@ -38,6 +38,15 @@ Adapted from [Teknium's Hermes Curator](https://x.com/Teknium/status/20497179076
 
 ## 1. Locate the decision the agent gets wrong
 
+When the user explicitly supplies or names a history to learn from, stay
+within that source and period. On refresh, compare new corrections with the
+existing skill. Count independent tasks, not retries or repeated quotes in
+one conversation. A correction in two different tasks is a candidate, not
+a universal preference: find a counterexample and give a local exception
+its own scope. Keep one-off choices out of the default. Paraphrase; don't
+ship transcripts. An inventory audit alone never triggers history lookup.
+Adapted from [pstack's automate-me](https://github.com/cursor/plugins/blob/main/pstack/skills/automate-me/SKILL.md).
+
 Start with one real request and the closest request that needs a different
 action. Trace both until they diverge. Use the names a user can see to find
 the command, file, control or state owner that decides the result. Check a
