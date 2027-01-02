@@ -80,13 +80,13 @@ function sessionGuidance(pi: ExtensionAPI, { selectedTools = [] }: Options, defa
 	return tips.map(tip => `\n${tip}`).join("");
 }
 
-export function registerIntelligence(pi: ExtensionAPI, profiles: ReadonlyMap<Profile, string> & { defaultCore?: boolean }, load = nativePresets, notes?: ModelNotes): void {
+export function registerIntelligence(pi: ExtensionAPI, profiles: ReadonlyMap<Profile, string> & { defaultCore?: boolean; catalog?: (model: NonNullable<ModelRef>) => string }, load = nativePresets, notes?: ModelNotes): void {
 	async function render(model: ModelRef, options: Options, trusted: boolean, live?: string) {
 		if (!model?.id.trim() || options.customPrompt !== undefined || options.forceSystemPrompt !== undefined) return;
 		const id = profileFor(model) ?? "common";
 		const base = profiles.get(id);
 		if (!base) return;
-		const profile = trusted ? projectProfile(base, options.cwd) : base;
+		const profile = (trusted ? projectProfile(base, options.cwd) : base) + (profiles.catalog?.(model) ?? "");
 		if (live?.startsWith(profile)) return;
 		const presets = await load();
 		if (!presets?.buildPreset || !presets.resolvePresetName || !presets.buildDynamicSystemPrompt) return;

@@ -7,7 +7,8 @@ import { VERSION } from "../src/modules/intelligence/profiles.ts";
 
 const models = ["claude-opus-5-5", "claude-fable-5-2", "claude-sonnet-5-5", "claude-haiku-5-5", "gpt-6.3-astra", "gemini-4-neon"];
 const optionalModels = ["claude-opus-5-6", "claude-sonnet-5-6", "codex", "claude-fable-5-1", "gpt-6.2-sol"];
-const commonModels = ["gpt-6.1-terra", "gpt-6-luna"];
+const commonModels = ["gpt-6.1-terra"];
+const catalogModels = ["gpt-6-luna", "gpt-6-luna-fast", "grok-4.7", "grok-4.7-build-fast"];
 const goModels = ["muse-ember-1.1", "deepseek-v4.1-flash", "deepseek-v4.1-flash-fast"];
 const tag = "INTELLIGENCE_PREVIEW:";
 
@@ -20,6 +21,7 @@ export default function observe(pi: ExtensionAPI): void {
 			model: /^<agent-mods-intelligence version="\d+" model="([^"]+)">/.exec(prompt)?.[1],
 			current: prompt.startsWith(`<agent-mods-intelligence version="${VERSION}" `),
 			cores: count("<agent-mods-intelligence "), legacy: count("<agent-mods-gemini>"),
+			route: count("<agent-mods-model "),
 			append: count("INTELLIGENCE_APPEND_FIXTURE"), workstation: count("<workstation>"),
 			skill: count("INTELLIGENCE_SKILL_FIXTURE"), tools: count("## Tool Guidelines"),
 		}));
@@ -49,7 +51,7 @@ async function preview(root: string, model: string, enabled: boolean, expected =
 	const seen = JSON.parse(line.slice(tag.length));
 	const supplement = enabled && (model === "gemini-4-hydrogen" || model === "gemini-4-carbon");
 	if (seen.model !== (enabled ? expected : undefined) || seen.current !== enabled || seen.cores !== Number(enabled) || seen.legacy !== Number(supplement) ||
-		seen.append !== 1 || seen.workstation !== 1 || seen.skill !== 1 || seen.tools !== 1) {
+		seen.route !== Number(enabled) || seen.append !== 1 || seen.workstation !== 1 || seen.skill !== 1 || seen.tools !== 1) {
 		throw new Error(`${model} enabled=${enabled}: ${line}`);
 	}
 	const { total } = JSON.parse(out) as { total: { bytes: number; estimatedTokens: number } };
@@ -66,7 +68,7 @@ if (import.meta.main && process.argv[2] === "--first-principles") {
 	let selected = go ? goModels : models;
 	if (args[0] === "--model") {
 		const id = args[1];
-		const available = go ? goModels : [...models, ...optionalModels, ...commonModels];
+		const available = go ? goModels : [...models, ...optionalModels, ...commonModels, "gpt-6-luna"];
 		if (!id || !available.includes(id)) throw new Error(`Expected --model followed by one of: ${available.join(", ")}`);
 		selected = [id];
 		args.splice(0, 2);
@@ -77,7 +79,7 @@ if (import.meta.main && process.argv[2] === "--first-principles") {
 	try {
 		const baseline = process.argv[2] === "--baseline";
 		const aliases = new Map([["claude-mythos-5-2", "claude-fable-5-2"], ["gemini-4-hydrogen", "common"], ["gemini-4-carbon", "common"], ...commonModels.map(id => [id, "common"] as const)]);
-		const previewModels = baseline ? goModels : [...models, ...optionalModels, ...goModels, ...aliases.keys()];
+		const previewModels = baseline ? goModels : [...models, ...optionalModels, ...catalogModels, ...goModels, ...aliases.keys()];
 		mkdirSync(join(root, "agent/agent-mods"), { recursive: true });
 		mkdirSync(join(root, "fixture"));
 		writeFileSync(join(root, "fixture/SKILL.md"), "---\nname: fixture\ndescription: INTELLIGENCE_SKILL_FIXTURE\n---\nRead only.\n");

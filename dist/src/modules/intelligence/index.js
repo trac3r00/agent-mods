@@ -92,7 +92,7 @@ export function registerIntelligence(pi, profiles, load = nativePresets, notes) 
         const base = profiles.get(id);
         if (!base)
             return;
-        const profile = trusted ? projectProfile(base, options.cwd) : base;
+        const profile = (trusted ? projectProfile(base, options.cwd) : base) + (profiles.catalog?.(model) ?? "");
         if (live?.startsWith(profile))
             return;
         const presets = await load();
