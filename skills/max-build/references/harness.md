@@ -5,6 +5,23 @@ An agent harness keeps an agent running. This one keeps the work the user's.
 review size. `scripts/harness.mjs` checks a change against it. The agent-mods
 `harness` module runs the same checks on edits, pushes and at the end of a turn.
 
+## Human Slop: verify different paths (optional)
+
+Use `--variation` when a real condition, input method or reaction changes
+what to check. Base cases on the request or observed use, not assumptions
+about groups. For example, after a timeout someone may retry or cancel.
+Exercise each path separately and check the resulting state.
+
+```sh
+node <skill-dir>/scripts/harness.mjs start "save draft" --variation '{"context":"timeout","behavior":"retry","expected":"one draft"}'
+node <skill-dir>/scripts/harness.mjs finish --observed "editor: saved" --variation '{"context":"timeout","behavior":"retry","expected":"one draft","observed":"one draft"}'
+```
+
+Repeat the flag per case on **both** calls; nothing is stored. Record what
+actually happened in `observed`. Missing observations or responses that
+differ from `expected` after trimming block finish. Investigate the numbered
+case and replay it. Without variations the usual checks apply.
+
 ## The pass (`$max-build harness` or `/harness`)
 
 Work on the current change only. No change means report that and stop.

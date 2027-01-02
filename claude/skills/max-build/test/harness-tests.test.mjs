@@ -28,6 +28,28 @@ const shop = {
   "package.json": '{"type":"module"}\n',
 };
 
+test("each variation needs its own matching response before finish can propose more", t => {
+  const r = project(t, shop);
+  const tap = { context: "online", behavior: "tap buy", expected: "one order" };
+  const retry = { context: "offline", behavior: "retry", expected: "draft retained" };
+  const cases = (...items) => items.flatMap(item => ["--variation", JSON.stringify(item)]);
+  const start = r.harness("start", "checkout", "--json", ...cases(tap, retry));
+  assert.equal(start.code, 0, start.err.join("\n"));
+  assert.deepEqual(JSON.parse(start.out[0]).variations, [tap, retry]);
+  assert.equal(r.harness("start", "checkout", ...cases({ ...tap, behavior: " " })).code, 2);
+  r.put("src/price.js", source(3));
+  const finish = (...items) => r.harness("finish", "--json", "--observed", "price 3", "--suggest", "receipt", ...cases(...items));
+  const blocked = finish(tap, { ...retry, observed: "draft lost" });
+  assert.equal(blocked.code, 1);
+  const report = JSON.parse(blocked.out[0]);
+  assert.deepEqual(report.reasons, ["variation 1: missing observation", "variation 2: response differs from expected"]);
+  assert.equal(report.proposal, undefined);
+  assert.deepEqual(r.ran(), []);
+  const passed = finish({ ...tap, observed: "one order" }, { ...retry, observed: "draft retained" });
+  assert.equal(passed.code, 0, passed.out.join("\n"));
+  assert.deepEqual(r.ran(), ["price"]);
+});
+
 test("only the tests a change reaches run, and one that passed on the same code does not run twice", (t) => {
   const r = project(t, shop);
   r.put("src/price.js", source(2));

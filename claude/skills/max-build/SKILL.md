@@ -148,10 +148,10 @@ Preserve others' edits and identify concurrent changes under Open.
 ## Phase 2: Trace the operation
 
 Before editing run `harness.mjs start "REQUEST"` and `harness.mjs map <files>`.
-Verify leads. Show existing behavior (`--observed`); ask only for an unclear
-delta (`--gap`). Extend the owner, not a second control.
-Follow one real input through the entry point, caller, state owner and
-consumer. Find where it first differs from the contract. Check the tests,
+Verify leads (`--observed`); ask only if `--gap` is unclear. Extend, don't duplicate.
+For differing paths use `--variation` at start and finish (harness.md).
+Trace a real input through entry, caller, state owner and
+consumer to the first contract breach. Check tests,
 history and a working sibling before copying a local pattern. A workaround
 nearby may be the defect. Find callers with `LSP` references when the session
 has it and call shapes with `sg` when installed; use `rg` for prose and config.

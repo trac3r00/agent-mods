@@ -13,8 +13,9 @@ import { planTests, receiptPath, runTests, stopRunning } from "./harness-tests.m
 import { findings, ignored, loadProject, SKIPPED_PATH } from "./slop-core.mjs";
 
 const USAGE = `usage: harness.mjs check [--base REF] [--json] | direction [--base REF] [--committed | --staged | --ref REF... | --heads | --tags | --mirror] | why [--base REF]
-       harness.mjs start "REQUEST" [--observed "route and behavior"] [--gap "desired difference"] [--json]
-       harness.mjs finish --observed "tested behavior" [--suggest "optional next step"] [--json]
+       harness.mjs start "REQUEST" [--observed "route and behavior"] [--gap "desired difference"] [--variation JSON...] [--json]
+       harness.mjs finish --observed "tested behavior" [--variation JSON...] [--suggest "optional next step"] [--json]
+       Repeat --variation '{"context":"offline","behavior":"retry","expected":"one draft"}'; add "observed" on finish.
        harness.mjs test [--path FILE...] [--rerun] [--timeout SECONDS] [--json] | map FILE... | existing "REQUEST" [--json]   (bare checkout: --git-dir D --work-tree W)
 check      direction, slop, tests to run, stale references, languages without a linter and the commit or PR verdict
 direction  only the .harness.json rules, for a pre-push hook; --committed reads HEAD, --staged the index,
@@ -268,6 +269,21 @@ function buttons(text) {
   return counts;
 }
 
+function variation(text, index) {
+  const error = new UsageError(`--variation ${index + 1}: supply JSON strings for context, behavior, expected and optional observed`);
+  let item;
+  try {
+    item = JSON.parse(text);
+  } catch {
+    throw error;
+  }
+  const fields = ["context", "behavior", "expected"];
+  if (item?.observed !== undefined) fields.push("observed");
+  if (!fields.every(key => typeof item?.[key] === "string" && item[key].trim()) ||
+      Object.keys(item).length !== fields.length) throw error;
+  return Object.fromEntries(fields.map(key => [key, item[key].trim()]));
+}
+
 async function finish(repo, harness, values) {
   const before = inspect(repo, harness);
   const observed = values.observed?.trim();
@@ -281,6 +297,10 @@ async function finish(repo, harness, values) {
   }
   const reasons = [];
   if (!observed) reasons.push("missing real-path observation");
+  values.variations?.forEach((item, i) => {
+    if (!item.observed) reasons.push(`variation ${i + 1}: missing observation`);
+    else if (item.observed !== item.expected) reasons.push(`variation ${i + 1}: response differs from expected`);
+  });
   if (before.blockers) reasons.push(...report(before).err);
   if (controls.length || before.repeated.length) reasons.push("review possible duplicates");
   if (!before.tests.run.length || before.tests.unreached.length) reasons.push("missing test coverage");
@@ -292,7 +312,7 @@ async function finish(repo, harness, values) {
   }
   const extra = values.suggest?.trim();
   const proposal = !reasons.length && extra ? { text: extra, requiresApproval: true } : undefined;
-  console.log(JSON.stringify({ reasons, observed, controls, repeated: before.repeated, unreached: before.tests.unreached, results, proposal }, null, values.json ? 0 : 2));
+  console.log(JSON.stringify({ reasons, observed, variations: values.variations, controls, repeated: before.repeated, unreached: before.tests.unreached, results, proposal }, null, values.json ? 0 : 2));
   return reasons.length ? 1 : 0;
 }
 
@@ -315,7 +335,7 @@ function describeProject(command, repo, harness, words, values) {
       const question = action !== "clarify" ? undefined : /[가-힣]/.test(request)
         ? `현재 ${observed}. 어디에서 어떤 결과가 달라져야 하나요?`
         : `Current behavior: ${observed}. Where should the result differ, and how?`;
-      console.log(JSON.stringify({ action, candidates: found, observed, gap, question }, null, values.json ? 0 : 2));
+      console.log(JSON.stringify({ action, candidates: found, observed, gap, question, variations: values.variations }, null, values.json ? 0 : 2));
       return 0;
     }
     console.log(values.json ? JSON.stringify(found) : found.map(({ path, matched, exports }) => `${path}${exports.length ? ` (${exports.join(", ")})` : ""}: ${matched.join(", ") || "project term"}`).join("\n") || "nothing here matches the request");
@@ -326,10 +346,11 @@ function describeProject(command, repo, harness, words, values) {
 async function main(argv) {
   const [command, ...rest] = argv;
   if (command === "start" || command === "finish") {
-    const options = { json: { type: "boolean" }, project: { type: "string" }, observed: { type: "string" } };
+    const options = { json: { type: "boolean" }, project: { type: "string" }, observed: { type: "string" }, variation: { type: "string", multiple: true } };
     if (command === "start") options.gap = { type: "string" };
     else Object.assign(options, { suggest: { type: "string" }, base: { type: "string" }, timeout: { type: "string" } });
     const { values, positionals } = parseArgs({ args: rest, allowPositionals: command === "start", options });
+    values.variations = values.variation?.map(variation);
     if (values.project) process.chdir(values.project);
     const repo = repository(values);
     const harness = load(repo);
